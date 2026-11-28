@@ -1,0 +1,50 @@
+# Record evidence for a delivery
+
+A useful report lets another engineer see what you checked, repeat the check, and judge whether the result supports the delivery claim.
+
+## From a criterion to a report
+
+1. Create an item with `ego item new bug missing-total --repo example-shop`.
+2. In the item's `SPEC.md`, add a bullet under `## Acceptance criteria`. For example, `- AC-1: The order total remains visible after reload`.
+3. Exercise the flow on the intended target. Keep the raw result under the item's `evidence/` directory. Include the environment and tested revision in the record, along with the command or steps and the observed result.
+4. In the same item directory, write `proof-report.json`. This example assumes you ran the flow in a local container and saved a real log. Replace the revision with the tested commit or build ID.
+
+```json
+{
+  "revision": "<tested commit or build ID>",
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "classification": "LOCAL-CONTAINER-PROVEN",
+      "evidence": ["evidence/order-reload.log"]
+    }
+  ]
+}
+```
+
+5. Pass the environment you exercised to `ship-check`.
+
+```bash
+ego ship-check missing-total --repo example-shop --env local-container
+```
+
+Open `DELIVERY-REPORT.md` or `DELIVERY-REPORT.html` for the outcome, and `EVIDENCE.html` for the artifacts by criterion. The evidence page links validated text, image, and PDF files. Open other artifact types directly from the ledger.
+
+## How to read the result
+
+`ship-check` expects one proof row per locked criterion. It checks that cited files are nonempty and inside the item. A proven classification needs an environment that matches the claim and a tested revision or build ID. Imported claims are marked `self-declared`. Keep the evidence available for someone else to inspect.
+
+| Exit | Meaning |
+| --- | --- |
+| `0` | Every criterion has a proven classification at the supplied scope, or a dry-run preview completed. |
+| `1` | At least one criterion failed or has incomplete evidence. |
+| `2` | The command or input could not be processed. |
+| `3` | At least one criterion is test-only and none failed or had incomplete evidence. |
+
+Use `--dry-run` to preview the classifications without writing reports. `proof_env` in `models.local.toml` is a planning hint. Use the environment you actually exercised for the final command.
+
+Choose `--locale th` or `--locale en` for report labels. The default follows the persona locale and falls back to English. Evidence text stays in its authored language. The separate `pick-and-paste` decision form uses `meta.locale` and keeps the same answer JSON format.
+
+For a representative container or device, record the image or build identifier and what differs from production. For a deployed flow, keep a read-only smoke result for the deployed revision. If you claim a metric changed, record the baseline, threshold, observation window, and observed result.
+
+For the underlying practices, see the [NIST Secure Software Development Framework](https://csrc.nist.gov/pubs/sp/800/218/final), [SLSA build provenance](https://slsa.dev/spec/v1.2/build-provenance), and [Google's SRE canary guidance](https://sre.google/workbook/canarying-releases/).
