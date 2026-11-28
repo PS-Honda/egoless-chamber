@@ -20,6 +20,30 @@ function writeJson(path: string, value: unknown): void {
   writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
 }
 
+function lifecycleHooks(harness: 'claude' | 'codex') {
+  const command = (file: string, args = '') => {
+    const root = harness === 'claude' ? '${CLAUDE_PLUGIN_ROOT}' : '${PLUGIN_ROOT}';
+    const script = '/hooks/core/' + file + '.ts';
+    return {
+      type: 'command',
+      command: 'bun run "' + root + script + '"' + args,
+      ...(harness === 'codex' ? { commandWindows: 'bun run "$env:PLUGIN_ROOT' + script + '"' + args } : {}),
+    };
+  };
+  return {
+    hooks: {
+      SessionStart: [
+        { matcher: harness === 'codex' ? 'startup|resume|clear|compact|fork' : 'startup|resume|clear|compact', hooks: [command('bearing')] },
+      ],
+      PreToolUse: [{ matcher: '.*', hooks: [command('ward')] }],
+      PostToolUse: [
+        { matcher: 'Write|Edit|MultiEdit|Bash', hooks: [command('sweep', ' --hook')] },
+      ],
+      Stop: [{ hooks: [command('seal')] }],
+    },
+  };
+}
+
 function hasSymlink(dir: string): string | null {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
@@ -68,6 +92,7 @@ export function verifyPluginBundle(root = projectRoot): string[] {
   for (const hook of HOOK_FILES) {
     if (!existsSync(join(bundle, 'hooks', 'core', hook))) errors.push(`Missing hook: ${hook}`);
   }
+  if (!existsSync(join(bundle, 'cli', 'lib', 'persona.ts'))) errors.push('Missing hook dependency: cli/lib/persona.ts');
   if (!existsSync(join(bundle, 'rules', 'AGENTS.md'))) errors.push('Missing rules/AGENTS.md');
   if (existsSync(bundle)) {
     const symlink = hasSymlink(bundle);
@@ -137,6 +162,7 @@ export function buildPlugin(options: { root?: string; check?: boolean } = {}): s
     version,
     description,
     license: 'MIT',
+    author: { name: 'egoless-chamber' },
     keywords: ['egoless', 'ego', 'workflow', 'skills', 'hooks'],
   });
   writeJson(join(bundle, '.codex-plugin', 'plugin.json'), {
@@ -161,40 +187,13 @@ export function buildPlugin(options: { root?: string; check?: boolean } = {}): s
     commands: ['./commands'],
   });
 
-  const claudeHooks = {
-    hooks: {
-      SessionStart: [
-        {
-          matcher: 'startup|resume|clear|compact',
-          hooks: [{ type: 'command', command: 'bun run "${CLAUDE_PLUGIN_ROOT}/hooks/core/bearing.ts"' }],
-        },
-      ],
-      PreToolUse: [
-        {
-          matcher: '.*',
-          hooks: [{ type: 'command', command: 'bun run "${CLAUDE_PLUGIN_ROOT}/hooks/core/ward.ts"' }],
-        },
-      ],
-      PostToolUse: [
-        {
-          matcher: 'Write|Edit|MultiEdit|Bash',
-          hooks: [{ type: 'command', command: 'bun run "${CLAUDE_PLUGIN_ROOT}/hooks/core/sweep.ts"' }],
-        },
-      ],
-      Stop: [
-        {
-          matcher: '.*',
-          hooks: [{ type: 'command', command: 'bun run "${CLAUDE_PLUGIN_ROOT}/hooks/core/seal.ts"' }],
-        },
-      ],
-    },
-  };
-  writeJson(join(bundle, 'hooks', 'hooks.json'), claudeHooks);
-  writeJson(join(bundle, 'hooks', 'codex-hooks.json'), claudeHooks);
+  writeJson(join(bundle, 'hooks', 'hooks.json'), lifecycleHooks('claude'));
+  writeJson(join(bundle, 'hooks', 'codex-hooks.json'), lifecycleHooks('codex'));
   writeJson(join(bundle, 'hooks.json'), {
-    hooks: {
-      SessionStart: [{ matcher: '.*', hooks: [{ type: 'command', command: 'bun run ./hooks/core/bearing.ts' }] }],
-      PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: 'bun run ./hooks/core/ward.ts' }] }],
+    'ego-lifecycle': {
+      enabled: true,
+      SessionStart: [{ type: 'command', command: 'bun run ./hooks/core/bearing.ts --agy' }],
+      PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: 'bun run ./hooks/core/ward.ts --agy' }] }],
     },
   });
 
@@ -202,6 +201,8 @@ export function buildPlugin(options: { root?: string; check?: boolean } = {}): s
   for (const hook of HOOK_FILES) {
     cpSync(join(root, 'hooks', 'core', hook), join(bundle, 'hooks', 'core', hook));
   }
+  mkdirSync(join(bundle, 'cli', 'lib'), { recursive: true });
+  cpSync(join(root, 'cli', 'lib', 'persona.ts'), join(bundle, 'cli', 'lib', 'persona.ts'));
 
   mkdirSync(join(bundle, 'rules'), { recursive: true });
   const rulesText = ['PRINCIPLES.md', 'AGENTS.md', 'DELEGATION.md']

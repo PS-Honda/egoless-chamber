@@ -2,11 +2,12 @@
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "startup|resume|clear|compact",
+        "matcher": "startup|resume|clear|compact|fork",
         "hooks": [
           {
             "type": "command",
-            "command": "bun run \"${CLAUDE_PLUGIN_ROOT}/hooks/core/bearing.ts\""
+            "command": "bun run \"${PLUGIN_ROOT}/hooks/core/bearing.ts\"",
+            "commandWindows": "bun run \"$env:PLUGIN_ROOT/hooks/core/bearing.ts\""
           }
         ]
       }
@@ -17,7 +18,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun run \"${CLAUDE_PLUGIN_ROOT}/hooks/core/ward.ts\""
+            "command": "bun run \"${PLUGIN_ROOT}/hooks/core/ward.ts\"",
+            "commandWindows": "bun run \"$env:PLUGIN_ROOT/hooks/core/ward.ts\""
           }
         ]
       }
@@ -28,18 +30,19 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun run \"${CLAUDE_PLUGIN_ROOT}/hooks/core/sweep.ts\""
+            "command": "bun run \"${PLUGIN_ROOT}/hooks/core/sweep.ts\" --hook",
+            "commandWindows": "bun run \"$env:PLUGIN_ROOT/hooks/core/sweep.ts\" --hook"
           }
         ]
       }
     ],
     "Stop": [
       {
-        "matcher": ".*",
         "hooks": [
           {
             "type": "command",
-            "command": "bun run \"${CLAUDE_PLUGIN_ROOT}/hooks/core/seal.ts\""
+            "command": "bun run \"${PLUGIN_ROOT}/hooks/core/seal.ts\"",
+            "commandWindows": "bun run \"$env:PLUGIN_ROOT/hooks/core/seal.ts\""
           }
         ]
       }

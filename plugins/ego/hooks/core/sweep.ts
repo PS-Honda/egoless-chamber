@@ -44,7 +44,15 @@ if (import.meta.main) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) {
       throw new Error('Expected JSON object.');
     }
-    for (const line of inspectHygiene(process.argv[2] ?? input.cwd ?? process.cwd())) console.error(line);
+    const hook = process.argv.includes('--hook');
+    const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
+    const lines = inspectHygiene(hook ? cwd : process.argv[2] ?? cwd);
+    if (hook) {
+      const warnings = lines.filter(line => line.startsWith('Warning:')).join('\n');
+      console.log(JSON.stringify(warnings ? { systemMessage: warnings } : {}));
+    } else {
+      for (const line of lines) console.error(line);
+    }
   } catch (error) {
     console.error(`Hygiene scan failed: ${error}`);
     process.exitCode = 2;

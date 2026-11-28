@@ -23,16 +23,51 @@ test('core scopes.toml has 14 abstract scopes and zero hardcoded vendor models',
   }
 });
 
-test('multi-harness setup routes prefer_host scopes to host and externalizes others', () => {
+test('multi-harness setup routes prefer_host scopes to host and separates blind_review from code_standard', () => {
   const a = adapt('claude', ['claude', 'codex', 'agy'], {
     claude: { lead: 'claude-lead', mid: 'claude-mid', light: 'claude-light' },
     codex: { lead: 'codex-lead', mid: 'codex-mid', light: 'codex-light' },
     agy: { lead: 'agy-lead', mid: 'agy-mid', light: 'agy-light' },
   });
   expect(a.host_mode).toBe('external-lane-first');
+  expect(a.proof_env).toBe('local-container');
   expect(Object.keys(a.task_routing)).toHaveLength(14);
   expect(a.task_routing.frame_grill.primary).toMatchObject({ harness: 'claude', model: 'claude-lead' });
   expect(a.task_routing.code_standard.primary).toMatchObject({ harness: 'codex', model: 'codex-mid' });
+  expect(a.task_routing.blind_review.primary.harness).not.toBe(a.task_routing.code_standard.primary.harness);
+  expect(a.task_routing.blind_review.adapted_note).toContain('Cross-model review');
+});
+
+test('proof_env validates and round-trips through local TOML', () => {
+  const a = adaptTierlist({ host: 'claude', availableHarnesses: ['claude'], proofEnv: 'local-device', home: join(root, 'empty-home') });
+  expect(a.proof_env).toBe('local-device');
+  expect(Bun.TOML.parse(renderLocalModelsToml(a)).proof_env).toBe('local-device');
+  expect(() => adaptTierlist({ host: 'claude', availableHarnesses: ['claude'], proofEnv: 'invalid-env', home: join(root, 'empty-home') })).toThrow('Invalid proof environment');
+});
+
+test('Claude and OpenCode can separate review and never fall back to the implementer', () => {
+  const a = adapt('claude', ['claude', 'opencode'], {
+    claude: { mid: 'implementation-model' },
+    opencode: { light: 'review-model' },
+  });
+  expect(a.task_routing.code_standard.primary.harness).toBe('claude');
+  expect(a.task_routing.blind_review.primary).toMatchObject({ harness: 'opencode', model: 'review-model' });
+  expect(a.task_routing.blind_review.fallbacks).toEqual([]);
+  const same = adapt('claude', ['claude', 'opencode'], {
+    claude: { mid: 'shared-model' },
+    opencode: { light: 'shared-model' },
+  });
+  expect(same.task_routing.blind_review.adapted_note).toContain('same model ID');
+});
+
+test('unbound review model displays setup guidance instead of an invocation', () => {
+  const a = adapt('claude', ['claude', 'opencode']);
+  const local = join(root, 'unbound.toml');
+  writeFileSync(local, renderLocalModelsToml(a));
+  const result = JSON.parse(route('blind_review', true, { configPath: local }));
+  expect(result.primary.harness).toBe('opencode');
+  expect(result.adapted_note).toContain('bind the missing model IDs');
+  expect(result.cli_hint).not.toContain('--model ');
 });
 
 test('agy host selects host-native-plus-heavy-lanes mode', () => {

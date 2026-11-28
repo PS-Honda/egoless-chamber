@@ -16,7 +16,7 @@
 5. Derive test expectations from the locked specification and acceptance criteria, never from the implementation under test.
 6. Keep context within the configured window policy (default max 450k tokens; warn at 400k, compact at 420k).
 7. Put critical constraints into deterministic commands or hooks so the shortest path is the correct path.
-8. Give independent reviewers only the diff, artifact, and raw evidence; exclude developer logs, handoffs, and summaries.
+8. Give independent reviewers the diff, artifact, and raw evidence. Start a fresh context and use a different model family when available. Record the level of independence actually used.
 9. Investigate unfamiliar domains and primary sources before asking abstract design questions.
 10. Mark recommendations separately from owner-locked decisions. A question is not a decision; do not ask again about settled policy.
 11. Local commits are free; ask before merging or pushing to shared `develop`, `release`, or `main` branches.
@@ -41,7 +41,7 @@
 30. Use link-safe worktree removal, never stash for baseline checks, close background worker stdin when required, and split long lists into manageable lanes.
 31. Use the repository's configured runtime and package manager (Bun for TypeScript projects in this framework).
 32. Use the configured report theme (light paper styling by default) for shared reports and decision forms.
-33. Separate completion of tests and reviews from independent proof on a real or local-container system; label unavailable proof honestly.
+33. Separate completion of tests and review from independent proof on a real target, representative container, or local device. Report which behaviors and environments the evidence covers.
 
 ---
 
@@ -110,7 +110,8 @@
 - Local commits are permitted; shared-branch merges and pushes require an owner request.
 
 ## Delivery gates
+- **Cross-Model Review** uses a fresh context and a different model family when available. Verify the actual review and implementation models before starting. Record the independence available when reusing a model family.
 - **Completed:** locked-criterion targeted tests demonstrate fail-to-pass where applicable, the batch is merged where authorized, and `pressuring` is resolved.
-- **Proven:** `crystallized` (`ego ship-check`) independently exercises the real system or local container and records its proof classification.
-- After rollout, an independent read-only check records per-item PASS/FAIL and screenshots where applicable.
+- **Proven** requires independent exercise of the delivered flow on a real target, local container, or local device. `ego ship-check` reconciles the reported results against the locked criteria and renders the evidence index.
+- After rollout, an independent read-only check records per-item PASS/FAIL and screenshots where applicable. Claims about regression or impact include the baseline, threshold, and observation window.
 - Report lane wall-clock time and evidence; do not substitute estimates of human man-days.

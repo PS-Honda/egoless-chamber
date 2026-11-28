@@ -37,6 +37,7 @@ try {
         available: option('--available'),
         secondary: option('--secondary'),
         models: option('--models'),
+        proofEnv: option('--proof-env'),
         home: option('--home'),
         out: option('--out'),
         dryRun: args.includes('--dry-run'),
@@ -44,7 +45,10 @@ try {
       })
     );
   } else if (command === 'sync') {
-    console.log(sync({ target: option('--target'), apply, home: option('--home'), mcpFile: option('--mcp-file'), profile: option('--profile') }).join('\n'));
+    if (args.includes('--mcp-file') || args.includes('--profile')) {
+      throw new Error('Use ego mcp sync for --mcp-file and --profile.');
+    }
+    console.log(sync({ target: option('--target'), apply, home: option('--home') }).join('\n'));
   } else if (command === 'mcp' && sub === 'sync') {
     console.log(mcpSync({ home: option('--home'), file: option('--mcp-file'), profile: option('--profile'), target: option('--target'), apply }).join('\n'));
   } else if (command === 'tierlist' || (command === 'route' && sub === '--list')) {
@@ -76,11 +80,15 @@ try {
   } else if (command === 'memory' && sub === 'apply' && value) {
     console.log(applyDecisions(JSON.parse(readFileSync(value, 'utf8')), option('--root'), apply).join('\n'));
   } else if (command === 'ship-check' && sub) {
+    const dryRun = args.includes('--dry-run');
+    const rows = shipCheck(sub, { repo: option('--repo'), root: option('--root'), env: option('--env'), dryRun });
     console.log(
-      shipCheck(sub, { repo: option('--repo'), root: option('--root'), env: option('--env'), dryRun: args.includes('--dry-run') })
-        .map(row => `${row.title}: ${row.classification}`)
+      rows.map(row => `${row.title}: ${row.classification} (${row.verificationSource})${row.reason ? ` — ${row.reason}` : ''}`)
         .join('\n')
     );
+    if (!dryRun && rows.some(row => row.classification === 'FAILED' || row.classification === 'INCOMPLETE')) {
+      process.exitCode = 1;
+    }
   } else if (command === 'build-plugin') {
     console.log(buildPlugin({ root: option('--root'), check: args.includes('--check') }));
   } else {

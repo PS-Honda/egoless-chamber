@@ -17,7 +17,7 @@ Skill links point back to the skills in this checkout; existing non-link skill d
 
 Run `ego mcp sync` to preview MCP configuration alone; pass `--apply` to write target configurations.
 Use `--mcp-file <path>` for an explicit canonical JSON file, and `--profile core|work` to select matching and unprofiled servers.
-Configuration writes keep a `.bak-ego` backup. Restart a harness session when its configuration changes.
+The explicit MCP sync adds missing server names and preserves existing names and settings. Configuration writes keep a `.bak-ego` backup. Restart a harness session when its configuration changes.
 
 ## Setup and route work
 
@@ -38,5 +38,5 @@ Run `ego memory sync --dir <path>` to preview Git sync; pass `--apply` to stage,
 
 Run `ego workspace init <repo> [--root <dir>]` to create an external ledger under `~/.egoless-chamber/workspaces/`.
 Run `ego item new <type> <slug> [--repo <repo>] [--root <dir>]` to create an item with `SPEC.md`, `TASKS.md`, `REPORT.md`, and `evidence/`.
-Run `ego ship-check <item> [--repo <repo>] [--root <dir>] [--env local|staging] [--dry-run]` to verify evidence containment and generate `DELIVERY-REPORT.md` / `DELIVERY-REPORT.html`.
-Run `ego build-plugin [--out <dir>] [--check]` to build and validate the multi-harness plugin bundle (`plugins/ego/`).
+Run `ego ship-check <item> [--repo <repo>] [--root <dir>] [--env local|local-container|local-device|staging|real|custom] [--dry-run]` to reconcile locked criteria, validate evidence files, and generate delivery reports with self-declared provenance.
+Run `ego build-plugin [--check]` to build or validate the multi-harness plugin bundle (`plugins/ego/`).

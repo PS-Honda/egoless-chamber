@@ -1,8 +1,9 @@
 import { existsSync, readdirSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { defaultMemoryRoot } from './persona';
+import { defaultMemoryRoot, memoryLayout } from './persona';
 
 export type Entry = { scope: string; project?: string; path: string; file: string; text: string; meta: Record<string, string> };
 
@@ -29,11 +30,10 @@ export function parseFront(text: string): Record<string, string> {
 }
 
 export function entries(root = homedir()): Entry[] {
-  const mem = join(root, '.agents', 'memory');
-  const projects = join(root, '.agents', 'projects');
+  const { memory, projects } = memoryLayout(root);
   const layers = [
-    { scope: 'standard', dir: join(mem, 'standard') },
-    { scope: 'inbox', dir: join(mem, 'inbox') },
+    { scope: 'standard', dir: join(memory, 'standard') },
+    { scope: 'inbox', dir: join(memory, 'inbox') },
     ...dirs(projects).map(project => ({ scope: 'project', project, dir: join(projects, project, 'memory') })),
   ];
   return layers.flatMap(({ scope, project, dir }) =>
@@ -57,6 +57,12 @@ export function listMemory(root = homedir(), scope?: string, untriaged = false):
 const begin = '<!-- memory-standard:begin -->';
 const end = '<!-- memory-standard:end -->';
 
+function memoryLink(home: string, path: string): string {
+  const local = relative(home, path);
+  if (isAbsolute(local) || local === '..' || local.startsWith('..' + sep)) return pathToFileURL(path).href;
+  return '~/' + local.split(sep).map(encodeURIComponent).join('/');
+}
+
 export function indexMemory(root: string): void {
   const path = join(root, '.claude', 'CLAUDE.md');
   const old = existsSync(path) ? readFileSync(path, 'utf8') : '';
@@ -78,7 +84,7 @@ export function indexMemory(root: string): void {
       .flatMap(([t, es]) => [
         '',
         `### ${t}`,
-        ...es.map(e => `- ${e.meta.description || e.meta.name || e.file} ([detail](~/.agents/memory/standard/${e.file}))`),
+        ...es.map(e => `- ${e.meta.description || e.meta.name || e.file} ([detail](${memoryLink(root, e.path)}))`),
       ]),
     end,
   ].join('\n');
@@ -98,7 +104,7 @@ export function auditMemory(root = homedir()): string[] {
       if (!existsSync(index) || !readFileSync(index, 'utf8').includes(e.file)) problems.push(`${e.path}: orphan`);
     }
   }
-  const projects = join(root, '.agents', 'projects');
+  const { projects } = memoryLayout(root);
   for (const p of dirs(projects)) {
     const path = join(projects, p, 'memory', 'MEMORY.md');
     if (!existsSync(path)) continue;
@@ -119,11 +125,18 @@ export function auditMemory(root = homedir()): string[] {
     }
     if (a >= 0 && b > a) {
       const block = text.slice(a, b + end.length);
-      for (const m of block.matchAll(/\]\(~\/\.agents\/memory\/standard\/([^#)]+)(?:#[^)]*)?\)/g)) {
-        if (!existsSync(join(root, '.agents', 'memory', 'standard', m[1]))) problems.push(`${claude}: broken link ${m[1]}`);
+      const links = new Set(Array.from(block.matchAll(/\[detail\]\(([^)]+)\)/g), match => match[1]));
+      for (const link of links) {
+        try {
+          const path = link.startsWith('~/') ? join(root, decodeURIComponent(link.slice(2))) : fileURLToPath(link);
+          if (existsSync(path)) continue;
+        } catch {
+          // A malformed link is reported alongside missing targets.
+        }
+        problems.push(`${claude}: broken link ${link}`);
       }
       for (const e of listMemory(root, 'standard')) {
-        if (!block.includes(e.file)) problems.push(`${e.path}: orphan`);
+        if (!links.has(memoryLink(root, e.path))) problems.push(`${e.path}: orphan`);
       }
     }
   }

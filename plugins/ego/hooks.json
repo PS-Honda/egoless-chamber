@@ -1,14 +1,10 @@
 {
-  "hooks": {
+  "ego-lifecycle": {
+    "enabled": true,
     "SessionStart": [
       {
-        "matcher": ".*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bun run ./hooks/core/bearing.ts"
-          }
-        ]
+        "type": "command",
+        "command": "bun run ./hooks/core/bearing.ts --agy"
       }
     ],
     "PreToolUse": [
@@ -17,7 +13,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun run ./hooks/core/ward.ts"
+            "command": "bun run ./hooks/core/ward.ts --agy"
           }
         ]
       }

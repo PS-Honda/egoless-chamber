@@ -4,6 +4,8 @@ memory_root = "~/.egoless-chamber/memory"
 locale = "en"
 report_theme = "paper-light"
 interaction_mode = "grill"
+# Default proof target hint for AI-driven setup: local-container | local-device | staging | custom
+proof_env = "local-container"
 
 [context_policy]
 max_context_window = 450000

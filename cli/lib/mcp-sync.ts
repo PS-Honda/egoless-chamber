@@ -18,6 +18,20 @@ const json = (value: unknown) => JSON.stringify(value, null, 2) + '\n';
 const inline = (value: Record<string, string>) =>
   '{ ' + Object.entries(value).map(([k, v]) => `${JSON.stringify(k)} = ${JSON.stringify(v)}`).join(', ') + ' }';
 
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function serverMap(value: unknown, key: string): Record<string, unknown> {
+  if (value === undefined) return {};
+  if (!isObject(value)) throw new Error('Existing ' + key + ' must be an object.');
+  return value;
+}
+
+function newServers<T>(incoming: Record<string, T>, existing: Record<string, unknown>): [string, T][] {
+  return Object.entries(incoming).filter(([name]) => !Object.hasOwn(existing, name));
+}
+
 function validateStringMap(name: string, field: string, value: unknown): void {
   if (value === undefined) return;
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -29,13 +43,8 @@ function validateStringMap(name: string, field: string, value: unknown): void {
 }
 
 export function renderToml(servers: Servers, old = ''): string {
-  const kept: string[] = [];
-  let skip = false;
-  for (const line of old.split(/\r?\n/)) {
-    if (/^\s*\[/.test(line)) skip = /^\s*\[\[?\s*mcp_servers(?:\.|\s*\])/.test(line);
-    if (!skip) kept.push(line);
-  }
-  const tables = Object.entries(servers).map(([name, s]) =>
+  const current = Bun.TOML.parse(old);
+  const tables = newServers(servers, serverMap(current.mcp_servers, 'mcp_servers')).map(([name, s]) =>
     [
       `[mcp_servers.${JSON.stringify(name)}]`,
       ...(s.command
@@ -47,10 +56,13 @@ export function renderToml(servers: Servers, old = ''): string {
         : [`url = ${JSON.stringify(s.url)}`, ...(s.headers ? [`http_headers = ${inline(s.headers)}`] : [])]),
     ].join('\n')
   );
-  return [kept.join('\n').trimEnd(), ...tables].filter(Boolean).join('\n\n') + '\n';
+  if (!tables.length) return old;
+  const body = [old.trimEnd(), ...tables].filter(Boolean).join('\n\n') + '\n';
+  Bun.TOML.parse(body);
+  return body;
 }
 
-export function renderAgy(servers: Servers): unknown {
+export function renderAgy(servers: Servers) {
   return {
     mcpServers: Object.fromEntries(
       Object.entries(servers).map(([n, s]) => [
@@ -68,6 +80,15 @@ export function renderAgy(servers: Servers): unknown {
   };
 }
 
+function renderJson(existing: string, key: string, incoming: Record<string, unknown>): string {
+  const config: unknown = existing ? JSON.parse(existing) : {};
+  if (!isObject(config)) throw new Error('Existing MCP config must be an object.');
+  const current = serverMap(config[key], key);
+  const additions = newServers(incoming, current);
+  if (!additions.length) return existing;
+  return json({ ...config, [key]: { ...current, ...Object.fromEntries(additions) } });
+}
+
 export function mcpSync(options: { home?: string; file?: string; profile?: string; apply?: boolean; target?: string } = {}): string[] {
   const home = options.home ?? homedir();
   const local = join(home, '.agents', 'mcp.json');
@@ -77,15 +98,14 @@ export function mcpSync(options: { home?: string; file?: string; profile?: strin
     return ['MCP config absent; skipped.'];
   }
   if (options.profile && !['core', 'work'].includes(options.profile)) throw new Error('Invalid MCP profile.');
-  const data = JSON.parse(readFileSync(file, 'utf8'));
-  if (!data.mcpServers || typeof data.mcpServers !== 'object' || Array.isArray(data.mcpServers)) {
+  const data: unknown = JSON.parse(readFileSync(file, 'utf8'));
+  if (!isObject(data) || !isObject(data.mcpServers)) {
     throw new Error('Invalid mcpServers.');
   }
 
-  const servers: Servers = {};
-  for (const [name, value] of Object.entries(data.mcpServers)) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`Invalid server: ${name}`);
-    const s = value as Record<string, unknown>;
+  const servers: Servers = Object.create(null);
+  for (const [name, s] of Object.entries(data.mcpServers)) {
+    if (!isObject(s)) throw new Error(`Invalid server: ${name}`);
     const hasCommand = typeof s.command === 'string' && s.command.trim().length > 0;
     const hasUrl = typeof s.url === 'string' && s.url.trim().length > 0;
     if (!hasCommand && !hasUrl) throw new Error(`Server ${name} needs non-empty command or url.`);
@@ -116,19 +136,19 @@ export function mcpSync(options: { home?: string; file?: string; profile?: strin
     throw new Error(`Unknown target: ${options.target}`);
   }
 
-  const lines: string[] = [];
+  const plans: { path: string; old: string; body: string }[] = [];
   for (const [target, path] of Object.entries(targets)) {
     if (options.target && options.target !== 'all' && target !== options.target) continue;
     const old = existsSync(path) ? readFileSync(path, 'utf8') : '';
     let body: string;
     if (target === 'codex' || target === 'grok') body = renderToml(servers, old);
-    else if (target === 'agy') body = json(renderAgy(servers));
-    else if (target === 'kiro') body = json({ mcpServers: servers });
-    else if (target === 'claude') body = json({ ...(old ? JSON.parse(old) : {}), mcpServers: servers });
+    else if (target === 'agy') body = renderJson(old, 'mcpServers', renderAgy(servers).mcpServers);
+    else if (target === 'kiro' || target === 'claude') body = renderJson(old, 'mcpServers', servers);
     else {
-      body = json({
-        ...(old ? JSON.parse(old) : {}),
-        mcp: Object.fromEntries(
+      body = renderJson(
+        old,
+        'mcp',
+        Object.fromEntries(
           Object.entries(servers).map(([name, s]) => [
             name,
             s.command
@@ -136,9 +156,13 @@ export function mcpSync(options: { home?: string; file?: string; profile?: strin
               : { type: 'remote', url: s.url, ...(s.headers ? { headers: s.headers } : {}), enabled: true },
           ])
         ),
-      });
+      );
     }
-    lines.push(`${options.apply ? 'write' : 'would write'} ${path}`);
+    plans.push({ path, old, body });
+  }
+  const lines: string[] = [];
+  for (const { path, old, body } of plans) {
+    lines.push(`${body === old ? 'no new servers in' : options.apply ? 'write' : 'would write'} ${path}`);
     if (options.apply && body !== old) {
       mkdirSync(dirname(path), { recursive: true });
       if (existsSync(path)) copyFileSync(path, path + '.bak-ego');

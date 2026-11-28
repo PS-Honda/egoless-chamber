@@ -14,12 +14,16 @@ const command = (s: string) => evaluateSafety({ tool_name: 'Bash', tool_input: {
 
 test('ward blocks dangerous git including develop and permits normal operations', () => {
   expect(command('git checkout --theirs file')).not.toBeNull();
+  expect(command('git -C "repo dir" checkout --theirs file')).toContain('--theirs');
   for (const branch of ['main', 'master', 'develop', 'release-v1']) {
     expect(command(`git push --force origin ${branch}`)).not.toBeNull();
   }
   expect(command('git push --force-with-lease origin develop')).not.toBeNull();
   expect(command('git push -f origin HEAD:main')).not.toBeNull();
   expect(command('git push origin main --force')).not.toBeNull();
+  expect(command('git -C repo -c core.abbrev=8 push --force origin main')).not.toBeNull();
+  expect(command('git --git-dir=repo/.git push origin "+HEAD:refs/heads/develop"')).not.toBeNull();
+  expect(command('git -C repo push origin feature; echo main --force')).toBeNull();
   expect(command('git push -f origin feature')).toBeNull();
   expect(command('git status')).toBeNull();
 });

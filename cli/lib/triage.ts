@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { projectRoot } from './doctor';
 import { entries, listMemory, stamp, indexMemory, type Entry } from './memory';
+import { memoryLayout } from './persona';
 
 const contentDigest = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 12);
 const id = (e: Entry) =>
@@ -114,7 +115,7 @@ export function applyDecisions(raw: unknown, root = homedir(), apply = false): s
   const all = entries(root);
   const seen = new Set<string>();
   const destinations = new Set<string>();
-  const projectsRoot = join(root, '.agents', 'projects');
+  const { memory, projects: projectsRoot } = memoryLayout(root);
 
   const ops = decisions.map(d => {
     if (!d || !['standard', 'project', 'keep-inbox', 'drop'].includes(d.action)) throw new Error('Invalid action.');
@@ -130,7 +131,7 @@ export function applyDecisions(raw: unknown, root = homedir(), apply = false): s
     let dir: string;
     if (d.action === 'standard') {
       if (!d.topic?.trim()) throw new Error('Standard requires topic.');
-      dir = join(root, '.agents', 'memory', 'standard');
+      dir = join(memory, 'standard');
     } else if (d.action === 'project') {
       const pRaw = d.to_project || d.project;
       if (!pRaw) throw new Error('Project action requires an existing project.');
@@ -138,7 +139,7 @@ export function applyDecisions(raw: unknown, root = homedir(), apply = false): s
       if (!existsSync(join(projectsRoot, p))) throw new Error('Project action requires an existing project.');
       dir = join(projectsRoot, p, 'memory');
     } else if (d.action === 'drop') {
-      dir = join(root, '.agents', 'memory', 'archive', e.project || 'inbox');
+      dir = join(memory, 'archive', e.project || 'inbox');
     } else {
       if (e.scope !== 'inbox') throw new Error('keep-inbox requires inbox memory.');
       dir = dirname(e.path);
@@ -186,7 +187,7 @@ export function applyDecisions(raw: unknown, root = homedir(), apply = false): s
           );
         }
       }
-      if (o.dest !== o.e.path && o.dest.startsWith(projectsRoot) && dirname(o.dest).endsWith('memory')) {
+      if (o.dest !== o.e.path && o.dest.startsWith(projectsRoot + sep) && basename(dirname(o.dest)) === 'memory') {
         const path = join(dirname(o.dest), 'MEMORY.md');
         const text = indexes.get(path) ?? (existsSync(path) ? readFileSync(path, 'utf8') : '# Memory\n');
         indexes.set(path, text.trimEnd() + `\n- [${o.e.meta.name || o.e.file}](${o.e.file}) — ${o.e.meta.description || ''}\n`);

@@ -12,6 +12,12 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+const gitCommand = String.raw`\bgit(?:\.exe)?\s+(?:(?:(?:-C|-c|--(?:git-dir|work-tree|namespace|attr-source|config-env|super-prefix))(?:\s+|=)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s;&|]+)|--[a-z][\w-]*(?:=[^\s;&|]+)?)\s+)*`;
+const gitCheckout = new RegExp(gitCommand + String.raw`checkout(?=\s)[^\r\n;&|]*`, 'gi');
+const gitPush = new RegExp(gitCommand + String.raw`push(?=\s)([^\r\n;&|]*)`, 'gi');
+const forceOption = /^(?:-f|--force|--force-with-lease)(?:=.*)?$/i;
+const protectedBranch = /^(?:refs\/heads\/)?(?:main|master|develop|release[^\s:]*)$/i;
+
 export function evaluateSafety(input: unknown, env: Record<string, string | undefined> = process.env): string | null {
   if (!isPlainObject(input)) return 'Invalid hook payload: expected a JSON object.';
   if (input.tool_input !== undefined && !isPlainObject(input.tool_input)) {
@@ -29,16 +35,16 @@ export function evaluateSafety(input: unknown, env: Record<string, string | unde
     return 'Online MCP requires explicit approval.';
   }
 
-  if (/\bgit\s+checkout\b[^\r\n;&|]*\s--theirs\b/i.test(command)) {
+  if ((command.match(gitCheckout) ?? []).some(checkout => /\s--theirs(?=\s|$)/i.test(checkout))) {
     return 'git checkout --theirs can overwrite shared files.';
   }
 
-  if (
-    /\bgit\s+push\b[^\r\n;&|]*/i.test(command) &&
-    /(?:^|\s)(?:--force-with-lease|--force|-f)(?=\s|$)/i.test(command) &&
-    /(?:^|[\s/:])(?:main|master|develop|release[^\s:]*)(?=$|[\s;&|])/i.test(command)
-  ) {
-    return 'Force push to a protected branch is blocked.';
+  for (const [, pushArgs] of command.matchAll(gitPush)) {
+    const args = (pushArgs.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(arg => arg.replace(/^["']|["']$/g, ''));
+    const force = args.some(arg => forceOption.test(arg));
+    if (args.some(arg => (force || arg.startsWith('+')) && protectedBranch.test(arg.replace(/^\+/, '').split(':').at(-1) ?? ''))) {
+      return 'Force push to a protected branch is blocked.';
+    }
   }
 
   const isWriteTool = /write|edit|create|patch|delete|notebook/i.test(tool);
@@ -63,14 +69,33 @@ export function evaluateSafety(input: unknown, env: Record<string, string | unde
 }
 
 if (import.meta.main) {
+  const agy = process.argv.includes('--agy');
   try {
-    const reason = evaluateSafety(JSON.parse(await Bun.stdin.text()));
-    if (reason) {
+    let input: unknown = JSON.parse(await Bun.stdin.text());
+    if (agy && isPlainObject(input) && isPlainObject(input.toolCall)) {
+      const { toolCall, workspacePaths } = input;
+      const args = isPlainObject(toolCall.args) ? toolCall.args : {};
+      input = {
+        tool_name: toolCall.name,
+        tool_input: { ...args, command: args.CommandLine },
+        cwd: args.Cwd ?? (Array.isArray(workspacePaths) ? workspacePaths[0] : undefined),
+      };
+    } else if (agy) {
+      throw new Error('Expected an Antigravity toolCall.');
+    }
+    const reason = evaluateSafety(input);
+    if (agy) {
+      console.log(JSON.stringify(reason ? { decision: 'deny', reason } : { decision: 'allow' }));
+    } else if (reason) {
       console.error(reason);
       process.exitCode = 2;
     }
   } catch (error) {
-    console.error(`Invalid hook input: ${error}`);
-    process.exitCode = 2;
+    if (agy) {
+      console.log(JSON.stringify({ decision: 'deny', reason: 'Invalid hook input.' }));
+    } else {
+      console.error(`Invalid hook input: ${error}`);
+      process.exitCode = 2;
+    }
   }
 }

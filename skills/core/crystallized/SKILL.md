@@ -12,7 +12,7 @@ description: Separate tested completion from independent system proof and produc
 - Carry the owner-locked acceptance criteria into each stage.
 - Derive the test oracle from the specification and criteria, never from code.
 - Use observable outcomes instead of implementation-shaped expectations.
-- Record the environment, revision, commands, results, and limitations.
+- For each executed check, record the expected and observed result, environment, tested revision or build ID, command or run ID, raw output, and limitations.
 - Never fabricate a result or label an unrun check as passed.
 - Keep working evidence in the external context ledger.
 
@@ -30,24 +30,27 @@ description: Separate tested completion from independent system proof and produc
 
 ## Independent proof
 
-- Run `ego ship-check` independently against the delivered revision.
-- Exercise the actual flow using a local container and headless browser or API smoke check as applicable.
-- Use the real environment when available and appropriate.
+- Use an independent operator to exercise the delivered revision and inspect the resulting evidence. Use `ego ship-check` to reconcile locked criteria, validate file references, and render the result.
+- Treat imported `proof-report.json` as self-declared. Verify the underlying run and check that the cited output supports the criterion before declaring it proven.
+- Use the `proof_env` configured during `ego setup` (`local-container`, `local-device`, `staging`, or `custom`) as a starting recommendation and let the agent/lead set up the concrete proof harness for the target repo.
+- Exercise the actual flow using a local container, mobile emulator/simulator/physical device (`local-device`), headless browser, API smoke check, or real/staging environment as applicable.
 - Verify that helper or tool output works through the business flow that consumes it.
 - Use acceptance criteria to select observable assertions.
 - Capture raw outputs and screenshots when they provide relevant evidence.
 - Record per-item PASS, FAIL, or blocked with a reason.
-- After rollout arrange a separate read-only real app or API check.
-- Do not claim the real system was tested when only a container was exercised.
+- After rollout arrange a separate read-only real app or API check. Record the deployed revision and per-criterion result.
+- For a regression or impact claim, lock a baseline or control, metric, threshold, observation window, and follow-up owner. Record the observed result and route regressions to `drilling`.
+- Do not claim the real system was tested when only a container or local device was exercised.
 
 ## Classification
 
 - Use `REAL-PROVEN` when independent proof passes on the real target system.
 - Use `LOCAL-CONTAINER-PROVEN` when independent proof passes on a representative local container.
+- Use `LOCAL-DEVICE-PROVEN` when independent proof passes on a local mobile device, emulator, or simulator.
 - Use `TEST-ONLY (blocked by external credentials)` when external credentials block system proof and only tests passed.
 - Name any other blocker explicitly without mislabeling it as missing credentials.
 - Record failures and untested criteria separately from these successful proof labels.
-- Mark `Proven` only for the scope supported by a successful real or container proof.
+- Mark `Proven` for the scope supported by a successful real-target, container, or device proof.
 - Do not upgrade test-only evidence to Proven.
 - Do not assume `ego ship-check` exists or succeeded: capture actual output.
 
