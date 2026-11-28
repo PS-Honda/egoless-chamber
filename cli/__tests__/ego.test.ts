@@ -206,6 +206,18 @@ test('ship-check enforces locked criteria, explicit real provenance and CLI stat
     acceptanceCriteria: [report.acceptanceCriteria[0], { title: 'Keeps access scoped', classification: 'REAL-PROVEN', evidence }],
   }));
   expect(run().status).toBe(0);
+  const testOnly = { title: 'Keeps access scoped', classification: 'TEST-ONLY (blocked by external credentials)', evidence };
+  writeFileSync(proofPath, JSON.stringify({ ...report, acceptanceCriteria: [report.acceptanceCriteria[0], testOnly] }));
+  const limited = run();
+  expect(limited.status).toBe(3);
+  expect(limited.stdout).toContain('TEST-ONLY');
+  expect(run('--dry-run').status).toBe(0);
+  writeFileSync(proofPath, JSON.stringify({ ...report, acceptanceCriteria: [
+    { ...report.acceptanceCriteria[0], classification: 'FAILED' }, testOnly,
+  ] }));
+  expect(run().status).toBe(1);
+  writeFileSync(proofPath, 'invalid JSON');
+  expect(run().status).toBe(2);
 });
 
 test('ship-check rejects missing specifications and inconsistent proof metadata', () => {

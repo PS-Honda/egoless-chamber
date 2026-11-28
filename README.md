@@ -137,7 +137,7 @@ All four hooks run with Bun and invoke no model directly. Hook coverage and outp
 
 1. **`ward.ts` (`PreToolUse`).** Checks intercepted tool payloads for protected-branch force pushes, whole-file `git checkout --theirs`, common `.audit` writes, unapproved online MCP calls, and forced removal of worktrees containing links.
 2. **`sweep.ts` (`PostToolUse`):** Scans read-only for leftover `.audit` directories and previews merged branches and worktrees without deleting anything.
-3. **`seal.ts` (`Stop`).** Checks evidence line format when a lane report is present or passed explicitly. Each `INCOMPLETE` line needs a reason. An ordinary session without a lane report stops normally.
+3. **`seal.ts` (`Stop`).** Checks the active item's ledger report, an explicit report, or a report in the working directory. Each `INCOMPLETE` line needs a reason. Sessions without a lane report stop normally.
 4. **`bearing.ts` (`SessionStart`):** Resolves the repository root from `cwd` and prints the external `STATUS.md` and project `MEMORY.md` pointers.
 
 ---
@@ -154,6 +154,7 @@ All four hooks run with Bun and invoke no model directly. Hook coverage and outp
 | `ego workspace init <repo> [--root dir]` | Initialize external ledger (`STATUS.md`, `SUMMARY.md`, `proof.config.json`) |
 | `ego item new <feat\|bug\|improve\|spike> <slug>` | Create an isolated work item with a spec, DDD, tasks, business brief, QA, and evidence folder |
 | `ego item scaffold <slug>` | Add missing DDD, Spec, Tasks, Biz, and QA templates to an existing item |
+| `ego item activate <slug>` / `ego item deactivate` | Bind or clear the current Git worktree's ledger item for the Stop hook |
 | `ego tracker configure\|status\|link\|check\|create\|comment` | Use a local ledger or connect a project's work items to Jira Cloud |
 | `ego memory list\|audit\|triage-html\|apply\|promote\|sync` | Inspect, audit, generate HTML triage forms, and safely Git-sync memory (`--apply` required) |
 | `ego ship-check <item> [--env local\|local-container\|local-device\|staging\|real\|custom]` | Reconcile locked acceptance criteria, validate cited files, and emit delivery reports |
@@ -199,7 +200,7 @@ Create an item with `ego item new feat sample-flow --repo sample-repo`. Under th
 
 Run `ego ship-check sample-flow --repo sample-repo --env local-container` to generate `DELIVERY-REPORT.md`, `DELIVERY-REPORT.html`, and `EVIDENCE.html`. The reports use one offline HTML template. Delivery shows scope and results. Evidence lists referenced files by criterion and links validated text, image, and PDF files. Open other artifact types directly from the ledger.
 
-The CLI requires locked criteria in `SPEC.md`, matches one proof row per criterion, and verifies that cited files are nonempty and inside the item. Each `*-PROVEN` claim requires a matching environment and a tested revision or build ID. JSON imports remain `self-declared`. `FAILED` and `INCOMPLETE` rows exit with status 1. `--dry-run` previews rows without writing the reports or enforcing that status. `proof_env` in `models.local.toml` is a planning hint. Pass the environment you actually exercised to `ship-check`.
+The CLI requires locked criteria in `SPEC.md`, matches one proof row per criterion, and verifies that cited files are nonempty and inside the item. Each `*-PROVEN` claim requires a matching environment and a tested revision or build ID. JSON imports remain `self-declared`. Exit `0` means every criterion has a proven classification at the supplied scope. Exit `1` means failure or incomplete evidence. Exit `2` means a command or input error. Exit `3` means at least one criterion is test-only and none failed or were incomplete. A dry run previews classifications and returns `0` if it completes without an error. `proof_env` in `models.local.toml` is a planning hint. Pass the environment you actually exercised to `ship-check`.
 
 Use `--locale th` for Thai report labels or `--locale en` for English. The default follows the persona locale and falls back to English. Markdown content and evidence retain their authored language. The `pick-and-paste` form uses the locale in its own `meta.locale` field and keeps the same answer JSON format.
 

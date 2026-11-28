@@ -4,7 +4,7 @@ Each hook runs with Bun, reads a JSON object from stdin, and invokes no model di
 
 - `core/ward.ts`: checks `tool_name`, `tool_input`, and optional `cwd`; fails closed on non-object payloads; blocks protected force pushes (`main`, `master`, `develop`, `release*`), `checkout --theirs`, unapproved online MCP calls, `.audit` writes (including interpreter/redirection writes), and forced removal of worktrees containing symlinks or junctions.
 - `core/sweep.ts [repo]`: warns about leftover `.audit` directories and previews merged branches and worktrees. It never deletes anything.
-- `core/seal.ts [lane-dir-or-report]` checks an explicit path or a `REPORT.md` in the working directory. Without a report, ordinary sessions can stop. For an active report, cite a command with `PASS`, `FAIL`, or `N/A` and give a reason for `INCOMPLETE`.
+- `core/seal.ts [lane-dir-or-report]` uses an explicit path first, then the active ledger item's `REPORT.md`, then a `REPORT.md` in the working directory. A bound report must exist and cite a command with `PASS`, `FAIL`, or `N/A`. Give a reason for `INCOMPLETE`. Sessions with no binding or report can stop.
 - `core/bearing.ts [--workspace-root path]`: prints the external `STATUS.md` path (default `~/.egoless-chamber/workspaces/<repo>/STATUS.md`) and an existing project `MEMORY.md` path.
 
 | Harness | Registered events | Manifest |
@@ -15,3 +15,5 @@ Each hook runs with Bun, reads a JSON object from stdin, and invokes no model di
 | Grok | Skills and commands only | `.grok-plugin/plugin.json` |
 
 The command-text checks cover common forms of intercepted operations. Enforce branch policy on the Git server and protect read-only paths with filesystem permissions.
+
+Run `ego item activate <slug> --repo <project>` from the product worktree to bind a ledger item before working on it. Pass `--root` if that ledger uses a custom root. The binding lives under `EGO_HOME/active-items/` and is shared by sessions in that worktree. A linked worktree has its own binding. Use the same `EGO_HOME` for the CLI and the hook. Run `ego item deactivate` when finished. `seal` checks format once per Stop attempt so an automatic continuation cannot loop.

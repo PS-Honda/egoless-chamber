@@ -15,6 +15,7 @@ const ALIASES: Array<{ alias: string; skill: string; summary: string }> = [
 ];
 
 const HOOK_FILES = ['ward.ts', 'sweep.ts', 'seal.ts', 'bearing.ts'];
+const hookDependencies = ['persona.ts', 'active-item.ts'];
 const kernelFiles = ['PRINCIPLES.md', 'AGENTS.md', 'DELEGATION.md'];
 const bundleResources = [
   ...kernelFiles.map(file => 'kernel/' + file),
@@ -103,7 +104,9 @@ export function verifyPluginBundle(root = projectRoot): string[] {
   for (const hook of HOOK_FILES) {
     if (!existsSync(join(bundle, 'hooks', 'core', hook))) errors.push(`Missing hook: ${hook}`);
   }
-  if (!existsSync(join(bundle, 'cli', 'lib', 'persona.ts'))) errors.push('Missing hook dependency: cli/lib/persona.ts');
+  for (const file of hookDependencies) {
+    if (!existsSync(join(bundle, 'cli', 'lib', file))) errors.push('Missing hook dependency: cli/lib/' + file);
+  }
   if (!existsSync(join(bundle, 'rules', 'AGENTS.md'))) errors.push('Missing rules/AGENTS.md');
   for (const file of bundleResources) {
     try {
@@ -221,7 +224,7 @@ export function buildPlugin(options: { root?: string; check?: boolean } = {}): s
     cpSync(join(root, 'hooks', 'core', hook), join(bundle, 'hooks', 'core', hook));
   }
   mkdirSync(join(bundle, 'cli', 'lib'), { recursive: true });
-  cpSync(join(root, 'cli', 'lib', 'persona.ts'), join(bundle, 'cli', 'lib', 'persona.ts'));
+  for (const file of hookDependencies) cpSync(join(root, 'cli', 'lib', file), join(bundle, 'cli', 'lib', file));
 
   mkdirSync(join(bundle, 'rules'), { recursive: true });
   mkdirSync(join(bundle, 'kernel'), { recursive: true });
