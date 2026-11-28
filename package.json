@@ -1,0 +1,20 @@
+{
+  "name": "egoless-chamber",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "bin": {
+    "ego": "./cli/ego.ts"
+  },
+  "description": "EGOLESS//CHAMBER — Lean, harness-agnostic engineering workflow framework (8 core skills, 1 standalone skill, 4 deterministic hooks, unified ego CLI, and multi-harness plugin bundle).",
+  "scripts": {
+    "sync": "bun run cli/ego.ts sync",
+    "sync:dry": "bun run cli/ego.ts sync --dry-run",
+    "doctor": "bun run cli/ego.ts doctor",
+    "test": "bun test",
+    "mcp:sync": "bun run cli/ego.ts mcp sync",
+    "tierlist": "bun run cli/ego.ts tierlist",
+    "setup": "bun run cli/ego.ts setup",
+    "build:plugin": "bun run cli/ego.ts build-plugin"
+  }
+}

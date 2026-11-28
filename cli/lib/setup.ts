@@ -1,0 +1,288 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { homedir } from 'node:os';
+import { createInterface } from 'node:readline/promises';
+import { stdin, stdout } from 'node:process';
+import { spawnSync } from 'node:child_process';
+import { projectRoot } from './doctor';
+import { defaultModelsLocalPath, loadPersona } from './persona';
+
+export const SUPPORTED_HARNESSES = ['claude', 'codex', 'agy', 'grok', 'kiro-cli', 'opencode'] as const;
+export type Tier = 'apex' | 'lead' | 'mid' | 'light' | 'cheap';
+export type Choice = { harness: string; model: string; effort: string };
+export type ScopeDefinition = {
+  tier: Tier;
+  default_effort: string;
+  max_parallel: number;
+  prefer_host?: boolean;
+  description?: string;
+};
+export type ScopesRegistry = {
+  context_policy: Record<string, number>;
+  tiers: Record<Tier, { description: string }>;
+  scopes: Record<string, ScopeDefinition>;
+};
+export type Routing = {
+  primary: Choice;
+  fallbacks: Choice[];
+  max_parallel: number;
+  tier: Tier;
+  prefer_host?: boolean;
+  description?: string;
+  adapted_note?: string;
+};
+export type ModelCatalog = Record<string, Partial<Record<Tier, string>>>;
+export type SetupOptions = {
+  host: string;
+  secondaryHost?: string;
+  availableHarnesses: string[];
+  modelCatalog?: ModelCatalog;
+  home?: string;
+  root?: string;
+};
+export type Adapted = {
+  host: string;
+  secondary_host?: string;
+  host_mode: string;
+  available_harnesses: string[];
+  context_policy: Record<string, number>;
+  model_catalog: ModelCatalog;
+  task_routing: Record<string, Routing>;
+};
+
+export function discoverHarnesses(): string[] {
+  const cmd = process.platform === 'win32' ? 'where' : 'which';
+  return SUPPORTED_HARNESSES.filter(name => spawnSync(cmd, [name], { encoding: 'utf8' }).status === 0);
+}
+
+export function discoverLocalModels(home = homedir()): ModelCatalog {
+  const catalog: ModelCatalog = {};
+  const codex = join(home, '.codex', 'config.toml');
+  if (existsSync(codex)) {
+    try {
+      const parsed = Bun.TOML.parse(readFileSync(codex, 'utf8')) as { model?: unknown };
+      if (typeof parsed.model === 'string' && parsed.model.trim()) {
+        catalog.codex = { mid: parsed.model.trim() };
+      }
+    } catch {
+      // ignore malformed user config during discovery
+    }
+  }
+  const claude = join(home, '.claude', 'settings.json');
+  if (existsSync(claude)) {
+    try {
+      const parsed = JSON.parse(readFileSync(claude, 'utf8')) as { model?: unknown };
+      if (typeof parsed.model === 'string' && parsed.model.trim()) {
+        catalog.claude = { lead: parsed.model.trim() };
+      }
+    } catch {
+      // ignore malformed user config during discovery
+    }
+  }
+  const grok = join(home, '.grok', 'config.toml');
+  if (existsSync(grok)) {
+    try {
+      const parsed = Bun.TOML.parse(readFileSync(grok, 'utf8')) as { model?: unknown };
+      if (typeof parsed.model === 'string' && parsed.model.trim()) {
+        catalog.grok = { mid: parsed.model.trim() };
+      }
+    } catch {
+      // ignore malformed user config during discovery
+    }
+  }
+  const opencode = join(home, '.config', 'opencode', 'opencode.json');
+  if (existsSync(opencode)) {
+    try {
+      const parsed = JSON.parse(readFileSync(opencode, 'utf8')) as { model?: unknown };
+      if (typeof parsed.model === 'string' && parsed.model.trim()) {
+        catalog.opencode = { cheap: parsed.model.trim() };
+      }
+    } catch {
+      // ignore malformed user config during discovery
+    }
+  }
+  return catalog;
+}
+
+export function loadScopesRegistry(root = projectRoot): ScopesRegistry {
+  return Bun.TOML.parse(readFileSync(join(root, 'registry', 'scopes.toml'), 'utf8')) as ScopesRegistry;
+}
+
+function resolveModel(harness: string, tier: Tier, catalog: ModelCatalog): string {
+  const entry = catalog[harness];
+  if (entry) {
+    if (entry[tier]) return entry[tier]!;
+    if (tier === 'cheap' && entry.light) return entry.light;
+    if (tier === 'light' && entry.mid) return entry.mid;
+    if (tier === 'apex' && entry.lead) return entry.lead;
+  }
+  return `${harness}:${tier}`;
+}
+
+export function adaptTierlist(opts: SetupOptions): Adapted {
+  const available = [...new Set(opts.availableHarnesses.map(h => h.trim()).filter(Boolean))];
+  if (!available.length || available.some(h => !(SUPPORTED_HARNESSES as readonly string[]).includes(h))) {
+    throw new Error(`Provide available harnesses: ${SUPPORTED_HARNESSES.join(', ')}.`);
+  }
+  if (!available.includes(opts.host)) throw new Error('The host must be an available harness.');
+  if (opts.secondaryHost && !available.includes(opts.secondaryHost)) {
+    throw new Error('The secondary host must be an available harness.');
+  }
+
+  const root = opts.root ?? projectRoot;
+  const home = opts.home ?? homedir();
+  const registry = loadScopesRegistry(root);
+  const persona = loadPersona(home, root);
+  const discovered = discoverLocalModels(home);
+  const catalog: ModelCatalog = {};
+  for (const harness of available) {
+    catalog[harness] = {
+      ...(discovered[harness] ?? {}),
+      ...(persona.model_catalog?.[harness] ?? {}),
+      ...(opts.modelCatalog?.[harness] ?? {}),
+    };
+  }
+
+  const hostMode =
+    available.length <= 1
+      ? 'single-harness'
+      : opts.host === 'agy'
+        ? 'host-native-plus-heavy-lanes'
+        : 'external-lane-first';
+
+  const nonCheap = available.filter(h => h !== 'opencode');
+  const pickHarness = (tier: Tier, preferHost?: boolean): string => {
+    if (preferHost) return opts.host;
+    if (tier === 'cheap') {
+      if (available.includes('opencode')) return 'opencode';
+      return available.find(h => h !== opts.host) ?? opts.host;
+    }
+    const external = nonCheap.find(h => h !== opts.host);
+    return external ?? opts.host;
+  };
+
+  const taskRouting: Record<string, Routing> = {};
+  for (const [scopeName, scope] of Object.entries(registry.scopes)) {
+    const primaryHarness = pickHarness(scope.tier, scope.prefer_host);
+    const primary: Choice = {
+      harness: primaryHarness,
+      model: resolveModel(primaryHarness, scope.tier, catalog),
+      effort: scope.default_effort,
+    };
+
+    const fallbackPool = [
+      ...(opts.secondaryHost && opts.secondaryHost !== primaryHarness ? [opts.secondaryHost] : []),
+      ...available.filter(h => h !== primaryHarness && h !== opts.secondaryHost),
+    ];
+
+    const fallbacks: Choice[] = [];
+    for (const h of fallbackPool) {
+      if (h === 'opencode' && scope.tier !== 'cheap' && available.length > 1) continue;
+      const model = resolveModel(h, scope.tier, catalog);
+      if (!fallbacks.some(f => f.harness === h && f.model === model)) {
+        fallbacks.push({ harness: h, model, effort: scope.default_effort });
+      }
+      if (fallbacks.length >= 2) break;
+    }
+
+    taskRouting[scopeName] = {
+      primary,
+      fallbacks,
+      max_parallel: scope.max_parallel,
+      tier: scope.tier,
+      ...(scope.prefer_host ? { prefer_host: true } : {}),
+      ...(scope.description ? { description: scope.description } : {}),
+    };
+  }
+
+  return {
+    host: opts.host,
+    ...(opts.secondaryHost ? { secondary_host: opts.secondaryHost } : {}),
+    host_mode: hostMode,
+    available_harnesses: available,
+    context_policy: { ...registry.context_policy, ...(persona.context_policy ?? {}) },
+    model_catalog: catalog,
+    task_routing: taskRouting,
+  };
+}
+
+function tomlValue(value: unknown): string {
+  if (typeof value === 'string') return JSON.stringify(value);
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) return `[${value.map(tomlValue).join(', ')}]`;
+  if (value && typeof value === 'object') {
+    return `{ ${Object.entries(value)
+      .map(([key, v]) => `${key} = ${tomlValue(v)}`)
+      .join(', ')} }`;
+  }
+  throw new Error('Unsupported TOML value');
+}
+
+export function renderLocalModelsToml(adapted: Adapted): string {
+  const lines = [
+    `host = ${tomlValue(adapted.host)}`,
+    ...(adapted.secondary_host ? [`secondary_host = ${tomlValue(adapted.secondary_host)}`] : []),
+    `host_mode = ${tomlValue(adapted.host_mode)}`,
+    `available_harnesses = ${tomlValue(adapted.available_harnesses)}`,
+    `\n[context_policy]`,
+    ...Object.entries(adapted.context_policy).map(([key, value]) => `${key} = ${tomlValue(value)}`),
+    `\n[model_catalog]`,
+    ...Object.entries(adapted.model_catalog).map(([key, value]) => `${key} = ${tomlValue(value)}`),
+  ];
+  for (const [name, item] of Object.entries(adapted.task_routing)) {
+    lines.push(
+      `\n[task_routing.${name}]`,
+      ...Object.entries(item).map(([key, value]) => `${key} = ${tomlValue(value)}`)
+    );
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+export async function setup(options: {
+  host?: string;
+  available?: string;
+  secondary?: string;
+  models?: string;
+  home?: string;
+  out?: string;
+  dryRun?: boolean;
+  json?: boolean;
+}): Promise<string> {
+  let { host, available, secondary } = options;
+  if (!host || !available) {
+    if (!stdin.isTTY || !stdout.isTTY) throw new Error('Non-interactive setup requires --host and --available.');
+    const detected = discoverHarnesses();
+    const rl = createInterface({ input: stdin, output: stdout });
+    try {
+      host = host || (await rl.question(`Primary host [${detected[0] || 'claude'}]: `)).trim() || detected[0] || 'claude';
+      secondary = secondary || (await rl.question('Secondary host (optional): ')).trim() || undefined;
+      available =
+        available ||
+        (await rl.question(`Available harnesses, comma-separated [${detected.join(',')}]: `)).trim() ||
+        detected.join(',');
+    } finally {
+      rl.close();
+    }
+  }
+
+  let modelCatalog: ModelCatalog | undefined;
+  if (options.models) {
+    const raw = existsSync(options.models) ? readFileSync(options.models, 'utf8') : options.models;
+    modelCatalog = JSON.parse(raw) as ModelCatalog;
+  }
+
+  const adapted = adaptTierlist({
+    host,
+    secondaryHost: secondary,
+    availableHarnesses: available.split(','),
+    modelCatalog,
+    home: options.home,
+  });
+  const rendered = renderLocalModelsToml(adapted);
+  const out = options.out || defaultModelsLocalPath(options.home);
+  if (!options.dryRun) {
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, rendered);
+  }
+  return options.json ? JSON.stringify(adapted, null, 2) : options.dryRun ? rendered : `Wrote ${out}`;
+}

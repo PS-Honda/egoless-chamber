@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.*
+registry/*.local.json
+registry/*.local.toml
+registry/projects.local.json
+registry/persona.local.toml
+.audit/
+*.bak
+*.bak-*
+.DS_Store
+Thumbs.db

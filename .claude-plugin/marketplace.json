@@ -1,0 +1,15 @@
+{
+  "name": "egoless-chamber",
+  "owner": {
+    "name": "egoless-chamber"
+  },
+  "description": "EGOLESS//CHAMBER — Lean, harness-agnostic engineering workflow framework (8 core skills, 1 standalone skill, 4 deterministic hooks, unified ego CLI, and multi-harness plugin bundle).",
+  "plugins": [
+    {
+      "name": "ego",
+      "source": "./plugins/ego",
+      "description": "EGOLESS//CHAMBER — Lean, harness-agnostic engineering workflow framework (8 core skills, 1 standalone skill, 4 deterministic hooks, unified ego CLI, and multi-harness plugin bundle).",
+      "version": "0.2.0"
+    }
+  ]
+}

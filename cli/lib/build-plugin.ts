@@ -1,0 +1,231 @@
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { projectRoot } from './doctor';
+
+const ALIASES: Array<{ alias: string; skill: string; summary: string }> = [
+  { alias: 'amb', skill: 'ambient', summary: 'Research, frame, and design a scoped change' },
+  { alias: 'gnd', skill: 'grounding', summary: 'Isolate, brief, and integrate bounded work' },
+  { alias: 'prs', skill: 'pressuring', summary: 'Independent zero-bias standards, spec, and security review' },
+  { alias: 'crys', skill: 'crystallized', summary: 'Two-stage delivery proof and milestone report' },
+  { alias: 'drl', skill: 'drilling', summary: 'Reproduce failures and repair root causes' },
+  { alias: 'cnd', skill: 'condensed', summary: 'Reconcile living specifications and compact ledger' },
+  { alias: 'pol', skill: 'polishing', summary: 'Faithful UX brief execution or restrained UI draft' },
+  { alias: 'ech', skill: 'echo-chamber', summary: 'Operate ego CLI, setup, sync, and shared memory' },
+];
+
+const HOOK_FILES = ['ward.ts', 'sweep.ts', 'seal.ts', 'bearing.ts'];
+
+function writeJson(path: string, value: unknown): void {
+  mkdirSync(join(path, '..'), { recursive: true });
+  writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
+}
+
+function hasSymlink(dir: string): string | null {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (lstatSync(full).isSymbolicLink()) return full;
+    if (entry.isDirectory()) {
+      const nested = hasSymlink(full);
+      if (nested) return nested;
+    }
+  }
+  return null;
+}
+
+export function verifyPluginBundle(root = projectRoot): string[] {
+  const errors: string[] = [];
+  const bundle = join(root, 'plugins', 'ego');
+  const requiredJson = [
+    join(root, '.claude-plugin', 'marketplace.json'),
+    join(root, '.grok-plugin', 'marketplace.json'),
+    join(root, '.agents', 'plugins', 'marketplace.json'),
+    join(bundle, 'plugin.json'),
+    join(bundle, '.antigravity-plugin', 'plugin.json'),
+    join(bundle, '.claude-plugin', 'plugin.json'),
+    join(bundle, '.codex-plugin', 'plugin.json'),
+    join(bundle, '.grok-plugin', 'plugin.json'),
+    join(bundle, 'hooks.json'),
+    join(bundle, 'hooks', 'hooks.json'),
+    join(bundle, 'hooks', 'codex-hooks.json'),
+  ];
+  for (const path of requiredJson) {
+    if (!existsSync(path)) errors.push(`Missing manifest: ${path}`);
+    else {
+      try {
+        JSON.parse(readFileSync(path, 'utf8'));
+      } catch {
+        errors.push(`Invalid JSON: ${path}`);
+      }
+    }
+  }
+  for (const { alias, skill } of ALIASES) {
+    if (!existsSync(join(bundle, 'skills', skill, 'SKILL.md'))) errors.push(`Missing skill: ${skill}`);
+    if (!existsSync(join(bundle, 'commands', `${alias}.md`))) errors.push(`Missing alias command: ${alias}`);
+  }
+  if (!existsSync(join(bundle, 'skills', 'pick-and-paste', 'SKILL.md'))) {
+    errors.push('Missing standalone skill: pick-and-paste');
+  }
+  for (const hook of HOOK_FILES) {
+    if (!existsSync(join(bundle, 'hooks', 'core', hook))) errors.push(`Missing hook: ${hook}`);
+  }
+  if (!existsSync(join(bundle, 'rules', 'AGENTS.md'))) errors.push('Missing rules/AGENTS.md');
+  if (existsSync(bundle)) {
+    const symlink = hasSymlink(bundle);
+    if (symlink) errors.push(`Symlink not allowed inside plugin bundle: ${symlink}`);
+  }
+  return errors;
+}
+
+export function buildPlugin(options: { root?: string; check?: boolean } = {}): string {
+  const root = options.root ?? projectRoot;
+  if (options.check) {
+    const errors = verifyPluginBundle(root);
+    if (errors.length) throw new Error(errors.join('\n'));
+    return 'Plugin bundle OK.';
+  }
+
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version?: string; description?: string };
+  const version = pkg.version ?? '0.2.0';
+  const description = pkg.description ?? 'EGOLESS//CHAMBER multi-harness framework';
+  const bundle = join(root, 'plugins', 'ego');
+
+  if (existsSync(bundle)) rmSync(bundle, { recursive: true, force: true });
+  mkdirSync(bundle, { recursive: true });
+
+  writeJson(join(root, '.claude-plugin', 'marketplace.json'), {
+    name: 'egoless-chamber',
+    owner: { name: 'egoless-chamber' },
+    description,
+    plugins: [{ name: 'ego', source: './plugins/ego', description, version }],
+  });
+
+  writeJson(join(root, '.grok-plugin', 'marketplace.json'), {
+    name: 'egoless-chamber',
+    description,
+    owner: { name: 'egoless-chamber' },
+    plugins: [{ name: 'ego', description, version, source: { type: 'local', path: './plugins/ego' } }],
+  });
+
+  writeJson(join(root, '.agents', 'plugins', 'marketplace.json'), {
+    name: 'egoless-chamber',
+    interface: { displayName: 'EGOLESS//CHAMBER (ego)' },
+    plugins: [
+      {
+        name: 'ego',
+        source: { source: 'local', path: './plugins/ego' },
+        policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL', products: ['CODEX'] },
+        category: 'Developer Tools',
+      },
+    ],
+  });
+
+  writeJson(join(bundle, 'plugin.json'), {
+    name: 'ego',
+    displayName: 'EGOLESS//CHAMBER (ego)',
+    version,
+    description,
+    license: 'MIT',
+  });
+  writeJson(join(bundle, '.antigravity-plugin', 'plugin.json'), {
+    name: 'ego',
+    version,
+    description,
+  });
+  writeJson(join(bundle, '.claude-plugin', 'plugin.json'), {
+    name: 'ego',
+    displayName: 'ego (EGOLESS//CHAMBER)',
+    version,
+    description,
+    license: 'MIT',
+    keywords: ['egoless', 'ego', 'workflow', 'skills', 'hooks'],
+  });
+  writeJson(join(bundle, '.codex-plugin', 'plugin.json'), {
+    name: 'ego',
+    version,
+    description,
+    license: 'MIT',
+    skills: './skills/',
+    hooks: './hooks/codex-hooks.json',
+    interface: {
+      displayName: 'EGOLESS//CHAMBER (ego)',
+      shortDescription: 'Lean harness-agnostic engineering workflow and deterministic guardrails',
+      category: 'Developer Tools',
+      capabilities: ['Interactive', 'Read', 'Write'],
+    },
+  });
+  writeJson(join(bundle, '.grok-plugin', 'plugin.json'), {
+    name: 'ego',
+    version,
+    description,
+    skills: ['./skills'],
+    commands: ['./commands'],
+  });
+
+  const claudeHooks = {
+    hooks: {
+      SessionStart: [
+        {
+          matcher: 'startup|resume|clear|compact',
+          hooks: [{ type: 'command', command: 'bun run "${CLAUDE_PLUGIN_ROOT}/hooks/core/bearing.ts"' }],
+        },
+      ],
+      PreToolUse: [
+        {
+          matcher: '.*',
+          hooks: [{ type: 'command', command: 'bun run "${CLAUDE_PLUGIN_ROOT}/hooks/core/ward.ts"' }],
+        },
+      ],
+      PostToolUse: [
+        {
+          matcher: 'Write|Edit|MultiEdit|Bash',
+          hooks: [{ type: 'command', command: 'bun run "${CLAUDE_PLUGIN_ROOT}/hooks/core/sweep.ts"' }],
+        },
+      ],
+      Stop: [
+        {
+          matcher: '.*',
+          hooks: [{ type: 'command', command: 'bun run "${CLAUDE_PLUGIN_ROOT}/hooks/core/seal.ts"' }],
+        },
+      ],
+    },
+  };
+  writeJson(join(bundle, 'hooks', 'hooks.json'), claudeHooks);
+  writeJson(join(bundle, 'hooks', 'codex-hooks.json'), claudeHooks);
+  writeJson(join(bundle, 'hooks.json'), {
+    hooks: {
+      SessionStart: [{ matcher: '.*', hooks: [{ type: 'command', command: 'bun run ./hooks/core/bearing.ts' }] }],
+      PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: 'bun run ./hooks/core/ward.ts' }] }],
+    },
+  });
+
+  mkdirSync(join(bundle, 'hooks', 'core'), { recursive: true });
+  for (const hook of HOOK_FILES) {
+    cpSync(join(root, 'hooks', 'core', hook), join(bundle, 'hooks', 'core', hook));
+  }
+
+  mkdirSync(join(bundle, 'rules'), { recursive: true });
+  const rulesText = ['PRINCIPLES.md', 'AGENTS.md', 'DELEGATION.md']
+    .map(file => readFileSync(join(root, 'kernel', file), 'utf8').trim())
+    .join('\n\n---\n\n');
+  writeFileSync(join(bundle, 'rules', 'AGENTS.md'), rulesText + '\n');
+
+  mkdirSync(join(bundle, 'skills'), { recursive: true });
+  for (const category of ['core', 'standalone']) {
+    const catDir = join(root, 'skills', category);
+    for (const name of readdirSync(catDir)) {
+      cpSync(join(catDir, name), join(bundle, 'skills', name), { recursive: true, dereference: true });
+    }
+  }
+
+  mkdirSync(join(bundle, 'commands'), { recursive: true });
+  for (const { alias, skill, summary } of ALIASES) {
+    writeFileSync(
+      join(bundle, 'commands', `${alias}.md`),
+      `---\ndescription: "${summary} (alias for ${skill})"\n---\n\nLoad and follow the \`${skill}\` skill from this plugin (\`skills/${skill}/SKILL.md\`).\n`
+    );
+  }
+
+  const errors = verifyPluginBundle(root);
+  if (errors.length) throw new Error(errors.join('\n'));
+  return `Built plugin bundle at ${bundle} (9 skills, ${ALIASES.length} command aliases, ${HOOK_FILES.length} hooks, 4 harness manifests).`;
+}

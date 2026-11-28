@@ -1,0 +1,63 @@
+---
+name: pressuring
+description: Review a proposed contract or delivered change in an independent context without author bias.
+---
+
+# pressuring
+
+## Independence
+
+- Start a fresh reviewer context with no implementation history.
+- Supply only the diff, artifact, or raw data needed for review.
+- Supply locked acceptance criteria and relevant standards as review inputs.
+- Never supply developer logs, handoffs, or author summaries.
+- Do not use the implementation author as the independent reviewer.
+- Keep identity and model preference out of the assessment.
+- Judge evidence and contract outcomes, not private execution steps.
+- Treat a missing input as a limit, not an invented fact.
+
+## Pre-implementation Tier 3
+
+- Run this check before implementation for Tier 3 work.
+- Use the proposed contract and raw design artifacts as the review target.
+- Identify security, data integrity, irreversible, and broad architectural risks.
+- Check whether acceptance criteria cover observable outcomes.
+- Expose contradictions and unverified claims in the proposed boundaries.
+- Identify failure modes and unsafe recovery paths.
+- Assess whether a smaller design can satisfy the same goal.
+- Return findings before the implementation contract is locked.
+- The owner resolves required decisions; a recommendation is not a decision.
+
+## Post-batch standards axis
+
+- Review the combined batch after integration and the required suite.
+- Check applicable engineering and repository standards.
+- Inspect boundaries, error handling, idempotence, and recovery.
+- Look for silent fallback, hidden failures, and symptom-only repairs.
+- Check unnecessary flags, abstractions, and unrequested additions.
+- Check that generated outputs have appropriate sources.
+- Use concrete locations and evidence for each actionable finding.
+- Do not infer correctness from the author claiming success.
+
+## Post-batch specification axis
+
+- Compare observable behavior with locked acceptance criteria only.
+- Trace each criterion to the delivered artifact and relevant raw evidence.
+- Check test expectations against the specification, not implementation details.
+- Identify missing paths, contradictory behavior, and unsupported claims.
+- Do not invent new scope or treat a question as a locked requirement.
+- Record any criterion that cannot be assessed.
+- Classify findings by impact and describe a reproducible trigger.
+- Separate verified defects from uncertainty.
+
+## Security and handoff
+
+- Perform a security review of the combined diff.
+- Inspect trust boundaries, access control, secrets, and data exposure as applicable.
+- Check dangerous failure and recovery behavior.
+- Report location, impact, evidence, and a concrete corrective direction.
+- Avoid personal judgments and comments about the author.
+- Return findings to the lead for resolution and recheck affected changes.
+- Record a no-findings result only for the reviewed scope.
+- State missing evidence and remaining limits explicitly.
+- Do not call work Proven; independent runtime proof belongs to `crystallized`.

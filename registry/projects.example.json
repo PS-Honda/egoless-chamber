@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "memoryRoot": "~/.egoless-chamber/memory/projects",
+  "mappings": [
+    {
+      "path": "/path/to/your-repo",
+      "project": "example-repo",
+      "notes": "Example project mapping; copy to registry/projects.local.json or ~/.egoless-chamber/projects.json"
+    }
+  ]
+}

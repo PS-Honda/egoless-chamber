@@ -1,0 +1,58 @@
+---
+name: grounding
+description: Isolate, brief, and integrate bounded work using an external context ledger.
+---
+
+# grounding
+
+## Ledger
+
+- Create work-item state under `~/.egoless-chamber/workspaces/<repo>/items/<type>-<slug>/` (or the `workspace_root` configured in `persona.toml`).
+- Allowed types are `feat`, `bug`, `improve`, and `spike`.
+- Keep `STATUS.md` under 100 lines with current state and canonical links.
+- Store AI tracking, handoffs, and proof outside shared product repositories.
+- Never add shared-repository agent tracking directories.
+- Isolate concurrent owners and lanes by work item.
+- Record locked scope and acceptance criteria before dispatch.
+- Link findings once rather than copying them into several documents.
+
+## Prepare slices
+
+- Inspect code before making a claim in a lane brief.
+- Verify each named path, type, limit, and existing behavior.
+- Use `templates/lane-brief.md` for each bounded contract.
+- Lock acceptance criteria and required evidence up front.
+- Assign disjoint file ownership and identify forbidden paths.
+- Forbid unsolicited features, refactors, and other extras.
+- Split long lists into roughly 12–16 items per lane.
+- Give each lane targeted tests and a build.
+- Use the risk tiers and pre-implementation review in `kernel/DELEGATION.md`.
+
+## Worktrees and delivery
+
+- Use an ephemeral worktree for an isolated lane when appropriate.
+- Inspect the baseline without using `git stash`.
+- On Windows or when symlinks/junctions are present, identify linked directories and remove them safely without deleting their targets before running `git worktree remove --force`.
+- Close stdin when launching non-interactive background workers when required by the harness.
+- Have the lane report commands, outcomes, evidence, and elapsed wall-clock time.
+- Evaluate the output against its contract rather than policing private steps.
+- Create one squashed conventional commit per lane when the task permits commits.
+- Do not commit when a narrower owner instruction forbids it.
+- Resolve integration conflicts per hunk according to ownership.
+- Regenerate generated files from their source and build.
+- Merge the batch only when authorized.
+- Run the full suite once after batch integration.
+- Run combined `pressuring` and security review after the batch.
+- Ask before merging or pushing to `develop`, `release`, or `main`.
+- For an authorized release merge use `--no-ff` for affected services.
+- Never merge a release branch back into integration.
+
+## Closeout
+
+- Link test evidence and review outcomes in the ledger.
+- Classify incomplete or blocked checks accurately.
+- Pass the integrated result to `crystallized`.
+- Run `condensed` after the milestone.
+- Advance next by owner priority, not by the last lane completed.
+- Do not publish private ledger content into shared repositories.
+- Preserve unrelated work and honor the task-specific file boundary.

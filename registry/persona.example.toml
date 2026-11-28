@@ -1,0 +1,26 @@
+# Copy to ~/.egoless-chamber/persona.toml (or gitignored registry/persona.local.toml)
+workspace_root = "~/.egoless-chamber/workspaces"
+memory_root = "~/.egoless-chamber/memory"
+locale = "en"
+report_theme = "paper-light"
+interaction_mode = "grill"
+
+[context_policy]
+max_context_window = 450000
+auto_compact_tokens = 420000
+warn_tokens = 400000
+
+[hosts]
+primary = "claude"
+secondary = "agy"
+
+[policy]
+protected_branches = ["main", "master", "develop", "release"]
+online_mcp_prefixes = ["mcp__claude_ai_"]
+
+# Optional per-harness model overrides discovered or customized during `ego setup`
+# [model_catalog.claude]
+# apex = "fable"
+# lead = "opus"
+# mid = "sonnet"
+# light = "haiku"

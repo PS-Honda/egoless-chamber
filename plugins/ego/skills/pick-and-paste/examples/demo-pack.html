@@ -1,0 +1,1566 @@
+<!doctype html>
+<!--
+  pick-and-paste: question / answer form (templates/pick-and-paste.html).
+  Content lives ONLY in the JSON block with id="pack" (type application/json). The page renders sections,
+  cards, row tables, the TOC and the answer controls from it. Edit the pack and meta; leave the renderer alone.
+  Keep ids stable; bump meta.revision when a question's meaning changes (drafts carry over only for unchanged
+  id + row id + question text). See SKILL.md for the full pack schema.
+
+  meta:     pageId, revision, title, lead, basis, docTypes (required: pageId, revision, title)
+            optional (a missing value hides or defaults the element): eyebrow, decidedTitle, informedTitle,
+            informedIntro, techTitle, fieldLabel, recipient, map (true = overview flow of the sections at the top),
+            mapTitle
+  sections: [{id "A", title, intro, audience}]
+  decided / informed: [string]   (backticks make `code`)
+  items:    [{id (kebab-case), section, title, story[], ask, use, input:{type,...}, required?, note?,
+              recommendation:{answer,label,reason,selfCritique}?, field?, now?, source?, key?, evidence[], figure?}]
+  input types: single, multiple, choice-other, text-short, text-long, yes-no-depends,
+               number, scale, date, ordering, matrix. See SKILL.md and examples/README.md.
+  figure:   item.figure  {type:"flow", steps[], focus?, changed?[], caption?}
+                         {type:"compare", before:{title?,steps[],changed?[]}, after:{...}, caption?}
+                         {type:"svg", svg:"<svg ...>", caption?}      (sanitized before insertion)
+            options[].figure  {steps[], focus?, changed?[]}  (flow shape, drawn inside the option card)
+-->
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>แบบฟอร์มคำถามและคำตอบ</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%226%22%20fill%3D%22%23762b42%22%2F%3E%3C%2Fsvg%3E">
+  <style>
+    :root {
+      color-scheme: light;
+      /* Light paper theme, same palette as the plan pages (plan-review-app paper-theme.css). Light only: no dark mode.
+         Brand: change --maroon, --maroon-dark, --maroon-soft for the audience (also the fill in the <link rel="icon">; %23 = #).
+         --teal = done, --amber = partial/waiting, --red = errors. Colors come only from these variables. */
+      --bg: #f4f1e9;
+      --paper: #fffdf8;
+      --paper-soft: #eee9df;
+      --border: #d7cfc2;
+      --border-strong: #b9ac9b;
+      --ink: #202726;
+      --ink-2: #3a4244;
+      --muted: #566562; /* a touch darker than paper-theme so muted text stays >= 4.5:1 on tinted fills */
+      --maroon: #762b42;
+      --maroon-dark: #542133;
+      --maroon-soft: #f4e8eb;
+      --on-maroon: #fff;
+      --teal: #23665f;
+      --teal-soft: #e6f1ee;
+      --amber: #80520f;
+      --amber-soft: #f7eedb;
+      --red: #9b3938;
+      --red-soft: #f6e8e6;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      --sans: "Sarabun", "Noto Sans Thai", Tahoma, sans-serif;
+      --shadow: 0 12px 32px rgba(52, 39, 28, .055);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; padding: 24px; background: var(--bg); color: var(--ink); font: 16px/1.65 var(--sans); }
+    a { color: var(--maroon); }
+    button, input, textarea { font: inherit; }
+    button:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible, textarea:focus-visible { outline: 3px solid var(--maroon); outline-offset: 2px; }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { margin: 6px 0 10px; font-size: clamp(1.6rem, 2.6vw, 2.15rem); line-height: 1.3; color: var(--maroon-dark); }
+    h2 { margin-bottom: 8px; font-size: 1.3rem; line-height: 1.4; }
+    h3 { margin-bottom: 10px; font-size: 1.08rem; line-height: 1.45; }
+    code { font: .84em/1.4 var(--mono); color: var(--maroon-dark); background: var(--maroon-soft); padding: 1px 4px; border-radius: 4px; overflow-wrap: anywhere; }
+    .eyebrow { color: var(--maroon); font-size: .78rem; font-weight: 700; letter-spacing: .06em; }
+
+    .wrap { max-width: 1260px; margin: 0 auto; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 0 32px; align-items: start; }
+    .toc { position: sticky; top: 18px; max-height: calc(100dvh - 36px); overflow-y: auto; padding: 8px 0; }
+    .toc-title { margin: 0 0 8px; padding: 0 8px 8px; color: var(--muted); border-bottom: 1px solid var(--border); font-size: .76rem; font-weight: 700; }
+    .toc a { display: flex; justify-content: space-between; gap: 8px; margin: 2px 0; padding: 6px 9px; border-left: 3px solid transparent; border-radius: 0 7px 7px 0; color: var(--muted); font-size: .88rem; line-height: 1.35; text-decoration: none; }
+    .toc a:hover { color: var(--ink); background: var(--paper-soft); }
+    .toc a.active { color: var(--maroon); border-left-color: var(--maroon); background: var(--maroon-soft); }
+    .toc .count { font-size: .76rem; color: var(--muted); white-space: nowrap; }
+    .main { min-width: 0; max-width: 960px; }
+
+    .page-head { padding: 10px 0 4px; border-bottom: 3px solid var(--maroon); margin-bottom: 18px; }
+    .lead { color: var(--ink-2); }
+    .basis, .doc-types { color: var(--muted); font-size: .92rem; }
+    .panel { background: var(--paper); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
+    .data-error { margin: 0 0 16px; padding: 12px 15px; border: 1px solid var(--border-strong); border-left: 5px solid var(--red); border-radius: 9px; background: var(--red-soft); color: var(--red); }
+
+    .summary { padding: 18px 20px; border-top: 4px solid var(--maroon); }
+    .how { margin: 0 0 14px; padding-left: 1.3rem; }
+    .how li { margin: 3px 0; }
+    .sum-table { width: 100%; border-collapse: collapse; font-size: .93rem; }
+    .sum-table th, .sum-table td { padding: 8px 10px; border-top: 1px solid var(--border); text-align: left; vertical-align: top; }
+    .sum-table th { color: var(--ink-2); font-size: .8rem; background: var(--paper-soft); border-top: 0; }
+    .sum-table a { color: var(--ink); font-weight: 700; text-decoration: none; }
+    .sum-table a:hover { color: var(--maroon); text-decoration: underline; }
+    .sum-foot { margin-top: 10px; color: var(--muted); font-size: .9rem; }
+
+    .agreed { margin-top: 18px; padding: 16px 20px; border-left: 4px solid var(--teal); }
+    .agreed h2 { font-size: 1.12rem; color: var(--teal); }
+    .agreed ul { margin: 0; padding-left: 1.2rem; }
+    .agreed li { margin: 4px 0; }
+
+    .sec-head { margin: 34px 0 12px; padding-top: 6px; scroll-margin-top: 18px; }
+    .sec-head h2 { display: flex; gap: 10px; align-items: baseline; margin: 0 0 6px; }
+    .sec-letter { display: inline-grid; place-items: center; min-width: 34px; height: 34px; border-radius: 8px; background: var(--maroon); color: var(--on-maroon); font-size: 1.05rem; }
+    .sec-intro { color: var(--ink-2); margin: 0; }
+
+    .badge { display: inline-block; padding: 1px 8px; border-radius: 6px; background: var(--paper-soft); color: var(--ink-2); font-size: .78rem; font-weight: 700; white-space: nowrap; }
+    .badge.done { color: var(--teal); background: var(--teal-soft); }
+    .badge.wait { color: var(--amber); background: var(--amber-soft); }
+    .badge.part { color: var(--maroon-dark); background: var(--maroon-soft); }
+    .badge.id { font-family: var(--mono); font-weight: 400; background: transparent; border: 1px solid var(--border); color: var(--muted); }
+
+    .q-card { margin: 0 0 16px; padding: 18px 20px; scroll-margin-top: 18px; }
+    .q-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+    .q-num { color: var(--maroon); font-weight: 700; }
+    .facts { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 6px 14px; margin: 0 0 14px; padding: 12px 14px; background: var(--paper-soft); border-radius: 9px; font-size: .93rem; }
+    .facts dt { color: var(--ink-2); font-weight: 700; }
+    .facts dd { margin: 0; overflow-wrap: anywhere; }
+    .ask { margin: 0 0 6px; padding: 10px 13px; border-left: 4px solid var(--maroon); border-radius: 0 9px 9px 0; background: var(--maroon-soft); color: var(--maroon-dark); font-weight: 700; }
+    .use { margin: 10px 0 12px; color: var(--ink-2); font-size: .93rem; }
+    .story { margin: 0 0 12px; }
+    .story p { margin: 0 0 8px; line-height: 1.65; }
+    .sec-who { margin: 6px 0 0; color: var(--muted); font-size: .9rem; font-weight: 700; }
+    .then { margin: 10px 0 0; padding: 10px 13px; border: 1px dashed var(--border); border-radius: 9px; }
+    .then-title { margin: 0 0 4px; font-weight: 700; font-size: .92rem; color: var(--muted); }
+    .then ul { margin: 0; padding-left: 18px; }
+    .then li { margin: 3px 0; }
+    .then-when { font-weight: 700; color: var(--maroon); }
+    .use strong { color: var(--ink); }
+
+    .options { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+    .option { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--paper); cursor: pointer; }
+    .option:hover { border-color: var(--maroon); }
+    .option input { margin: 5px 0 0; width: 17px; height: 17px; accent-color: var(--maroon); }
+    .option:has(input:checked) { border-color: var(--maroon); background: var(--maroon-soft); box-shadow: 0 0 0 1px var(--maroon) inset; }
+    .opt-head { font-weight: 700; }
+    .opt-key { display: inline-block; min-width: 1.4em; color: var(--maroon); }
+    .cur { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 5px; border: 1px solid var(--border-strong); color: var(--muted); font-size: .74rem; font-weight: 700; vertical-align: 1px; }
+    .opt-detail { grid-column: 2; color: var(--muted); font-size: .9rem; }
+    .opt-detail p { margin: 3px 0 0; }
+    .answer-input { width: 100%; max-width: 34rem; min-height: 42px; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--paper); color: var(--ink); }
+    textarea.answer-input { max-width: none; min-height: 100px; resize: vertical; }
+    .answer-help, .answer-meta { margin: 5px 0 0; color: var(--muted); font-size: .88rem; }
+    .choice-other, .conditional-answer { margin: 8px 0 0 32px; }
+    .conditional-answer { padding: 10px 12px; border-left: 3px solid var(--teal); background: var(--teal-soft); border-radius: 0 8px 8px 0; }
+    .required-mark { color: var(--maroon); font-size: .82rem; font-weight: 700; }
+    .recommendation { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--teal); border-radius: 9px; background: var(--teal-soft); }
+    .recommendation p { margin: 3px 0; }
+    .recommendation-title { color: var(--teal); font-weight: 700; }
+    .recommendation-critique { color: var(--muted); font-size: .9rem; }
+    .recommendation button { margin-top: 7px; padding: 7px 12px; border: 1px solid var(--teal); border-radius: 7px; background: var(--paper); color: var(--teal); font: inherit; font-weight: 700; cursor: pointer; }
+    .scale-options { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0; }
+    .scale-options label { display: grid; justify-items: center; gap: 3px; min-width: 42px; padding: 6px 9px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--paper); cursor: pointer; }
+    .scale-options input { accent-color: var(--maroon); }
+    .ordering-list { display: grid; gap: 8px; max-width: 42rem; }
+    .ordering-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--paper); }
+    .ordering-actions { display: flex; gap: 6px; }
+    .ordering-actions button { min-width: 40px; min-height: 40px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
+    .rank-status { color: var(--red); font-size: .88rem; }
+    .note-label { display: block; margin: 12px 0 5px; font-weight: 600; font-size: .92rem; }
+    textarea.note, .answer-manual-copy { display: block; width: 100%; min-width: 0; min-height: 72px; padding: 9px 11px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--paper); color: var(--ink); }
+    .answer-manual-copy { min-height: 180px; margin-top: 10px; font: .85rem/1.5 var(--mono); }
+
+    .table-wrap { margin-top: 4px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .table-scroll { position: relative; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+    table.rows { width: 100%; min-width: 820px; border-collapse: collapse; font-size: .9rem; line-height: 1.5; }
+    table.rows th { padding: 9px 11px; background: var(--paper-soft); border-bottom: 2px solid var(--border-strong); color: var(--ink-2); text-align: left; font-size: .8rem; }
+    table.rows th .opt-detail { min-width: 145px; font-size: .76rem; font-weight: 400; }
+    table.rows th .opt-detail p { margin: 2px 0; }
+    table.rows td { padding: 10px 11px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    table.rows tbody tr:last-child td { border-bottom: 0; }
+    table.rows tbody tr:has(input:checked) td:first-child { box-shadow: 4px 0 0 var(--maroon) inset; }
+    .row-num { color: var(--maroon); font-weight: 700; width: 32px; }
+    .row-label { width: 34%; }
+    .row-detail { color: var(--ink-2); }
+    .row-choices { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; border: 0; min-width: 130px; }
+    .row-choices label { display: flex; gap: 7px; align-items: center; cursor: pointer; }
+    .row-choices input { accent-color: var(--maroon); width: 16px; height: 16px; flex: 0 0 auto; }
+    .row-note { width: 100%; min-width: 170px; min-height: 38px; padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--paper); color: var(--ink); font-size: .88rem; resize: vertical; }
+
+    details.evidence { margin-top: 12px; border: 1px solid var(--border); border-radius: 9px; }
+    details.evidence summary { cursor: pointer; padding: 7px 11px; color: var(--maroon); font-weight: 700; font-size: .9rem; }
+    .detail-body { padding: 2px 13px 10px; border-top: 1px solid var(--border); color: var(--ink-2); font-size: .9rem; }
+    .detail-body ul { margin: 7px 0 0; padding-left: 1.2rem; }
+
+    .answer-tools { margin-top: 30px; padding: 18px 20px; border-top: 4px solid var(--maroon); scroll-margin-top: 18px; }
+    .answer-draft-label { margin: 0 0 4px; font-weight: 700; color: var(--maroon-dark); }
+    .answer-storage-note { margin: 4px 0 0; color: var(--muted); font-size: .88rem; }
+    .answer-status:empty { display: none; }
+    .answer-status { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--paper-soft); color: var(--ink-2); font-size: .9rem; }
+    .answer-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .answer-action, .answer-import { display: inline-flex; align-items: center; min-height: 42px; padding: 7px 14px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--paper); color: var(--ink); font-weight: 700; cursor: pointer; }
+    .answer-action.primary { background: var(--maroon); border-color: var(--maroon); color: var(--on-maroon); }
+    .answer-action:hover, .answer-import:hover { border-color: var(--maroon); }
+    .answer-import:focus-within { outline: 3px solid var(--maroon); outline-offset: 2px; }
+    .answer-file { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+    .page-foot { margin: 26px 0 12px; padding: 12px 0; border-top: 1px solid var(--border); color: var(--muted); font-size: .84rem; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+    /* Figures: flow, compare, svg, section map. Colors come only from the :root variables (one light paper theme). */
+    .fig { margin: 0 0 14px; }
+    .fig-cap { margin: 4px 0 0; color: var(--muted); font-size: .86rem; }
+    .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 4px; }
+    .flow .n { min-width: 0; max-width: 100%; padding: 8px 12px; border: 1.5px solid var(--border-strong); border-radius: 10px; background: var(--paper); color: var(--ink); font-size: .9rem; line-height: 1.3; overflow-wrap: anywhere; }
+    .flow .n.focus { border: 2px solid var(--maroon); background: var(--maroon-soft); color: var(--maroon-dark); font-weight: 700; }
+    .flow .n.changed { border-style: dashed; border-color: var(--teal); background: var(--teal-soft); }
+    .flow .a { color: var(--muted); font-weight: 700; }
+    .compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 8px 0 4px; }
+    .compare > div { min-width: 0; padding: 12px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--paper); }
+    .compare h4 { margin: 0 0 6px; font-size: .9rem; }
+    .fig-svg { color-scheme: light; max-width: 100%; overflow-x: auto; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--paper); color: var(--ink); }
+    .fig-svg svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+    .options.has-fig { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
+    .opt-fig { grid-column: 2; min-width: 0; }
+    .opt-fig .flow { margin: 2px 0 0; gap: 4px; }
+    .opt-fig .flow .n { padding: 4px 8px; font-size: .82rem; }
+    .map-panel { margin: 0 0 18px; padding: 16px 20px; }
+    .map-panel h2 { margin-bottom: 4px; font-size: 1.1rem; }
+    .flow.map a.n { display: block; color: var(--ink); text-decoration: none; }
+    .flow.map a.n:hover { border-color: var(--maroon); }
+    .flow.map .map-t { display: block; font-weight: 700; }
+    .flow.map .map-c { display: block; color: var(--muted); font-size: .8rem; }
+    .flow.map a.n.m-part { border-color: var(--amber); background: var(--amber-soft); }
+    .flow.map a.n.m-done { border-color: var(--teal); background: var(--teal-soft); }
+    .flow.map a.n.m-done .map-c { color: var(--teal); font-weight: 700; }
+    [hidden] { display: none !important; }
+
+    @media (max-width: 1040px) {
+      body { padding: 0 16px 20px; }
+      .wrap { grid-template-columns: minmax(0, 1fr); }
+      .toc { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; max-height: none; margin: 0 -16px; padding: 8px 16px; overflow-x: auto; background: var(--paper); border-bottom: 1px solid var(--border); }
+      .toc-title { display: none; }
+      .toc a { flex: 0 0 auto; padding: 6px 10px; border-left: 0; border-bottom: 2px solid transparent; border-radius: 7px 7px 0 0; white-space: nowrap; }
+      .toc a.active { border-bottom-color: var(--maroon); }
+      .main { padding-top: 12px; max-width: none; }
+      .sec-head, .q-card, .answer-tools { scroll-margin-top: 60px; }
+    }
+    @media (max-width: 680px) {
+      body { padding-left: 12px; padding-right: 12px; }
+      .toc { margin-left: -12px; margin-right: -12px; padding-left: 12px; padding-right: 12px; }
+      .q-card, .summary, .answer-tools, .agreed { padding: 15px 14px; }
+      .compare { grid-template-columns: minmax(0, 1fr); }
+      .map-panel { padding: 14px; }
+      .facts { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+      .facts dd { margin-bottom: 6px; }
+      .sum-table .hide-sm { display: none; }
+    }
+    @media print {
+      body { padding: 0; }
+      .wrap { display: block; }
+      .toc, .answer-tools { display: none; }
+      .table-scroll { overflow: visible; }
+      table.rows { min-width: 0; }
+    }
+  
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <nav class="toc" id="toc" aria-label="ทางลัดในหน้านี้">
+      <div class="toc-title">สารบัญ</div>
+      <a href="#top">ภาพรวม</a>
+      <span id="toc-sections" style="display: contents"></span>
+      <a href="#agreed" id="toc-agreed" hidden>สิ่งที่ตกลงแล้ว</a>
+      <a href="#send">ส่งคำตอบกลับ</a>
+    </nav>
+
+    <main class="main" id="page" data-answer-page>
+      <header class="page-head" id="top">
+        <div class="eyebrow" id="eyebrow" hidden></div>
+        <h1 id="title"></h1>
+        <p class="lead" id="lead"></p>
+        <p class="basis" id="basis"></p>
+        <p class="doc-types" id="doc-types"></p>
+      </header>
+
+      <div class="data-error" id="data-error" role="alert" hidden></div>
+      <noscript><div class="data-error">หน้านี้แสดงเนื้อหาด้วย JavaScript กรุณาเปิด JavaScript</div></noscript>
+
+      <section class="panel map-panel" id="map" hidden aria-labelledby="map-title">
+        <h2 id="map-title">ภาพรวมของหน้านี้</h2>
+        <nav class="flow map" id="map-flow" aria-label="ไปยังหัวข้อ"></nav>
+      </section>
+
+      <section class="panel summary" aria-labelledby="sum-title">
+        <h2 id="sum-title">วิธีตอบ</h2>
+        <ol class="how">
+          <li>อ่านคำอธิบายและตัวอย่างของแต่ละข้อ แล้วตอบคำถามในกรอบสี</li>
+          <li>ตอบข้อที่มีป้าย “จำเป็นต้องตอบ” ให้ครบ ข้ออื่นตอบได้ตามต้องการ; คำถามต่อจะแสดงเมื่อเลือกคำตอบที่เกี่ยวข้อง</li>
+          <li>รายละเอียดทางเทคนิคอยู่ท้ายข้อ ข้ามส่วนนี้ได้</li>
+          <li>ไปที่ <a href="#send">ส่งคำตอบกลับ</a> แล้วคัดลอกคำตอบหรือดาวน์โหลดไฟล์ส่งให้<span class="recipient">ผู้ขอข้อมูล</span></li>
+        </ol>
+        <table class="sum-table">
+          <thead><tr><th>หัวข้อ</th><th>จำนวนข้อ</th><th>ตอบแล้ว</th></tr></thead>
+          <tbody id="sum-rows"></tbody>
+        </table>
+        <p class="sum-foot" id="overall-progress"></p>
+      </section>
+
+      <section class="panel agreed" id="agreed" hidden aria-labelledby="agreed-title">
+        <h2 id="agreed-title">สิ่งที่ตกลงแล้ว</h2>
+        <ul id="agreed-list"></ul>
+      </section>
+
+      <section class="panel agreed" id="informed" hidden aria-labelledby="informed-title">
+        <h2 id="informed-title">แจ้งให้ทราบ (ไม่ต้องตอบ)</h2>
+        <p class="sec-intro" id="informed-intro" hidden></p>
+        <ul id="informed-list"></ul>
+      </section>
+
+      <div id="sections"></div>
+
+      <section class="panel answer-tools" id="send" data-answer-toolbar hidden aria-labelledby="send-title">
+        <h2 id="send-title">ส่งคำตอบกลับ</h2>
+        <p class="answer-draft-label" data-answer-draft-label>บันทึกร่างในเครื่องนี้ — ยังไม่ได้ส่ง</p>
+        <p class="answer-storage-note" data-answer-storage-note></p>
+        <p class="answer-storage-note">คำตอบเก็บไว้ในเบราว์เซอร์นี้เท่านั้น หน้านี้ไม่ส่งข้อมูลไปที่ใดเอง กด “คัดลอกคำตอบ” แล้ววางในอีเมลหรือแชต หรือดาวน์โหลดไฟล์ JSON ส่งให้<span class="recipient">ผู้ขอข้อมูล</span> ผู้ตอบหลายคนตอบคนละส่วนได้ แล้วส่งไฟล์ของแต่ละคน</p>
+        <div class="answer-actions">
+          <button class="answer-action primary" type="button" data-answer-copy>คัดลอกคำตอบ (Markdown)</button>
+          <button class="answer-action" type="button" data-answer-download>ดาวน์โหลดคำตอบ (JSON)</button>
+          <label class="answer-import">นำเข้าไฟล์คำตอบ (JSON)<input class="answer-file" type="file" accept="application/json,.json" data-answer-import></label>
+        </div>
+        <textarea class="answer-manual-copy" rows="10" readonly hidden aria-label="ข้อความคำตอบสำหรับคัดลอกเอง" data-answer-manual-copy></textarea>
+        <p class="answer-status" role="status" aria-live="polite" data-answer-status></p>
+      </section>
+
+      <footer class="page-foot" id="foot"></footer>
+    </main>
+  </div>
+
+  <script type="application/json" id="pack">
+{
+  "meta": {
+    "pageId": "office-supply-rollout-2027",
+    "revision": "2027-03-r1",
+    "eyebrow": "ตัวอย่าง · ระบบเบิกอุปกรณ์สำนักงาน",
+    "title": "ยืนยันแนวทางเปิดใช้ระบบเบิกอุปกรณ์สำนักงาน",
+    "lead": "ก่อนเริ่มระบบทั้ง 3 สาขา ขอให้ผู้จัดการเลือกแนวทางที่มีผลต่อวันเริ่มใช้ งบประมาณ และขั้นตอนอนุมัติ",
+    "basis": "ทุกข้ออธิบายบริบท ผลที่จะตามมา และคำแนะนำไว้ให้พิจารณา กดใช้คำแนะนำแล้วแก้คำตอบได้ก่อนส่งต่อ",
+    "docTypes": "ข้อมูลประกอบอยู่ท้ายข้อ · คำตอบจะบันทึกไว้ในอุปกรณ์นี้เท่านั้น",
+    "decidedTitle": "สิ่งที่ทีมโครงการเตรียมแล้ว",
+    "informedTitle": "แจ้งให้ทราบ",
+    "informedIntro": "รายการเหล่านี้อยู่ในแผนเริ่มต้นและไม่ต้องตอบ",
+    "techTitle": "เอกสารอ้างอิง",
+    "fieldLabel": "ระบบ / ข้อมูลที่เกี่ยวข้อง",
+    "recipient": "ทีมโครงการ",
+    "map": true,
+    "mapTitle": "ความคืบหน้าการยืนยัน"
+  },
+  "sections": [
+    {
+      "id": "A",
+      "title": "รูปแบบการเริ่มใช้",
+      "intro": "กำหนดขอบเขตทดลองใช้และวิธีสื่อสารกับพนักงาน",
+      "audience": "ผู้จัดการโครงการ"
+    },
+    {
+      "id": "B",
+      "title": "ผู้รับผิดชอบและกติกา",
+      "intro": "กำหนดเจ้าของงานและวงเงินอนุมัติเพื่อลดการรอคอย",
+      "audience": "ผู้จัดการสาขา"
+    },
+    {
+      "id": "C",
+      "title": "กำหนดการและรายการอนุมัติ",
+      "intro": "จัดลำดับความสำคัญและตรวจแต่ละสาขาก่อนเปิดใช้",
+      "audience": "ผู้จัดการทุกสาขา"
+    }
+  ],
+  "decided": [
+    "ทีมไอทีเตรียมบัญชีผู้ใช้ของทั้ง 3 สาขาแล้ว",
+    "ทุกรายการเบิกจะมีประวัติผู้ขอ ผู้อนุมัติ และวันที่ทำรายการ"
+  ],
+  "informed": [
+    "รายการอุปกรณ์มาตรฐานยึดตามบัญชีทรัพย์สินที่ฝ่ายจัดซื้อส่งเมื่อ 15 ก.พ."
+  ],
+  "items": [
+    {
+      "id": "pilot-scope",
+      "section": "A",
+      "title": "ขอบเขตการเริ่มใช้",
+      "short": "ขอบเขต",
+      "status": "open",
+      "story": [
+        "สาขาเหนือมีผู้ใช้ 20 คนและพร้อมทดลองก่อน ส่วนสาขากลางและสาขาใต้มีการนับสต็อกอยู่ในช่วงเดียวกัน",
+        "การเริ่มทีละสาขาช่วยแก้ปัญหาได้ก่อนขยาย แต่ทำให้ทุกสาขาใช้ขั้นตอนใหม่ไม่พร้อมกัน"
+      ],
+      "field": "แผนเปิดใช้",
+      "now": "ทั้ง 3 สาขายังใช้แบบฟอร์มกระดาษ",
+      "source": "แผนเปิดใช้ระบบ ฉบับ 2",
+      "ask": "เริ่มทดลองระบบแบบใด",
+      "use": "ทีมโครงการจะกำหนดบัญชีผู้ใช้และตารางสนับสนุนตามขอบเขตที่เลือก",
+      "input": {
+        "type": "single",
+        "options": [
+          {
+            "value": "pilot-north",
+            "label": "ทดลองที่สาขาเหนือ 2 สัปดาห์",
+            "pros": "พบปัญหากับผู้ใช้จริงก่อน",
+            "cons": "สาขาอื่นต้องรอ",
+            "consequence": "เปิดใช้ครบทั้ง 3 สาขาช้ากว่าแผนประมาณ 2 สัปดาห์"
+          },
+          {
+            "value": "all-branches",
+            "label": "เปิดใช้พร้อมกันทั้ง 3 สาขา",
+            "pros": "ทุกทีมใช้ขั้นตอนเดียวกันทันที",
+            "cons": "ช่วงเริ่มต้นต้องช่วยผู้ใช้จำนวนมากพร้อมกัน",
+            "consequence": "ต้องจัดทีมสนับสนุนเพิ่มในสัปดาห์แรก"
+          }
+        ]
+      },
+      "recommendation": {
+        "answer": "pilot-north",
+        "label": "ทดลองที่สาขาเหนือก่อน",
+        "reason": "สาขาเหนือพร้อมแล้วและเป็นขนาดที่จัดทีมช่วยได้ทั่วถึง",
+        "selfCritique": "หากสาขาอื่นต้องใช้ระบบพร้อมกันจริง ควรเลือกเปิดพร้อมกันและเพิ่มทีมสนับสนุน"
+      },
+      "figure": {
+        "type": "compare",
+        "before": {
+          "title": "แบบฟอร์มเดิม",
+          "steps": [
+            "ขอเบิกกระดาษ",
+            "ส่งหัวหน้า",
+            "รอรวบรวม"
+          ]
+        },
+        "after": {
+          "title": "ทดลองสาขาเหนือ",
+          "steps": [
+            "ขอผ่านระบบ",
+            "หัวหน้าอนุมัติ",
+            "ทีมโครงการแก้ปัญหา"
+          ],
+          "changed": [
+            0,
+            1
+          ]
+        },
+        "caption": "เริ่มทดลองก่อนช่วยลดความเสี่ยง แต่เพิ่มช่วงเปลี่ยนผ่าน"
+      },
+      "evidence": [
+        "สาขาเหนือส่งรายชื่อผู้ใช้ครบแล้ว",
+        "สาขากลางและใต้กำลังตรวจนับสต็อก"
+      ],
+      "note": {
+        "label": "เงื่อนไขเพิ่มเติม",
+        "required": false
+      }
+    },
+    {
+      "id": "communication",
+      "section": "A",
+      "title": "ช่องทางแจ้งข่าว",
+      "short": "ช่องทาง",
+      "status": "open",
+      "story": [
+        "พนักงานต้องรู้วิธีเข้าใช้ระบบและช่องทางขอความช่วยเหลือ",
+        "ส่งข่าวหลายช่องทางช่วยให้เห็นข้อมูลทั่วถึง แต่ต้องรักษาข้อความให้ตรงกัน"
+      ],
+      "ask": "เลือกช่องทางแจ้งข่าวที่ต้องการ (เลือก 1–2 ช่องทาง)",
+      "use": "ทีมสื่อสารจะส่งประกาศและคู่มือผ่านช่องทางที่เลือก",
+      "input": {
+        "type": "multiple",
+        "min": 1,
+        "max": 2,
+        "options": [
+          {
+            "value": "email",
+            "label": "อีเมล",
+            "pros": "มีรายละเอียดและลิงก์อ้างอิง",
+            "cons": "บางคนไม่เปิดอีเมลทุกวัน",
+            "consequence": "ผู้ใช้ที่ไม่อ่านอาจพลาดวันเริ่มใช้"
+          },
+          {
+            "value": "line",
+            "label": "กลุ่มไลน์สาขา",
+            "pros": "เห็นเร็วและถามกลับได้",
+            "cons": "ข้อความไหลเร็ว",
+            "consequence": "ต้องปักหมุดประกาศและคู่มือ"
+          },
+          {
+            "value": "notice",
+            "label": "บอร์ดประกาศ",
+            "pros": "เข้าถึงพนักงานที่ไม่ใช้อีเมล",
+            "cons": "ต้องอัปเดตเอกสารที่หน้างาน",
+            "consequence": "ทีมสาขาต้องรับผิดชอบการติดประกาศ"
+          }
+        ]
+      },
+      "recommendation": {
+        "answer": [
+          "email",
+          "line"
+        ],
+        "label": "อีเมลและกลุ่มไลน์",
+        "reason": "อีเมลเก็บรายละเอียด ส่วนไลน์แจ้งเตือนให้เห็นเร็ว",
+        "selfCritique": "พนักงานที่ไม่ได้อยู่ในกลุ่มไลน์ยังต้องได้รับประกาศผ่านหัวหน้างาน"
+      },
+      "figure": {
+        "type": "flow",
+        "steps": [
+          "ทีมโครงการจัดทำข่าว",
+          "ผู้จัดการตรวจข้อความ",
+          "ส่งผ่านช่องทางที่เลือก"
+        ],
+        "focus": 2,
+        "caption": "ช่องทางมีผลต่อการเข้าถึงและการเก็บคู่มือ"
+      }
+    },
+    {
+      "id": "training-format",
+      "section": "A",
+      "title": "รูปแบบอบรม",
+      "short": "อบรม",
+      "status": "open",
+      "story": [
+        "ผู้ใช้ในสาขาเหนือคุ้นกับการอบรมออนไลน์ ส่วนสาขาใต้มีพนักงานกะที่เปลี่ยนเวลาทำงานบ่อย",
+        "รูปแบบอบรมมีผลต่อเวลาที่พนักงานหยุดงานและจำนวนผู้ใช้ที่ได้ฝึกทำรายการจริง"
+      ],
+      "ask": "เลือกวิธีอบรม หรือระบุวิธีอื่น",
+      "use": "ทีมโครงการจะจองเวลาและเตรียมผู้สอนตามรูปแบบที่เลือก",
+      "input": {
+        "type": "choice-other",
+        "other": {
+          "label": "ระบุรูปแบบอื่น",
+          "required": true,
+          "placeholder": "เช่น คลิปสั้นพร้อมช่วงถามตอบ"
+        },
+        "options": [
+          {
+            "value": "onsite",
+            "label": "อบรมที่สาขา",
+            "pros": "ทดลองทำรายการกับผู้สอนได้ทันที",
+            "cons": "ต้องจัดตารางให้ตรงกะ",
+            "consequence": "อาจต้องเปิดอบรมซ้ำหลายรอบ"
+          },
+          {
+            "value": "online",
+            "label": "อบรมออนไลน์",
+            "pros": "เข้าร่วมจากหลายสาขาได้",
+            "cons": "ผู้สอนไม่เห็นหน้าจอผู้เรียนทุกคน",
+            "consequence": "ต้องมีช่วงถามตอบและช่องทางช่วยเหลือ"
+          }
+        ]
+      },
+      "recommendation": {
+        "answer": {
+          "value": "onsite"
+        },
+        "label": "อบรมที่สาขาเป็นรอบสั้น",
+        "reason": "ผู้ใช้ได้ลองทำรายการจริงและถามได้ทันที",
+        "selfCritique": "การอบรมหลายรอบใช้เวลาผู้สอนเพิ่ม"
+      },
+      "note": false
+    },
+    {
+      "id": "branch-coordinator",
+      "section": "A",
+      "title": "ผู้ประสานงานประจำสาขา",
+      "short": "ผู้ประสานงาน",
+      "status": "open",
+      "required": false,
+      "story": [
+        "หากมีผู้ประสานงานในแต่ละสาขา ทีมโครงการจะส่งปัญหาและคู่มือไปยังคนที่ติดตามหน้างานได้",
+        "ระบุชื่อไว้ล่วงหน้าได้ แต่เปลี่ยนภายหลังได้โดยแจ้งทีมโครงการ"
+      ],
+      "ask": "ระบุชื่อผู้ประสานงานที่ต้องการเสนอ",
+      "use": "ทีมโครงการจะติดต่อเพื่อนัดอบรมและแจ้งข่าวทดสอบ",
+      "input": {
+        "type": "text-short",
+        "placeholder": "ชื่อและสาขา",
+        "maxLength": 120
+      },
+      "recommendation": {
+        "answer": "หัวหน้าสาขาเหนือ",
+        "label": "เสนอหัวหน้าสาขาเหนือ",
+        "reason": "มีผู้ติดตามงานในสาขา",
+        "selfCritique": "ต้องยืนยันผู้รับผิดชอบกับสาขา"
+      }
+    },
+    {
+      "id": "exception-cases",
+      "section": "A",
+      "title": "กรณีพิเศษของผู้ใช้",
+      "short": "กรณีพิเศษ",
+      "status": "open",
+      "story": [
+        "พนักงานบางกลุ่มอาจไม่มีอีเมลบริษัทหรืออุปกรณ์สำหรับเข้าใช้ระบบ",
+        "การทราบกรณีเหล่านี้ก่อนเปิดใช้ช่วยให้ทีมเตรียมวิธีเข้าใช้งานและไม่ทำให้คำขอเบิกค้าง"
+      ],
+      "ask": "มีผู้ใช้หรือเงื่อนไขพิเศษใดที่ทีมควรเตรียมรองรับ",
+      "use": "ทีมโครงการจะตรวจว่าต้องเพิ่มบัญชีผู้ใช้ อุปกรณ์ หรือขั้นตอนช่วยเหลือหรือไม่",
+      "input": {
+        "type": "text-long",
+        "placeholder": "ระบุกลุ่มผู้ใช้ สาขา และข้อจำกัดที่ทราบ"
+      },
+      "recommendation": {
+        "answer": "ตรวจสอบผู้ใช้ที่ไม่มีอีเมลบริษัท",
+        "label": "ตรวจสอบผู้ใช้ที่ไม่มีอีเมล",
+        "reason": "เตรียมช่องทางเข้าใช้ให้ครบ",
+        "selfCritique": "อาจมีข้อจำกัดอื่นที่ต้องสอบถามเพิ่ม"
+      }
+    },
+    {
+      "id": "manager-approval",
+      "section": "B",
+      "title": "การอนุมัติจากผู้จัดการ",
+      "short": "การอนุมัติ",
+      "status": "open",
+      "story": [
+        "การให้หัวหน้าตรวจคำขอช่วยควบคุมการใช้จ่ายและทำให้มีผู้รับผิดชอบชัดเจน",
+        "บางรายการเป็นวัสดุจำเป็นเร่งด่วน หากต้องรออนุมัติทุกครั้งอาจกระทบการทำงาน"
+      ],
+      "ask": "ทุกรายการต้องได้รับอนุมัติก่อนจัดซื้อหรือไม่",
+      "use": "ทีมระบบจะตั้งขั้นตอนอนุมัติและวงเงินตามคำตอบ",
+      "input": {
+        "type": "yes-no-depends",
+        "followUps": [
+          {
+            "id": "approval-condition",
+            "when": "depends",
+            "type": "text-long",
+            "label": "รายการใดอนุมัติได้ทันที และรายการใดต้องรอผู้จัดการ",
+            "required": true,
+            "placeholder": "ระบุเงื่อนไขหรือวงเงิน"
+          }
+        ]
+      },
+      "recommendation": {
+        "answer": {
+          "value": "depends",
+          "followUps": {
+            "approval-condition": "รายการเร่งด่วนภายในวงเงินที่กำหนดอนุมัติได้ทันที รายการอื่นให้ผู้จัดการอนุมัติ"
+          }
+        },
+        "label": "กำหนดข้อยกเว้นตามวงเงิน",
+        "reason": "คงการควบคุมรายการมูลค่าสูงและไม่ทำให้ของจำเป็นเร่งด่วนค้าง",
+        "selfCritique": "ต้องสื่อสารวงเงินและผู้อนุมัติให้ชัดก่อนเปิดใช้"
+      }
+    },
+    {
+      "id": "approval-limit",
+      "section": "B",
+      "title": "วงเงินที่หัวหน้าอนุมัติได้",
+      "short": "วงเงิน",
+      "status": "open",
+      "story": [
+        "ระบบต้องมีวงเงินอ้างอิงเพื่อแยกคำขอที่อนุมัติได้ในสาขาจากคำขอที่ต้องส่งฝ่ายจัดซื้อ",
+        "วงเงินสูงเกินไปลดการรอคอยแต่เพิ่มความเสี่ยงต่อค่าใช้จ่ายที่ไม่จำเป็น"
+      ],
+      "ask": "กำหนดวงเงินสูงสุดต่อคำขอ (บาท)",
+      "use": "ทีมระบบจะตั้งค่าแจ้งเตือนเมื่อคำขอสูงกว่าวงเงิน",
+      "input": {
+        "type": "number",
+        "min": 1000,
+        "max": 50000,
+        "step": 1000
+      },
+      "recommendation": {
+        "answer": "10000",
+        "label": "10,000 บาทต่อคำขอ",
+        "reason": "ครอบคลุมอุปกรณ์ทั่วไปและยังส่งรายการใหญ่ให้ตรวจเพิ่ม",
+        "selfCritique": "อุปกรณ์เฉพาะทางบางรายการอาจเกินวงเงินนี้แม้จำเป็น"
+      }
+    },
+    {
+      "id": "urgency",
+      "section": "B",
+      "title": "ความเร่งด่วนของการเปิดใช้",
+      "short": "ความเร่งด่วน",
+      "status": "open",
+      "story": [
+        "คะแนนนี้ช่วยให้ทีมจัดลำดับงานและกำหนดช่วงสนับสนุนหลังเปิดระบบ",
+        "คะแนนสูงหมายถึงทีมควรเตรียมคนช่วยมากขึ้นในช่วงเริ่มต้น"
+      ],
+      "ask": "ให้คะแนนความเร่งด่วน 1–5 (1 = เลื่อนได้, 5 = ต้องเริ่มเร็ว)",
+      "use": "ทีมโครงการจะใช้คะแนนร่วมกับความพร้อมของแต่ละสาขาในการจัดตาราง",
+      "input": {
+        "type": "scale",
+        "min": 1,
+        "max": 5,
+        "labels": {
+          "1": "เลื่อนได้",
+          "2": "ไม่เร่ง",
+          "3": "ปานกลาง",
+          "4": "เร่ง",
+          "5": "ต้องเริ่มเร็ว"
+        }
+      },
+      "recommendation": {
+        "answer": "3",
+        "label": "ระดับ 3 — ปานกลาง",
+        "reason": "ระบบช่วยลดงานเอกสาร แต่ยังมีขั้นตอนเดิมรองรับในช่วงเปลี่ยนผ่าน",
+        "selfCritique": "หากมีรอบตรวจสต็อกใกล้ถึงกำหนด ควรเพิ่มคะแนนความเร่งด่วน"
+      }
+    },
+    {
+      "id": "go-live-date",
+      "section": "C",
+      "title": "วันที่ต้องการเปิดใช้",
+      "short": "วันเปิดใช้",
+      "status": "open",
+      "story": [
+        "กำหนดวันเปิดใช้ช่วยให้ทีมจองเวลาอบรมและมีผู้ช่วยในแต่ละสาขา",
+        "วันที่เร็วเกินไปอาจชนกับวันตรวจนับสต็อกและทำให้การทดสอบไม่ครบ"
+      ],
+      "ask": "เลือกวันที่ต้องการเริ่มใช้ระบบ",
+      "use": "ทีมโครงการจะตรวจความพร้อมและยืนยันกำหนดการกลับ",
+      "input": {
+        "type": "date",
+        "min": "2027-04-01",
+        "max": "2027-06-30"
+      },
+      "recommendation": {
+        "answer": "2027-05-10",
+        "label": "10 พฤษภาคม 2027",
+        "reason": "เว้นเวลาสำหรับอบรมและทดสอบหลังรอบตรวจนับ",
+        "selfCritique": "ต้องตรวจตารางกะของสาขาใต้ก่อนล็อกวัน"
+      }
+    },
+    {
+      "id": "priority-order",
+      "section": "C",
+      "title": "จัดลำดับสิ่งที่สำคัญ",
+      "short": "ลำดับความสำคัญ",
+      "status": "open",
+      "story": [
+        "ทีมพัฒนามีเวลาปรับคู่มือและรายงานเพิ่มเติมก่อนเปิดใช้",
+        "ลำดับนี้ช่วยตัดสินใจว่าควรตรวจเรื่องใดก่อน หากเวลาทดสอบมีจำกัด"
+      ],
+      "ask": "จัดอันดับจากสำคัญที่สุดเป็นลำดับแรก",
+      "use": "ทีมโครงการจะเริ่มตรวจหัวข้ออันดับต้นก่อนและแจ้งหากมีข้อจำกัด",
+      "input": {
+        "type": "ordering",
+        "options": [
+          {
+            "value": "accuracy",
+            "label": "ยอดคงเหลือถูกต้อง"
+          },
+          {
+            "value": "approval",
+            "label": "อนุมัติได้รวดเร็ว"
+          },
+          {
+            "value": "report",
+            "label": "รายงานแยกตามสาขา"
+          }
+        ]
+      },
+      "recommendation": {
+        "answer": {
+          "accuracy": "1",
+          "approval": "2",
+          "report": "3"
+        },
+        "label": "ยอดคงเหลือ → ความเร็วอนุมัติ → รายงาน",
+        "reason": "ข้อมูลคงเหลือที่เชื่อถือได้เป็นพื้นฐานของการอนุมัติ",
+        "selfCritique": "หากการอนุมัติเป็นปัญหาหลัก ควรจัดอันดับความเร็วขึ้นก่อน"
+      }
+    },
+    {
+      "id": "branch-policy",
+      "section": "C",
+      "title": "ตรวจแนวทางแต่ละสาขา",
+      "short": "แนวทางสาขา",
+      "status": "open",
+      "story": [
+        "จำนวนผู้ใช้และวิธีเก็บอุปกรณ์ต่างกันระหว่างสาขา จึงอาจต้องปรับขั้นตอนก่อนเปิดใช้",
+        "การตอบครบทุกแถวช่วยให้ทีมตั้งค่าและเตรียมการสื่อสารแยกตามสาขาได้"
+      ],
+      "ask": "เลือกการดำเนินการสำหรับแต่ละสาขา",
+      "use": "ทีมโครงการจะใช้คำตอบแยกตามสาขาและติดตามรายการที่ต้องแก้ก่อนเปิดใช้",
+      "input": {
+        "type": "matrix",
+        "rowHead": [
+          "สาขา",
+          "ข้อมูลปัจจุบัน"
+        ],
+        "rowNote": true,
+        "rows": [
+          {
+            "id": "north",
+            "label": "สาขาเหนือ",
+            "detail": "20 ผู้ใช้ · พร้อมทดลอง"
+          },
+          {
+            "id": "central",
+            "label": "สาขากลาง",
+            "detail": "35 ผู้ใช้ · กำลังตรวจนับ"
+          },
+          {
+            "id": "south",
+            "label": "สาขาใต้",
+            "detail": "18 ผู้ใช้ · มีพนักงานหลายกะ"
+          }
+        ],
+        "options": [
+          {
+            "value": "approve",
+            "label": "พร้อมใช้",
+            "pros": "เปิดใช้ตามแผน",
+            "cons": "ต้องยืนยันว่าข้อมูลครบ",
+            "consequence": "สาขาเข้าแผนเปิดใช้รอบแรก"
+          },
+          {
+            "value": "change",
+            "label": "ปรับก่อน",
+            "pros": "แก้ข้อจำกัดเฉพาะสาขา",
+            "cons": "อาจต้องเลื่อนวันเริ่ม",
+            "consequence": "ทีมจะจัดรายการแก้ไขก่อนทดสอบ"
+          },
+          {
+            "value": "reject",
+            "label": "ยังไม่พร้อม",
+            "pros": "หลีกเลี่ยงการเริ่มใช้ก่อนข้อมูลครบ",
+            "cons": "สาขาจะใช้วิธีเดิมต่อ",
+            "consequence": "ทีมจะนัดตรวจความพร้อมรอบถัดไป"
+          }
+        ]
+      },
+      "recommendation": {
+        "answer": {
+          "rows": {
+            "north": {
+              "value": "approve",
+              "note": ""
+            },
+            "central": {
+              "value": "change",
+              "note": "รอตรวจนับให้เสร็จ"
+            },
+            "south": {
+              "value": "change",
+              "note": "ต้องทดสอบตามกะ"
+            }
+          }
+        },
+        "label": "เริ่มเหนือ และเตรียมกลางกับใต้ก่อน",
+        "reason": "แยกตามความพร้อมจริงของแต่ละสาขา",
+        "selfCritique": "วันเริ่มระบบของสามสาขาอาจไม่ตรงกัน"
+      }
+    }
+  ]
+}
+    </script>
+
+  <script>
+    (function () {
+      "use strict";
+      var errorBox = document.getElementById("data-error");
+      var KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+      function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+      function fmt(t) { return esc(t).replace(/`([^`]+)`/g, "<code>$1</code>"); }
+      function plain(t) { return String(t || "").replace(/`/g, ""); }
+      function showErrors(list) {
+        errorBox.hidden = false;
+        errorBox.innerHTML = "<strong>ข้อมูลในหน้านี้ไม่ครบ:</strong><ul>" + list.map(function (m) { return "<li>" + esc(m) + "</li>"; }).join("") + "</ul>";
+      }
+
+      var pack;
+      try { pack = JSON.parse(document.getElementById("pack").textContent); }
+      catch (e) { showErrors(["อ่านข้อมูลไม่ได้: " + e.message]); return; }
+      if (!pack || typeof pack !== "object" || !pack.meta || !Array.isArray(pack.sections) || !Array.isArray(pack.items)) {
+        showErrors(["pack ต้องมี meta, sections และ items ในรูปแบบ object / array ที่ถูกต้อง"]);
+        return;
+      }
+      var meta = pack.meta, sections = pack.sections, items = pack.items;
+      var page = document.getElementById("page");
+      page.setAttribute("data-page-id", meta.pageId);
+      page.setAttribute("data-revision", meta.revision);
+      var pageId = meta.pageId, revision = meta.revision;
+      var recipient = meta.recipient || "ผู้ขอข้อมูล";
+      Array.prototype.forEach.call(document.querySelectorAll(".recipient"), function (n) { n.textContent = recipient; });
+      function setOptional(id, text, asHtml) {
+        var n = document.getElementById(id);
+        if (!n || !text) return;
+        if (asHtml) n.innerHTML = fmt(text); else n.textContent = text;
+        n.hidden = false;
+      }
+      setOptional("eyebrow", meta.eyebrow);
+
+      function inputSpec(q) {
+        if (q.input) return q.input;
+        if (q.rows && q.rows.length) return { type: "matrix", rows: q.rows, options: q.rowChoices || [], rowHead: q.rowHead, rowNote: q.rowNote };
+        if (q.options && q.options.length) return { type: "single", options: q.options, followUps: (q.then || []).map(function (f, i) { return { id: q.id + "-followup-" + (i + 1), when: f.when, label: f.ask, type: "text-long", required: false }; }) };
+        return null;
+      }
+      function choiceValues(spec) {
+        if (spec.type === "yes-no-depends") return ["yes", "no", "depends"];
+        return (Array.isArray(spec.options) ? spec.options : []).map(function (o) { return String(o.value); });
+      }
+
+      // ---- validate ----
+      var problems = [], seen = Object.create(null), allowedTypes = ["single", "multiple", "choice-other", "text-short", "text-long", "yes-no-depends", "number", "scale", "date", "ordering", "matrix"];
+      if (!meta || !meta.pageId || !meta.revision || !meta.title) problems.push("meta ต้องมี pageId, revision และ title");
+      if (!Array.isArray(sections) || !sections.length || !Array.isArray(items) || !items.length) problems.push("ต้องมี sections และ items อย่างน้อยอย่างละ 1 รายการ");
+      sections.forEach(function (s) {
+        if (!s || typeof s !== "object") { problems.push("section แต่ละรายการต้องเป็น object"); return; }
+        if (!s.id || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(String(s.id)) || !s.title || seen["section::" + s.id]) problems.push("หัวข้อแต่ละรายการต้องมี id (ตัวอักษร/ตัวเลข/-/_) และ title ที่ไม่ซ้ำกัน");
+        seen["section::" + s.id] = true;
+      });
+      items.forEach(function (q, i) {
+        if (!q || typeof q !== "object") { problems.push("item " + (i + 1) + " ต้องเป็น object"); return; }
+        var where = "ข้อ " + (i + 1) + " (" + (q.id || "?") + ")", spec = inputSpec(q);
+        q._input = spec;
+        if (!KEBAB.test(q.id || "")) problems.push(where + ": id ต้องเป็น kebab-case");
+        else if (seen["item::" + q.id]) problems.push(where + ": id ซ้ำ");
+        seen["item::" + q.id] = true;
+        if (!q.ask || !q.use) problems.push(where + ": ต้องมี ask และ use");
+        if (!sections.some(function (s) { return s && s.id === q.section; })) problems.push(where + ": ไม่พบหัวข้อ " + q.section);
+        if (!spec || allowedTypes.indexOf(spec.type) < 0) { problems.push(where + ": input.type ไม่ถูกต้องหรือไม่มีคำตอบที่ render ได้"); return; }
+        if (["single", "multiple", "choice-other", "ordering"].indexOf(spec.type) >= 0 && (!Array.isArray(spec.options) || !spec.options.length)) problems.push(where + ": input.options ต้องมีอย่างน้อย 1 รายการ");
+        if (spec.type === "matrix" && (!Array.isArray(spec.rows) || !spec.rows.length || !Array.isArray(spec.options) || !spec.options.length)) problems.push(where + ": matrix ต้องมี rows และ options");
+        (Array.isArray(spec.options) ? spec.options : []).forEach(function (o, n) {
+          if (!o || typeof o !== "object") { problems.push(where + ": options[" + n + "] ต้องเป็น object"); return; }
+          if (o.value == null || !o.label) problems.push(where + ": options[" + n + "] ต้องมี value และ label");
+          if ((spec.options || []).slice(0, n).some(function (prev) { return String(prev.value) === String(o.value); })) problems.push(where + ": option value ซ้ำ " + o.value);
+        });
+        (Array.isArray(spec.rows) ? spec.rows : []).forEach(function (r) {
+          if (!r || typeof r !== "object") { problems.push(where + ": matrix row ต้องเป็น object"); return; }
+          if (!KEBAB.test(r.id || "") || !r.label) problems.push(where + ": matrix row ต้องมี id แบบ kebab-case และ label");
+          else if (seen[q.id + "::" + r.id]) problems.push(where + ": row id ซ้ำ " + r.id);
+          seen[q.id + "::" + r.id] = true;
+        });
+        if (spec.type === "multiple") {
+          var optionCount = Array.isArray(spec.options) ? spec.options.length : 0;
+          if (spec.min != null && (Number(spec.min) < 0 || Number(spec.min) > optionCount)) problems.push(where + ": min ต้องอยู่ระหว่าง 0 กับจำนวนตัวเลือก");
+          if (spec.max != null && (Number(spec.max) < 0 || Number(spec.max) > optionCount)) problems.push(where + ": max ต้องอยู่ระหว่าง 0 กับจำนวนตัวเลือก");
+          if (spec.min != null && spec.max != null && Number(spec.min) > Number(spec.max)) problems.push(where + ": min ต้องไม่มากกว่า max");
+        }
+        if (spec.type === "scale" && (!(Number(spec.max) >= Number(spec.min)) || Number(spec.step || 1) <= 0)) problems.push(where + ": scale ต้องมี min, max และ step ที่ถูกต้อง");
+        if (spec.type === "number" && Number(spec.step || 1) <= 0) problems.push(where + ": number step ต้องมากกว่า 0");
+        if (spec.followUps != null && !Array.isArray(spec.followUps)) problems.push(where + ": followUps ต้องเป็น array");
+        (Array.isArray(spec.followUps) ? spec.followUps : []).forEach(function (f) {
+          if (!f || typeof f !== "object") { problems.push(where + ": follow-up ต้องเป็น object"); return; }
+          if (!KEBAB.test(f.id || "") || !f.label || ["text-short", "text-long"].indexOf(f.type || "text-long") < 0) problems.push(where + ": follow-up ต้องมี id, label และ type text-short หรือ text-long");
+          if (choiceValues(spec).indexOf(String(f.when)) < 0 && f.when !== "__other__") problems.push(where + ": follow-up when ไม่ตรงกับ option ใด");
+        });
+        if (q.recommendation && (q.recommendation.answer === undefined || !q.recommendation.label || !q.recommendation.reason || !q.recommendation.selfCritique)) problems.push(where + ": recommendation ต้องมี answer, label, reason และ selfCritique");
+      });
+      if (problems.length) { showErrors(problems); return; }
+      // ---- figures ----
+      var svgNodes = Object.create(null);
+      function stepsProblem(st, where) {
+        if (!Array.isArray(st) || !st.length || st.some(function (x) { return typeof x !== "string" || !x; })) return where + ": steps ต้องเป็นรายการข้อความอย่างน้อย 1 ช่อง";
+        return "";
+      }
+      function indexProblem(f, where) {
+        var n = (f.steps || []).length;
+        if (f.focus != null && !(Number.isInteger(f.focus) && f.focus >= 0 && f.focus < n)) return where + ": focus ต้องเป็นลำดับ 0-" + (n - 1);
+        if (f.changed != null && !(Array.isArray(f.changed) && f.changed.every(function (i) { return Number.isInteger(i) && i >= 0 && i < n; }))) return where + ": changed ต้องเป็นรายการลำดับ 0-" + (n - 1);
+        return "";
+      }
+      function flowProblem(f, where) { return stepsProblem(f.steps, where) || indexProblem(f, where); }
+      // Strip active content from a pre-rendered SVG string. Returns an element or null when it is not valid SVG.
+      function cleanSvg(src) {
+        var doc = new DOMParser().parseFromString(String(src), "image/svg+xml");
+        var root = doc.documentElement;
+        if (!root || root.localName.toLowerCase() !== "svg" || doc.getElementsByTagName("parsererror").length) return null;
+        var BAD = /^(script|iframe|object|embed|foreignobject|animate|set|animatetransform|animatemotion)$/i;
+        function cleanCss(css) {
+          return String(css)
+            .replace(/@import[^;]*;?/gi, "")
+            .replace(/expression\s*\([^)]*\)/gi, "")
+            .replace(/javascript:|vbscript:/gi, "")
+            .replace(/url\(\s*(?!['"]?#)[^)]*\)/gi, "none");
+        }
+        function cleanAttrs(el) {
+          Array.prototype.slice.call(el.attributes).forEach(function (a) {
+            var name = a.name.toLowerCase(), val = a.value.replace(/[\u0000-\u0020\u007f-\u009f]+/g, "").toLowerCase();
+            if (name.indexOf("on") === 0 || /^(javascript|vbscript):/.test(val)) { el.removeAttribute(a.name); return; }
+            if (name === "style") {
+              if (/javascript:|expression\(|@import/.test(val)) el.removeAttribute(a.name);
+              else el.setAttribute(a.name, cleanCss(a.value));
+            } else if ((name === "href" || name === "xlink:href") && val.charAt(0) !== "#" && val.indexOf("data:image/") !== 0) {
+              el.removeAttribute(a.name);
+            }
+          });
+        }
+        cleanAttrs(root);
+        Array.prototype.slice.call(root.querySelectorAll("*")).forEach(function (el) {
+          if (BAD.test(el.localName)) { el.parentNode && el.parentNode.removeChild(el); return; }
+          if (el.localName.toLowerCase() === "style") el.textContent = cleanCss(el.textContent);
+          cleanAttrs(el);
+        });
+        return document.importNode(root, true);
+      }
+      items.forEach(function (q, i) {
+        var where = "ข้อ " + (i + 1) + " (" + q.id + ") figure", f = q.figure, m;
+        if (f) {
+          if (f.type === "flow") m = flowProblem(f, where);
+          else if (f.type === "compare") {
+            m = ["before", "after"].map(function (k) { return f[k] ? flowProblem(f[k], where + "." + k) : where + ": ต้องมี " + k; }).filter(Boolean)[0];
+          } else if (f.type === "svg") {
+            if (typeof f.svg !== "string" || !f.svg) m = where + ": ต้องมี svg เป็นข้อความ";
+            else if (!(svgNodes[q.id] = cleanSvg(f.svg))) m = where + ": svg อ่านไม่ได้ (ต้องเป็น <svg> ที่ถูกต้อง)";
+          } else m = where + ": type ต้องเป็น flow, compare หรือ svg";
+          if (m) problems.push(m);
+        }
+        (q._input && Array.isArray(q._input.options) ? q._input.options : []).forEach(function (o) {
+          if (o.figure && (m = flowProblem(o.figure, "ข้อ " + (i + 1) + " ตัวเลือก " + o.value + " figure"))) problems.push(m);
+        });
+      });
+      if (problems.length) { showErrors(problems); return; }
+
+      // ---- render ----
+      document.getElementById("title").textContent = meta.title;
+      document.getElementById("lead").innerHTML = fmt(meta.lead);
+      document.getElementById("basis").innerHTML = fmt(meta.basis);
+      document.getElementById("doc-types").innerHTML = fmt(meta.docTypes);
+      document.title = meta.title;
+      var decided = pack.decided || [], informed = pack.informed || [];
+      document.getElementById("agreed-list").innerHTML = decided.map(function (d) { return "<li>" + fmt(d) + "</li>"; }).join("");
+      document.getElementById("informed-list").innerHTML = informed.map(function (d) { return "<li>" + fmt(d) + "</li>"; }).join("");
+      if (decided.length) {
+        if (meta.decidedTitle) document.getElementById("agreed-title").textContent = meta.decidedTitle;
+        document.getElementById("agreed").hidden = false;
+        document.getElementById("toc-agreed").hidden = false;
+      }
+      if (informed.length) {
+        if (meta.informedTitle) document.getElementById("informed-title").textContent = meta.informedTitle;
+        setOptional("informed-intro", meta.informedIntro, true);
+        document.getElementById("informed").hidden = false;
+      }
+
+      var bySection = {};
+      sections.forEach(function (s) { bySection[s.id] = items.filter(function (q) { return q.section === s.id; }); });
+      var numberOf = {};
+      sections.forEach(function (s) { bySection[s.id].forEach(function (q, n) { numberOf[q.id] = esc(s.id) + (n + 1); }); });
+
+      document.getElementById("toc-sections").innerHTML = sections.map(function (s) {
+        var sid = esc(s.id);
+        return '<a href="#sec-' + sid + '"><span>' + sid + ". " + esc(s.title) + '</span><span class="count" data-sec-progress="' + sid + '"></span></a>';
+      }).join("");
+      document.getElementById("sum-rows").innerHTML = sections.map(function (s) {
+        var sid = esc(s.id);
+        return '<tr><td><a href="#sec-' + sid + '">' + sid + ". " + esc(s.title) + "</a></td><td>" + bySection[s.id].length + ' ข้อ</td><td><span class="badge wait" data-sec-badge="' + sid + '">0/' + bySection[s.id].length + "</span></td></tr>";
+      }).join("");
+
+      function facts(q) {
+        var rows = [];
+        if (q.field) rows.push([esc(meta.fieldLabel || "ฟิลด์ / ระบบที่เกี่ยวข้อง"), q.field]);
+        if (q.now) rows.push(["สิ่งที่ระบบส่งตอนนี้", q.now]);
+        if (q.source) rows.push(["ที่มาของค่า", q.source]);
+        if (q.key) rows.push(["ชื่อค่าตั้งในระบบ", "`" + q.key + "`"]);
+        if (!rows.length) return "";
+        return '<dl class="facts">' + rows.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + fmt(r[1]) + "</dd>"; }).join("") + "</dl>";
+      }
+      function story(q) {
+        if (!q.story || !q.story.length) return "";
+        return '<div class="story">' + q.story.map(function (p) { return "<p>" + fmt(p) + "</p>"; }).join("") + "</div>";
+      }
+      function thenList(q) {
+        return "";
+      }
+      function tech(q) {
+        var f = facts(q);
+        if (!f) return "";
+        return '<details class="evidence tech"><summary>' + esc(meta.techTitle || "รายละเอียดทางเทคนิค") + '</summary><div class="detail-body">' + f + "</div></details>";
+      }
+      function flowHtml(f, extra) {
+        var changed = f.changed || [];
+        return '<div class="flow' + (extra ? " " + extra : "") + '">' + (f.steps || []).map(function (st, i) {
+          var focus = f.focus === i, ch = changed.indexOf(i) >= 0;
+          return (i ? '<span class="a" aria-hidden="true">→</span>' : "") + '<span class="n' + (focus ? " focus" : "") + (ch ? " changed" : "") + '"' + (focus ? ' aria-current="step"' : "") + ">" + fmt(st) + (ch ? '<span class="sr-only"> (เปลี่ยน)</span>' : "") + "</span>";
+        }).join("") + "</div>";
+      }
+      function figureHtml(q) {
+        var f = q.figure;
+        if (!f) return "";
+        var body = "";
+        if (f.type === "flow") body = flowHtml(f);
+        else if (f.type === "compare") {
+          body = '<div class="compare">' + [["before", "ตอนนี้"], ["after", "ถ้าเลือกข้อนี้"]].map(function (k) {
+            var side = f[k[0]];
+            return "<div><h4>" + esc(side.title || k[1]) + "</h4>" + flowHtml(side) + "</div>";
+          }).join("") + "</div>";
+        } else if (f.type === "svg") body = '<div class="fig-svg" role="img" aria-label="' + esc(plain(f.caption || q.title)) + '" data-svg-for="' + esc(q.id) + '"></div>';
+        return '<figure class="fig">' + body + (f.caption ? '<figcaption class="fig-cap">' + fmt(f.caption) + "</figcaption>" : "") + "</figure>";
+      }
+      function optionDetails(o) {
+        var parts = [];
+        if (o.detail) parts.push("รายละเอียด: " + fmt(o.detail));
+        if (o.pros) parts.push("ข้อดี: " + fmt(o.pros));
+        if (o.cons) parts.push("ข้อจำกัด: " + fmt(o.cons));
+        if (o.consequence) parts.push("ผลที่จะตามมา: " + fmt(o.consequence));
+        return parts.length ? '<span class="opt-detail">' + parts.map(function (p) { return "<p>" + p + "</p>"; }).join("") + "</span>" : "";
+      }
+      function renderChoice(q, spec, type) {
+        var choices = spec.type === "yes-no-depends" ? [
+          { value: "yes", label: spec.labels && spec.labels.yes || "ใช่" },
+          { value: "no", label: spec.labels && spec.labels.no || "ไม่ใช่" },
+          { value: "depends", label: spec.labels && spec.labels.depends || "ขึ้นอยู่กับเงื่อนไข" }
+        ] : spec.options.slice();
+        var other = spec.type === "choice-other" ? (typeof spec.other === "object" ? spec.other : {}) : null;
+        if (other) choices.push({ value: "__other__", label: other.label || spec.otherLabel || "อื่น ๆ" });
+        var isMulti = type === "checkbox", hasFig = choices.some(function (o) { return o.figure; });
+        var html = '<fieldset class="options' + (hasFig ? " has-fig" : "") + '"><legend class="sr-only">ตัวเลือก</legend>' + choices.map(function (o) {
+          var kind = isMulti ? "checkbox" : "radio";
+          return '<label class="option"><input type="' + kind + '" name="answer-' + esc(q.id) + '" value="' + esc(o.value) + '" data-main-choice' + (isMulti ? "" : (requiredFlag(q) ? " required" : "")) + '>' +
+            '<span class="opt-head">' + fmt(o.label) + (o.current ? '<span class="cur">ระบบทำแบบนี้อยู่</span>' : "") + "</span>" + optionDetails(o) +
+            (o.figure ? '<span class="opt-fig">' + flowHtml(o.figure) + "</span>" : "") + "</label>";
+        }).join("") + "</fieldset>";
+        if (other) html += '<div class="choice-other" data-other-wrap hidden><label class="note-label">' + esc(other.prompt || "ระบุคำตอบอื่น") + '</label><input class="answer-input" type="text" data-other-text' + (other.required ? " required" : "") + ' placeholder="' + esc(other.placeholder || "") + '"></div>';
+        return html;
+      }
+      function renderFollowUps(spec) {
+        return (spec.followUps || []).map(function (f) {
+          var type = f.type || "text-long", id = "fu-" + f.id, control = type === "text-short"
+            ? '<input class="answer-input" id="' + esc(id) + '" type="text" data-followup-answer="' + esc(f.id) + '"' + (f.required === false ? "" : " required") + ' placeholder="' + esc(f.placeholder || "") + '">'
+            : '<textarea class="answer-input" id="' + esc(id) + '" rows="3" data-followup-answer="' + esc(f.id) + '"' + (f.required === false ? "" : " required") + ' placeholder="' + esc(f.placeholder || "") + '"></textarea>';
+          return '<div class="conditional-answer" data-followup="' + esc(f.id) + '" data-when="' + esc(f.when) + '" hidden><label class="note-label" for="' + esc(id) + '">' + fmt(f.label) + (f.required === false ? ' <span class="answer-meta">(ไม่บังคับ)</span>' : ' <span class="required-mark">จำเป็นต้องตอบ</span>') + '</label>' + control + '</div>';
+        }).join("");
+      }
+      function renderMatrix(q, spec) {
+        var head = spec.rowHead || q.rowHead || ["รายการ", "ข้อมูลประกอบ"], rowNote = spec.rowNote || q.rowNote;
+        return '<div class="table-wrap"><div class="table-scroll"><table class="rows"><caption class="sr-only">' + esc(plain(q.title)) + "</caption>" +
+          '<thead><tr><th>#</th><th>' + fmt(head[0]) + '</th><th>' + fmt(head[1]) + '</th>' + spec.options.map(function (c) { return '<th>' + fmt(c.label) + optionDetails(c) + '</th>'; }).join("") + (rowNote ? '<th>หมายเหตุรายรายการ</th>' : "") + "</tr></thead><tbody>" +
+          spec.rows.map(function (r, n) {
+            var nid = "mn-" + q.id + "-" + r.id;
+            return '<tr data-matrix-row="' + esc(r.id) + '"><td class="row-num">' + (n + 1) + '</td><td class="row-label">' + fmt(r.label) + '</td><td class="row-detail">' + fmt(r.detail || "") + '</td>' +
+              spec.options.map(function (c) { return '<td><label><input type="radio" name="matrix-' + esc(q.id) + "-" + esc(r.id) + '" value="' + esc(c.value) + '" data-matrix-choice="' + esc(r.id) + '" data-label="' + esc(plain(c.label)) + '"' + (requiredFlag(q) ? " required" : "") + '> ' + fmt(c.label) + '</label></td>'; }).join("") +
+              (rowNote ? '<td><label class="sr-only" for="' + esc(nid) + '">หมายเหตุของ ' + esc(plain(r.label)) + '</label><textarea class="row-note" id="' + esc(nid) + '" rows="1" data-matrix-note="' + esc(r.id) + '"></textarea></td>' : "") + '</tr>';
+          }).join("") + '</tbody></table></div></div>';
+      }
+      function renderInput(q) {
+        var spec = q._input, type = spec.type;
+        if (["single", "multiple", "choice-other", "yes-no-depends"].indexOf(type) >= 0) return renderChoice(q, spec, type === "multiple" ? "checkbox" : "radio");
+        if (type === "matrix") return renderMatrix(q, spec);
+        if (type === "text-short") return '<input class="answer-input" type="text" data-main-value' + (requiredFlag(q) ? " required" : "") + (spec.maxLength ? ' maxlength="' + Number(spec.maxLength) + '"' : "") + ' placeholder="' + esc(spec.placeholder || "") + '">';
+        if (type === "text-long") return '<textarea class="answer-input" rows="4" data-main-value' + (requiredFlag(q) ? " required" : "") + (spec.maxLength ? ' maxlength="' + Number(spec.maxLength) + '"' : "") + ' placeholder="' + esc(spec.placeholder || "") + '"></textarea>';
+        if (type === "number") return '<input class="answer-input" type="number" data-main-value' + (requiredFlag(q) ? " required" : "") + (spec.min != null ? ' min="' + Number(spec.min) + '"' : "") + (spec.max != null ? ' max="' + Number(spec.max) + '"' : "") + ' step="' + esc(spec.step || "1") + '">';
+        if (type === "date") return '<input class="answer-input" type="date" data-main-value' + (requiredFlag(q) ? " required" : "") + (spec.min ? ' min="' + esc(spec.min) + '"' : "") + (spec.max ? ' max="' + esc(spec.max) + '"' : "") + '>';
+        if (type === "scale") {
+          var min = Number(spec.min), max = Number(spec.max), step = Number(spec.step || 1), count = Math.floor((max - min) / step) + 1;
+          if (count <= 15) return '<fieldset class="scale-options"><legend class="sr-only">เลือกระดับ ' + min + " ถึง " + max + "</legend>" + Array.from({ length: count }, function (_, i) { var value = min + i * step, label = spec.labels && spec.labels[String(value)]; return '<label><input type="radio" name="answer-' + esc(q.id) + '" value="' + value + '" data-main-choice' + (requiredFlag(q) ? " required" : "") + '> ' + value + (label ? '<span class="answer-meta">' + fmt(label) + '</span>' : "") + '</label>'; }).join("") + '</fieldset>';
+          return '<input class="answer-input" type="number" data-main-value' + (requiredFlag(q) ? " required" : "") + ' min="' + min + '" max="' + max + '" step="' + step + '">';
+        }
+        if (type === "ordering") return '<p class="answer-help">ใช้ปุ่มขึ้นและลงเพื่อจัดลำดับรายการ</p><div class="ordering-list">' + spec.options.map(function (o) { return '<div class="ordering-row" data-order-row><span>' + fmt(o.label) + '</span><input type="hidden" data-rank-id="' + esc(o.value) + '" value=""><span class="ordering-actions"><button type="button" data-move="up" aria-label="เลื่อน ' + esc(plain(o.label)) + ' ขึ้น">↑</button><button type="button" data-move="down" aria-label="เลื่อน ' + esc(plain(o.label)) + ' ลง">↓</button></span></div>'; }).join("") + '</div><p class="rank-status" data-rank-status></p>';
+        return "";
+      }
+      function requiredFlag(q) { return q.required != null ? q.required !== false : q._input.required !== false; }
+      function renderRecommendation(q) {
+        var r = q.recommendation;
+        if (!r) return "";
+        return '<aside class="recommendation"><p class="recommendation-title">คำแนะนำ: ' + fmt(r.label) + '</p><p>' + fmt(r.reason) + '</p><p class="recommendation-critique"><strong>ทบทวนคำแนะนำ:</strong> ' + fmt(r.selfCritique) + '</p><button type="button" data-use-recommendation>ใช้คำแนะนำนี้</button></aside>';
+      }
+      function renderNote(q) {
+        if (q.note === false) return "";
+        var conf = typeof q.note === "object" ? q.note : {};
+        var id = "note-" + q.id;
+        return '<label class="note-label" for="' + esc(id) + '">' + esc(conf.label || "หมายเหตุเพิ่มเติม") + (conf.required ? ' <span class="required-mark">จำเป็นต้องตอบ</span>' : ' <span class="answer-meta">(ไม่บังคับ)</span>') + '</label><textarea class="note" id="' + esc(id) + '" rows="3" data-question-note' + (conf.required ? " required" : "") + ' placeholder="' + esc(conf.placeholder || "") + '"></textarea>';
+      }
+
+      document.getElementById("sections").innerHTML = sections.map(function (s) {
+        var sid = esc(s.id);
+        return '<section aria-labelledby="sec-' + sid + '-title"><div class="sec-head" id="sec-' + sid + '"><h2 id="sec-' + sid + '-title"><span class="sec-letter">' + sid + "</span>" + esc(s.title) + '</h2><p class="sec-intro">' + fmt(s.intro) + "</p>" + (s.audience ? '<p class="sec-who">ผู้ตอบหลัก: ' + esc(s.audience) + "</p>" : "") + "</div>" +
+          bySection[s.id].map(function (q) {
+            return '<article class="panel q-card" id="q-' + esc(q.id) + '">' +
+              '<div class="q-meta"><span class="q-num">' + numberOf[q.id] + '</span><span class="badge id">' + esc(q.id) + '</span><span class="badge wait" data-progress-for="' + esc(q.id) + '">ยังไม่ตอบ</span><span class="required-mark">' + (requiredFlag(q) ? "จำเป็นต้องตอบ" : "ไม่บังคับ") + '</span></div>' +
+              "<h3>" + fmt(q.title) + "</h3>" + story(q) + figureHtml(q) +
+              '<div class="answer-question" data-answer-question data-question-id="' + esc(q.id) + '" data-row-id="' + esc(q.id) + '">' +
+              '<p class="ask" data-question-text>' + fmt(q.ask) + (requiredFlag(q) ? ' <span class="required-mark">จำเป็นต้องตอบ</span>' : ' <span class="answer-meta">(ไม่บังคับ)</span>') + "</p>" +
+              renderInput(q) + renderFollowUps(q._input) + renderRecommendation(q) +
+              '<p class="use"><strong>เมื่อได้คำตอบ:</strong> ' + fmt(q.use) + "</p>" +
+              renderNote(q) + "</div>" + tech(q) +
+              (q.evidence && q.evidence.length ? '<details class="evidence"><summary>ข้อมูลประกอบ</summary><div class="detail-body"><ul>' + q.evidence.map(function (e) { return "<li>" + fmt(e) + "</li>"; }).join("") + "</ul></div></details>" : "") +
+              "</article>";
+          }).join("") + "</section>";
+      }).join("");
+
+      Array.prototype.forEach.call(document.querySelectorAll("[data-svg-for]"), function (box) {
+        var node = svgNodes[box.getAttribute("data-svg-for")];
+        if (node) box.appendChild(node);
+      });
+      if (meta.map === true) {
+        if (meta.mapTitle) document.getElementById("map-title").textContent = meta.mapTitle;
+        document.getElementById("map-flow").innerHTML = sections.map(function (s, i) {
+          return (i ? '<span class="a" aria-hidden="true">→</span>' : "") + '<a class="n" href="#sec-' + esc(s.id) + '" data-map-sec="' + esc(s.id) + '"><span class="map-t">' + esc(s.id) + ". " + esc(s.title) + '</span><span class="map-c">0/' + bySection[s.id].length + "</span></a>";
+        }).join("");
+        document.getElementById("map").hidden = false;
+      }
+
+      document.getElementById("foot").textContent = "Page ID " + pageId + " · revision " + revision + " · " + items.length +
+        " ข้อ · คำตอบในหน้านี้เป็นร่างในเครื่องของผู้อ่าน หน้านี้ไม่ส่งข้อมูลไปที่ใดเอง";
+
+      // ---- TOC highlight ----
+      var tocLinks = Array.from(document.querySelectorAll("#toc a"));
+      var targets = tocLinks.map(function (l) { return { link: l, target: document.getElementById(l.getAttribute("href").slice(1)) }; }).filter(function (t) { return t.target; });
+      if ("IntersectionObserver" in window) {
+        var obs = new IntersectionObserver(function (list) {
+          list.forEach(function (en) { if (en.isIntersecting) targets.forEach(function (t) { t.link.classList.toggle("active", t.target === en.target); }); });
+        }, { rootMargin: "-8% 0px -78% 0px" });
+        targets.forEach(function (t) { obs.observe(t.target); });
+      }
+
+      // ---- answer state, local drafts and sharing ----
+      var toolbar = page.querySelector("[data-answer-toolbar]");
+      var entries = Array.from(page.querySelectorAll("[data-answer-question]"));
+      var entryById = Object.create(null);
+      items.forEach(function (q) { entryById[q.id] = page.querySelector('[data-question-id="' + q.id + '"]'); });
+      if (!toolbar || items.some(function (q) { return !entryById[q.id]; })) { showErrors(["ไม่พบแถบคำตอบหรือช่องคำตอบที่ render ได้"]); return; }
+      var status = toolbar.querySelector("[data-answer-status]");
+      var storageNote = toolbar.querySelector("[data-answer-storage-note]");
+      var copyButton = toolbar.querySelector("[data-answer-copy]");
+      var downloadButton = toolbar.querySelector("[data-answer-download]");
+      var importInput = toolbar.querySelector("[data-answer-import]");
+      var manualCopy = toolbar.querySelector("[data-answer-manual-copy]");
+      var keyPrefix = "plan-review-answers:v1:" + encodeURIComponent(pageId) + ":";
+      var storageKey = keyPrefix + encodeURIComponent(revision);
+      var storage = null, memoryOnly = false;
+      toolbar.hidden = false;
+      function say(message) { status.textContent = message; }
+      function describeStorage() {
+        storageNote.textContent = memoryOnly
+          ? "เบราว์เซอร์นี้เก็บร่างไม่ได้: คำตอบอยู่ในหน่วยความจำของแท็บนี้และจะหายเมื่อปิดหรือโหลดหน้าใหม่ คัดลอกหรือดาวน์โหลดก่อนปิด"
+          : "เก็บร่างไว้ใน localStorage ของอุปกรณ์นี้ · " + pageId + " · " + revision + " · ยังไม่ได้ส่ง";
+      }
+      function readAnswer(q, entry) {
+        var spec = q._input, answer = { value: "", note: "", followUps: {} };
+        var selected = Array.from(entry.querySelectorAll("[data-main-choice]")).filter(function (c) { return c.checked; });
+        answer.value = spec.type === "multiple" ? selected.map(function (c) { return c.value; }) : selected.length ? selected[0].value : "";
+        var main = entry.querySelector("[data-main-value]");
+        if (main) answer.value = main.value;
+        var note = entry.querySelector("[data-question-note]");
+        if (note) answer.note = note.value;
+        var other = entry.querySelector("[data-other-text]");
+        if (other) answer.other = other.value;
+        (spec.followUps || []).forEach(function (f) {
+          var control = entry.querySelector('[data-followup-answer="' + f.id + '"]');
+          answer.followUps[f.id] = control ? control.value : "";
+        });
+        if (spec.type === "ordering") {
+          answer.value = {};
+          Array.from(entry.querySelectorAll("[data-rank-id]")).forEach(function (select) { answer.value[select.getAttribute("data-rank-id")] = select.value; });
+        }
+        if (spec.type === "matrix") {
+          answer.rows = {};
+          spec.rows.forEach(function (row) {
+            var picked = Array.from(entry.querySelectorAll('[data-matrix-choice="' + row.id + '"]')).filter(function (c) { return c.checked; })[0];
+            var rowNote = entry.querySelector('[data-matrix-note="' + row.id + '"]');
+            answer.rows[row.id] = { value: picked ? picked.value : "", note: rowNote ? rowNote.value : "" };
+          });
+        }
+        return answer;
+      }
+      function normalizeAnswer(q, record) {
+        if (record && record.answer && typeof record.answer === "object" && !Array.isArray(record.answer)) return record.answer;
+        var value = record && record.decisionStatus ? record.decisionStatus : "";
+        if (q._input.type === "multiple" && value) value = [value];
+        return { value: value, note: record && typeof record.answer === "string" ? record.answer : "", followUps: {} };
+      }
+      function applyAnswer(q, entry, source) {
+        var spec = q._input, isObject = source && typeof source === "object" && !Array.isArray(source);
+        var answer = isObject && (spec.type === "matrix" || Object.prototype.hasOwnProperty.call(source, "value") || Object.prototype.hasOwnProperty.call(source, "followUps") || Object.prototype.hasOwnProperty.call(source, "other")) ? source : { value: source, note: "", followUps: {} };
+        var mainChoices = Array.from(entry.querySelectorAll("[data-main-choice]"));
+        mainChoices.forEach(function (c) { c.checked = spec.type === "multiple" ? Array.isArray(answer.value) && answer.value.indexOf(c.value) >= 0 : String(answer.value == null ? "" : answer.value) === c.value; });
+        var main = entry.querySelector("[data-main-value]");
+        if (main && answer.value != null) main.value = String(answer.value);
+        var note = entry.querySelector("[data-question-note]");
+        if (note) note.value = typeof answer.note === "string" ? answer.note : "";
+        var other = entry.querySelector("[data-other-text]");
+        if (other) other.value = typeof answer.other === "string" ? answer.other : "";
+        (spec.followUps || []).forEach(function (f) {
+          var control = entry.querySelector('[data-followup-answer="' + f.id + '"]');
+          if (control) control.value = answer.followUps && typeof answer.followUps[f.id] === "string" ? answer.followUps[f.id] : "";
+        });
+        if (spec.type === "ordering") {
+          var list = entry.querySelector(".ordering-list"), rankMap = answer.value && typeof answer.value === "object" ? answer.value : {};
+          var rows = Array.from(list.querySelectorAll("[data-order-row]"));
+          rows.forEach(function (row) { var rank = row.querySelector("[data-rank-id]"); rank.value = rankMap[rank.getAttribute("data-rank-id")] || ""; });
+          rows.sort(function (a, b) { return (Number(a.querySelector("[data-rank-id]").value) || Infinity) - (Number(b.querySelector("[data-rank-id]").value) || Infinity); });
+          rows.forEach(function (row) { list.appendChild(row); });
+          updateOrderButtons(list);
+        }
+        if (spec.type === "matrix") spec.rows.forEach(function (row) {
+          var rowAnswer = answer.rows && answer.rows[row.id] || {};
+          Array.from(entry.querySelectorAll('[data-matrix-choice="' + row.id + '"]')).forEach(function (c) { c.checked = c.value === String(rowAnswer.value || ""); });
+          var rowNote = entry.querySelector('[data-matrix-note="' + row.id + '"]');
+          if (rowNote) rowNote.value = rowAnswer.note || "";
+        });
+        updateConditional(q, entry);
+      }
+      function updateOrderButtons(list) {
+        var rows = Array.from(list.querySelectorAll("[data-order-row]"));
+        rows.forEach(function (row, i) { row.querySelector('[data-move="up"]').disabled = i === 0; row.querySelector('[data-move="down"]').disabled = i === rows.length - 1; });
+      }
+      function updateConditional(q, entry) {
+        var spec = q._input, selected = Array.from(entry.querySelectorAll("[data-main-choice]")).filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+        var main = entry.querySelector("[data-main-value]"), value = main ? main.value : spec.type === "multiple" ? selected : selected[0] || "";
+        var other = entry.querySelector("[data-other-wrap]");
+        if (other) other.hidden = value !== "__other__";
+        (spec.followUps || []).forEach(function (f) {
+          var box = entry.querySelector('[data-followup="' + f.id + '"]');
+          if (box) box.hidden = Array.isArray(value) ? value.indexOf(String(f.when)) < 0 : String(value) !== String(f.when);
+        });
+        var ranks = Array.from(entry.querySelectorAll("[data-rank-id]")).map(function (s) { return s.value; }).filter(Boolean);
+        var duplicate = ranks.some(function (r, i) { return ranks.indexOf(r) !== i; });
+        var rankStatus = entry.querySelector("[data-rank-status]");
+        if (rankStatus) rankStatus.textContent = duplicate ? "อันดับแต่ละข้อไม่ซ้ำกัน กรุณาแก้ไข" : "";
+      }
+      function currentQuestions() {
+        var result = {};
+        items.forEach(function (q) { result[q.id] = { questionId: q.id, rowId: q.id, question: plain(q.ask), answer: readAnswer(q, entryById[q.id]) }; });
+        return result;
+      }
+      function hasAnyAnswer(q, a) {
+        var v = a.value;
+        if (typeof v === "string" && v.trim()) return true;
+        if (Array.isArray(v) && v.length) return true;
+        if (v && typeof v === "object" && Object.keys(v).some(function (k) { return String(v[k]).trim(); })) return true;
+        if (a.note && a.note.trim() || a.other && a.other.trim()) return true;
+        if (a.followUps && Object.keys(a.followUps).some(function (k) { return String(a.followUps[k]).trim(); })) return true;
+        return q._input.type === "matrix" && a.rows && Object.keys(a.rows).some(function (k) { return a.rows[k].value || a.rows[k].note; });
+      }
+      function valueComplete(q, a) {
+        var spec = q._input, v = a.value, required = requiredFlag(q);
+        if (["single", "choice-other", "yes-no-depends"].indexOf(spec.type) >= 0) {
+          if (!v) return false;
+          if (spec.type === "choice-other" && v === "__other__" && spec.other && spec.other.required && !(a.other || "").trim()) return false;
+        } else if (spec.type === "multiple") {
+          var count = Array.isArray(v) ? v.length : 0, min = spec.min == null ? (required ? 1 : 0) : Number(spec.min), max = spec.max == null ? Infinity : Number(spec.max);
+          if (count < min || count > max) return false;
+        } else if (["text-short", "text-long", "number", "scale", "date"].indexOf(spec.type) >= 0) {
+          if (!String(v || "").trim()) return false;
+          if ((spec.type === "number" || spec.type === "scale") && ((spec.min != null && Number(v) < Number(spec.min)) || (spec.max != null && Number(v) > Number(spec.max)))) return false;
+        } else if (spec.type === "ordering") {
+          var ranks = v && typeof v === "object" ? Object.keys(v).map(function (k) { return v[k]; }) : [];
+          if (ranks.length !== spec.options.length || ranks.some(function (r) { return !r; }) || ranks.some(function (r, i) { return ranks.indexOf(r) !== i; })) return false;
+        } else if (spec.type === "matrix") {
+          var rows = a.rows || {};
+          if (required && spec.rows.some(function (r) { return !rows[r.id] || !rows[r.id].value; })) return false;
+          if (!required && !Object.keys(rows).some(function (id) { return rows[id].value || rows[id].note; })) return false;
+        }
+        var active = (spec.followUps || []).filter(function (f) { return Array.isArray(v) ? v.indexOf(String(f.when)) >= 0 : String(v) === String(f.when); });
+        if (active.some(function (f) { return f.required !== false && !(a.followUps && String(a.followUps[f.id] || "").trim()); })) return false;
+        var noteConf = q.note && typeof q.note === "object" ? q.note : {};
+        if (noteConf.required && !(a.note || "").trim()) return false;
+        return true;
+      }
+      function answered(q, a) { return requiredFlag(q) ? valueComplete(q, a) : hasAnyAnswer(q, a); }
+      function updateProgress() {
+        var records = currentQuestions(), reqTotal = 0, reqDone = 0, optTotal = 0, optDone = 0;
+        sections.forEach(function (s) {
+          var done = 0, total = bySection[s.id].length;
+          bySection[s.id].forEach(function (q) {
+            var a = records[q.id].answer, required = requiredFlag(q), complete = answered(q, a);
+            if (required) { reqTotal += 1; if (complete) reqDone += 1; }
+            else { optTotal += 1; if (hasAnyAnswer(q, a)) optDone += 1; }
+            if (complete) done += 1;
+            var chip = document.querySelector('[data-progress-for="' + q.id + '"]');
+            chip.textContent = complete ? (required ? "ตอบครบ · ร่าง" : "ตอบแล้ว · ไม่บังคับ") : required ? "ยังไม่ครบ" : "ไม่บังคับ";
+            chip.className = "badge " + (complete ? "done" : required ? "wait" : "");
+          });
+          var badge = document.querySelector('[data-sec-badge="' + s.id + '"]');
+          badge.textContent = done + "/" + total;
+          badge.className = "badge " + (done === total ? "done" : done ? "part" : "wait");
+          document.querySelector('[data-sec-progress="' + s.id + '"]').textContent = done + "/" + total;
+          var map = document.querySelector('[data-map-sec="' + s.id + '"]');
+          if (map) { map.className = "n" + (total && done === total ? " m-done" : done ? " m-part" : ""); map.querySelector(".map-c").textContent = (total && done === total ? "✓ " : "") + done + "/" + total; }
+        });
+        document.getElementById("overall-progress").innerHTML = "<strong>ข้อบังคับที่ตอบครบ " + reqDone + " / " + reqTotal + "</strong>" + (optTotal ? " · ข้อไม่บังคับที่ตอบแล้ว " + optDone + " / " + optTotal : "") + " (ร่างในอุปกรณ์นี้ — ยังไม่ได้ส่ง)";
+      }
+      function saveDraft() {
+        items.forEach(function (q) { updateConditional(q, entryById[q.id]); });
+        var draft = { pageId: pageId, revision: revision, savedAt: new Date().toISOString(), questions: currentQuestions() };
+        if (storage && !memoryOnly) {
+          try { storage.setItem(storageKey, JSON.stringify(draft)); }
+          catch (error) { storage = null; memoryOnly = true; describeStorage(); say("localStorage บันทึกไม่ได้; คำตอบอยู่ในหน่วยความจำของแท็บนี้เท่านั้นและจะหายเมื่อปิดหรือโหลดหน้าใหม่"); }
+        } else say("บันทึกร่างในหน่วยความจำของแท็บนี้เท่านั้น; ยังไม่ได้ส่งและจะหายเมื่อปิดหรือโหลดหน้าใหม่");
+        updateProgress();
+      }
+      function flagsText(flags) { return flags.length ? " ตรวจพบ: " + flags.slice(0, 6).join("; ") + (flags.length > 6 ? "; และอีก " + (flags.length - 6) + " รายการ" : "") : ""; }
+      function restoreRecords(records, source) {
+        var restored = 0, flags = [];
+        items.forEach(function (q) {
+          var record = records[q.id] || records[q.id + "::" + q.id];
+          if (!record && q._input.type === "matrix") {
+            var oldRows = {};
+            q._input.rows.forEach(function (row) {
+              var old = records[q.id + "::" + row.id];
+              if (old && old.question === plain(row.label)) oldRows[row.id] = { value: old.decisionStatus || "", note: old.answer || "" };
+            });
+            if (Object.keys(oldRows).length) record = { question: plain(q.ask), answer: { rows: oldRows } };
+          }
+          if (!record) { if (source === "import") flags.push("ไฟล์ไม่มี question ID " + q.id + " (คงคำตอบเดิมไว้)"); return; }
+          if (record.question !== plain(q.ask)) { flags.push("ข้อความคำถามเปลี่ยนหรือไม่ตรงกัน: " + q.id + " (ข้ามคำตอบนี้)"); return; }
+          applyAnswer(q, entryById[q.id], normalizeAnswer(q, record));
+          restored += 1;
+        });
+        Object.keys(records).forEach(function (id) {
+          var qid = id.split("::")[0];
+          if (!items.some(function (q) { return q.id === qid; }) && id.indexOf("::") < 0) flags.push("ไม่พบ question ID ปัจจุบันของ " + id + " (ไม่ได้ผูกคำตอบเก่า)");
+        });
+        return { restored: restored, flags: flags };
+      }
+      var savedText = null;
+      try { storage = window.localStorage; savedText = storage.getItem(storageKey); } catch (error) { storage = null; memoryOnly = true; }
+      describeStorage();
+      if (savedText) {
+        try {
+          var saved = JSON.parse(savedText);
+          if (saved.pageId === pageId && saved.revision === revision && saved.questions && typeof saved.questions === "object") {
+            var local = restoreRecords(saved.questions, "local");
+            if (local.restored || local.flags.length) say("กู้คืนร่าง " + local.restored + " ข้อจากอุปกรณ์นี้" + flagsText(local.flags));
+          } else say("ร่างเดิมมี page ID หรือ revision ไม่ตรง จึงไม่กู้คืนคำตอบเดิม");
+        } catch (error) { say("อ่านร่างเดิมไม่ได้; พิมพ์คำตอบใหม่หรือนำเข้าไฟล์ JSON ที่ส่งออกไว้"); }
+      } else if (storage) {
+        var previous = null;
+        try {
+          for (var i = 0; i < storage.length; i += 1) {
+            var key = storage.key(i);
+            if (!key || key.indexOf(keyPrefix) !== 0 || key === storageKey) continue;
+            var candidate = JSON.parse(storage.getItem(key));
+            if (candidate && candidate.pageId === pageId && candidate.questions && (!previous || String(candidate.savedAt) > String(previous.savedAt))) previous = candidate;
+          }
+        } catch (error) { previous = null; }
+        if (previous) {
+          var carried = restoreRecords(previous.questions, "carry");
+          if (carried.restored) { saveDraft(); say("ย้ายร่าง " + carried.restored + " ข้อจาก revision " + previous.revision + " เฉพาะ question ID และข้อความที่ตรงกัน" + flagsText(carried.flags)); }
+        }
+      }
+      items.forEach(function (q) {
+        var entry = entryById[q.id];
+        entry.addEventListener("input", function () { updateConditional(q, entry); saveDraft(); });
+        entry.addEventListener("change", function () { updateConditional(q, entry); saveDraft(); });
+        entry.addEventListener("click", function (event) {
+          var button = event.target.closest("[data-move]");
+          if (!button) return;
+          var row = button.closest("[data-order-row]"), list = row.parentNode;
+          if (button.dataset.move === "up" && row.previousElementSibling) list.insertBefore(row, row.previousElementSibling);
+          else if (button.dataset.move === "down" && row.nextElementSibling) list.insertBefore(row.nextElementSibling, row);
+          Array.from(list.querySelectorAll("[data-order-row]")).forEach(function (r, i) { r.querySelector("[data-rank-id]").value = String(i + 1); });
+          updateOrderButtons(list); saveDraft(); button.focus();
+        });
+        var orderList = entry.querySelector(".ordering-list");
+        if (orderList) updateOrderButtons(orderList);
+        var recommend = entry.querySelector("[data-use-recommendation]");
+        if (recommend) recommend.addEventListener("click", function () {
+          applyAnswer(q, entry, q.recommendation.answer);
+          saveDraft();
+          say("ใช้คำแนะนำแล้ว; โปรดตรวจคำตอบอีกครั้ง คำตอบยังเป็นร่างในอุปกรณ์นี้และยังไม่ได้ส่ง");
+        });
+        updateConditional(q, entry);
+      });
+      updateProgress();
+      if (new URLSearchParams(window.location.search).get("selftest") === "1") {
+        var failed = [], tested = 0;
+        items.forEach(function (q) {
+          var button = entryById[q.id].querySelector("[data-use-recommendation]");
+          if (!button) { failed.push(q.id + " (no recommendation)"); return; }
+          button.click(); tested += 1;
+          if (!valueComplete(q, readAnswer(q, entryById[q.id]))) failed.push(q.id);
+        });
+        if (failed.length) console.log("PAP_SELFTEST failed " + failed.join(", "));
+        else console.log("PAP_SELFTEST ok " + tested + "/" + items.length);
+      }
+      function optionLabels(spec) {
+        if (spec.type === "yes-no-depends") return { yes: spec.labels && spec.labels.yes || "ใช่", no: spec.labels && spec.labels.no || "ไม่ใช่", depends: spec.labels && spec.labels.depends || "ขึ้นอยู่กับเงื่อนไข" };
+        var labels = {};
+        (spec.options || []).forEach(function (o) { labels[String(o.value)] = plain(o.label); });
+        if (spec.type === "choice-other") labels.__other__ = (typeof spec.other === "object" && spec.other.label) || spec.otherLabel || "อื่น ๆ";
+        return labels;
+      }
+      function formatAnswer(q, a) {
+        var spec = q._input, labels = optionLabels(spec), lines = [];
+        if (spec.type === "matrix") spec.rows.forEach(function (row) {
+          var rec = a.rows && a.rows[row.id] || {};
+          if (rec.value || rec.note) lines.push("- " + plain(row.label) + ": " + (labels[String(rec.value)] || "ยังไม่เลือก") + (rec.note ? " — " + String(rec.note).trim().replace(/\n+/g, " ") : ""));
+        });
+        else if (spec.type === "ordering") {
+          var ranks = a.value || {};
+          lines = Object.keys(ranks).filter(function (id) { return ranks[id]; }).sort(function (x, y) { return Number(ranks[x]) - Number(ranks[y]); }).map(function (id) { return Number(ranks[id]) + ". " + (labels[id] || id); });
+        } else if (spec.type === "multiple") lines.push((Array.isArray(a.value) ? a.value : []).map(function (v) { return labels[String(v)] || v; }).join(", "));
+        else if (a.value) {
+          lines.push(labels[String(a.value)] || String(a.value));
+          if (a.value === "__other__" && a.other) lines.push("ระบุ: " + a.other);
+        } else if (a.value !== "") lines.push(String(a.value));
+        (spec.followUps || []).forEach(function (f) {
+          var active = Array.isArray(a.value) ? a.value.indexOf(String(f.when)) >= 0 : String(a.value) === String(f.when);
+          if (active && a.followUps && a.followUps[f.id]) lines.push(f.label + ": " + a.followUps[f.id]);
+        });
+        if (a.note && a.note.trim()) lines.push("หมายเหตุ: " + a.note.trim());
+        return lines.join("\n");
+      }
+      function buildMarkdown() {
+        var records = currentQuestions(), done = items.filter(function (q) { return hasAnyAnswer(q, records[q.id].answer); });
+        if (!done.length) return "";
+        var lines = ["# คำตอบ: " + plain(meta.title), "", "Page ID: " + pageId, "Revision: " + revision, ""];
+        done.forEach(function (q) {
+          lines.push("## " + numberOf[q.id] + " · " + plain(q.title) + " (" + q.id + ")");
+          lines.push("คำถาม: " + plain(q.ask));
+          var answer = formatAnswer(q, records[q.id].answer);
+          if (answer) lines.push("คำตอบ:\n" + answer.split("\n").map(function (line) { return "  " + line; }).join("\n"));
+          lines.push("");
+        });
+        lines.push("สถานะ: ร่างในอุปกรณ์นี้ — ยังไม่ได้ส่งและไม่ได้อัปเดต Tracker ภายนอก");
+        return lines.join("\n");
+      }
+      function legacyCopy(text) {
+        var textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.setAttribute("readonly", "");
+        textarea.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0";
+        document.body.appendChild(textarea);
+        textarea.focus(); textarea.select(); textarea.setSelectionRange(0, text.length);
+        var copied = false;
+        try { copied = document.execCommand("copy"); } catch (error) { copied = false; }
+        document.body.removeChild(textarea);
+        return copied;
+      }
+      function showManualCopy(markdown, message) {
+        manualCopy.value = markdown;
+        manualCopy.hidden = false;
+        manualCopy.focus(); manualCopy.select(); manualCopy.setSelectionRange(0, manualCopy.value.length);
+        say(message || "คัดลอกอัตโนมัติไม่ได้; ข้อความถูกเลือกไว้ในช่องแล้ว กด Ctrl+C หรือ ⌘C คำตอบยังไม่ได้ส่ง");
+      }
+      copyButton.addEventListener("click", function () {
+        var markdown = buildMarkdown();
+        if (!markdown) { say("ยังไม่มีคำตอบให้คัดลอก"); return; }
+        manualCopy.hidden = true;
+        if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+          try { navigator.clipboard.writeText(markdown).then(function () { say("คัดลอก Markdown แล้ว — คำตอบยังไม่ได้ส่งและไม่ได้อัปเดต Tracker ภายนอก"); }).catch(function () { showManualCopy(markdown); }); }
+          catch (error) { showManualCopy(markdown); }
+        } else if (legacyCopy(markdown)) showManualCopy(markdown, "ถ้าวางไม่ได้ ให้คัดลอกจากกล่องนี้");
+        else showManualCopy(markdown);
+      });
+      downloadButton.addEventListener("click", function () {
+        var records = currentQuestions();
+        var payload = { format: "plan-review-answers/v1", pageId: pageId, revision: revision, exportedAt: new Date().toISOString(), note: "ร่างในอุปกรณ์นี้ — ยังไม่ได้ส่ง",
+          questions: Object.keys(records).map(function (id) { return records[id]; }) };
+        var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        var url = URL.createObjectURL(blob), link = document.createElement("a");
+        link.href = url; link.download = (pageId + "-" + revision).replace(/[^a-z0-9._-]+/gi, "-") + "-answers.json";
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        say("ดาวน์โหลด JSON แล้ว — ไฟล์นี้เป็นร่างในอุปกรณ์นี้และยังไม่ได้ส่ง");
+      });
+      importInput.addEventListener("change", function () {
+        var file = importInput.files && importInput.files[0];
+        if (!file) return;
+        file.text().then(function (text) {
+          var imported = JSON.parse(text);
+          if (imported.format !== "plan-review-answers/v1" || !Array.isArray(imported.questions)) throw new Error("รูปแบบไฟล์ไม่ถูกต้อง");
+          if (imported.pageId !== pageId || imported.revision !== revision) {
+            say("นำเข้าไม่ได้: page ID/revision ในไฟล์ (" + imported.pageId + " · " + imported.revision + ") ไม่ตรงกับหน้านี้ (" + pageId + " · " + revision + ") จึงไม่เปลี่ยนคำตอบเดิม");
+            return;
+          }
+          var records = Object.create(null), flags = [];
+          imported.questions.forEach(function (record) {
+            if (!record || typeof record.questionId !== "string") { flags.push("มีรายการที่ไม่มี question ID"); return; }
+            var key = record.rowId && record.rowId !== record.questionId ? record.questionId + "::" + record.rowId : record.questionId;
+            if (records[key]) { flags.push("question ID ซ้ำ: " + key); return; }
+            records[key] = record;
+          });
+          var result = restoreRecords(records, "import");
+          saveDraft();
+          say("นำเข้าคำตอบที่ตรงกัน " + result.restored + " ข้อ" + flagsText(flags.concat(result.flags)) + " · คำตอบยังเป็นร่างในอุปกรณ์นี้และยังไม่ได้ส่ง");
+        }).catch(function (error) { say("อ่านไฟล์ JSON ไม่ได้: " + error.message); }).then(function () { importInput.value = ""; });
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,189 @@
+import { test, expect, afterAll } from 'bun:test';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, lstatSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { mcpSync } from '../lib/mcp-sync';
+import { sync } from '../lib/sync';
+import { listMemory, auditMemory, syncMemory } from '../lib/memory';
+import { triageHtml, applyDecisions } from '../lib/triage';
+import { routes, route } from '../lib/route';
+
+const root = mkdtempSync(join(tmpdir(), 'ego-full-'));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+const read = (p: string) => readFileSync(p, 'utf8');
+const put = (p: string, s: string) => {
+  mkdirSync(join(p, '..'), { recursive: true });
+  writeFileSync(p, s);
+};
+
+test('MCP renderers preview, apply, back up six harnesses, and reject malformed schemas', () => {
+  const home = join(root, 'mcp');
+  const file = join(root, 'mcp.json');
+  put(
+    file,
+    JSON.stringify({
+      mcpServers: {
+        local: { command: 'bun', args: ['run'], env: { A: 'b' } },
+        remote: { type: 'http', url: 'https://example.com' },
+        secure: { type: 'http', url: 'https://example.com/s', headers: { Authorization: 'Bearer x' } },
+      },
+    })
+  );
+  put(join(home, '.claude.json'), '{"other":true}');
+  put(join(home, '.codex', 'config.toml'), 'model = "x"\n[mcp_servers.old]\ncommand = "old"\n[projects.test]\ntrust = true\n');
+  put(join(home, '.grok', 'config.toml'), '[cli]\ntheme = "dark"\n[session]\nauto = true\n');
+  expect(mcpSync({ home, file }).length).toBe(6);
+  expect(existsSync(join(home, '.kiro'))).toBe(false);
+  mcpSync({ home, file, apply: true });
+  expect(JSON.parse(read(join(home, '.claude.json'))).other).toBe(true);
+  expect(existsSync(join(home, '.claude.json.bak-ego'))).toBe(true);
+  const codex = read(join(home, '.codex', 'config.toml'));
+  expect(codex).toContain('[projects.test]');
+  expect(codex).not.toContain('mcp_servers.old');
+  expect(Bun.TOML.parse(codex).mcp_servers).toBeDefined();
+  expect(read(join(home, '.grok', 'config.toml'))).toContain('[session]');
+  const agy = JSON.parse(read(join(home, '.gemini', 'config', 'mcp_config.json'))).mcpServers;
+  expect(agy.remote.serverUrl).toBe('https://example.com');
+  expect(agy.secure.args).toEqual(['-y', 'mcp-remote', 'https://example.com/s', '--header', 'Authorization: Bearer x']);
+  expect(JSON.parse(read(join(home, '.kiro', 'settings', 'mcp.json'))).mcpServers.local.command).toBe('bun');
+  expect(JSON.parse(read(join(home, '.config', 'opencode', 'opencode.json'))).mcp.secure.type).toBe('remote');
+
+  const badEmpty = join(root, 'bad-empty.json');
+  put(badEmpty, JSON.stringify({ mcpServers: { bad: { command: '   ' } } }));
+  expect(() => mcpSync({ home, file: badEmpty })).toThrow('non-empty command or url');
+
+  const badArgs = join(root, 'bad-args.json');
+  put(badArgs, JSON.stringify({ mcpServers: { bad: { command: 'bun', args: 'run' } } }));
+  expect(() => mcpSync({ home, file: badArgs })).toThrow('args must be an array');
+
+  const badEnv = join(root, 'bad-env.json');
+  put(badEnv, JSON.stringify({ mcpServers: { bad: { command: 'bun', env: { PORT: 3000 } } } }));
+  expect(() => mcpSync({ home, file: badEnv })).toThrow('env.PORT must be a string');
+});
+
+test('skill sync makes links under isolated home using renamed echo-chamber skill', () => {
+  const home = join(root, 'skills');
+  sync({ home, apply: true });
+  for (const path of ['.claude/skills', '.codex/skills', '.agents/skills', '.kiro/skills', '.grok/skills', '.config/opencode/skills']) {
+    expect(lstatSync(join(home, path, 'echo-chamber')).isSymbolicLink()).toBe(true);
+  }
+});
+
+test('triage form export applies, indexes, and rejects stale revisions or modified files', () => {
+  const home = join(root, 'memory');
+  const memory = join(home, '.agents', 'memory', 'inbox', 'a.md');
+  put(memory, '---\nname: A\ndescription: A rule\nmetadata:\n  type: feedback\n---\nBody\n');
+  expect(listMemory(home, undefined, true)).toHaveLength(1);
+  const out = join(home, 'form.html');
+  triageHtml(home, out);
+  const pack = JSON.parse(read(out).match(/<script type="application\/json" id="pack">([\s\S]*?)<\/script>/)![1]);
+  expect(pack.items[0].rowNote).toBe(true);
+  const id = pack.items[0].rows[0].id;
+  const stalePayload = {
+    format: 'plan-review-answers/v1',
+    pageId: 'memory-triage',
+    revision: '1999-01-01-deadbeef',
+    questions: [{ questionId: 'memory-decisions', answer: { rows: { [id]: { value: 'standard', note: 'tooling' } } } }],
+  };
+  expect(() => applyDecisions(stalePayload, home)).toThrow('Stale triage payload');
+
+  const payload = {
+    format: 'plan-review-answers/v1',
+    pageId: 'memory-triage',
+    revision: pack.meta.revision,
+    questions: [{ questionId: 'memory-decisions', answer: { rows: { [id]: { value: 'standard', note: 'tooling' } } } }],
+  };
+  applyDecisions(payload, home);
+  expect(existsSync(memory)).toBe(true);
+  applyDecisions(payload, home, true);
+  const moved = join(home, '.agents', 'memory', 'standard', 'a.md');
+  expect(read(moved)).toContain('triaged:');
+  expect(read(join(home, '.claude', 'CLAUDE.md'))).toContain('A rule');
+  expect(auditMemory(home)).toEqual([]);
+});
+
+test('routing registry resolves every abstract scope and errors on unknown', () => {
+  expect(Object.keys(routes({ abstract: true }))).toHaveLength(14);
+  for (const name of Object.keys(routes({ abstract: true }))) {
+    expect(JSON.parse(route(name, true, { abstract: true })).tier).toBeTruthy();
+    expect(JSON.parse(route(name.replaceAll('_', '-'), true, { abstract: true }))).toEqual(
+      JSON.parse(route(name, true, { abstract: true }))
+    );
+  }
+  expect(() => route('unknown')).toThrow('Unknown scope');
+});
+
+test('memory sync defaults to preview, refuses unrelated staged files, and commits scoped subdir with --apply', () => {
+  const repoDir = join(root, 'git');
+  const memDir = join(repoDir, 'memory');
+  mkdirSync(memDir, { recursive: true });
+  const git = (...args: string[]) => {
+    const p = spawnSync('git', ['-C', repoDir, ...args], { encoding: 'utf8' });
+    if (p.status !== 0) throw Error(p.stderr);
+  };
+  git('init');
+  git('config', 'user.email', 'test@example.invalid');
+  git('config', 'user.name', 'Test');
+  put(join(repoDir, 'unrelated.txt'), 'other');
+  git('add', 'unrelated.txt');
+  put(join(memDir, 'a.md'), 'hello');
+
+  expect(syncMemory(memDir)).toContain('Dry run');
+  expect(() => syncMemory(memDir, { apply: true })).toThrow('unrelated staged changes');
+
+  git('commit', '-m', 'init');
+  expect(syncMemory(memDir, { apply: true })).toContain('committed');
+  expect(spawnSync('git', ['-C', repoDir, 'status', '--porcelain'], { encoding: 'utf8' }).stdout.trim()).toBe('');
+});
+
+test('project triage maintains project index and rejects dot/traversal and collisions', () => {
+  const home = join(root, 'projects');
+  const project = join(home, '.agents', 'projects', 'repo');
+  mkdirSync(join(project, 'memory'), { recursive: true });
+  const inbox = join(home, '.agents', 'memory', 'inbox');
+  put(join(inbox, 'one.md'), '---\nname: One\ndescription: A project fact\nmetadata:\n  type: project\n---\ntext\n');
+
+  expect(() => applyDecisions([{ file: 'one.md', action: 'project', to_project: '..' }], home, true)).toThrow('Invalid project');
+  expect(() => applyDecisions([{ file: 'one.md', action: 'project', to_project: '.' }], home, true)).toThrow('Invalid project');
+
+  applyDecisions([{ file: 'one.md', action: 'project', to_project: 'repo' }], home, true);
+  expect(read(join(project, 'memory', 'MEMORY.md'))).toContain('one.md');
+  expect(auditMemory(home)).toEqual([]);
+  put(join(inbox, 'one.md'), '---\nname: Duplicate\ndescription: duplicate\nmetadata:\n  type: project\n---\n');
+  expect(() => applyDecisions([{ file: 'one.md', action: 'project', to_project: 'repo' }], home, true)).toThrow('Destination exists');
+  expect(existsSync(join(inbox, 'one.md'))).toBe(true);
+});
+
+test('profile selection and memory promotion and archive', () => {
+  const home = join(root, 'extra');
+  const file = join(root, 'profile.json');
+  put(
+    file,
+    JSON.stringify({
+      mcpServers: {
+        common: { command: 'a' },
+        core: { command: 'b', profile: 'core' },
+        work: { command: 'c', profile: 'work' },
+      },
+    })
+  );
+  mcpSync({ home, file, profile: 'core', apply: true });
+  const servers = JSON.parse(read(join(home, '.claude.json'))).mcpServers;
+  expect(Object.keys(servers).sort()).toEqual(['common', 'core']);
+  const box = join(home, '.agents', 'memory', 'inbox');
+  for (const n of ['promote', 'drop']) {
+    put(join(box, `${n}.md`), `---\nname: ${n}\ndescription: Example\nmetadata:\n  type: feedback\n---\n`);
+  }
+  applyDecisions(
+    [
+      { file: 'promote.md', action: 'standard', topic: 'tooling' },
+      { file: 'drop.md', action: 'drop' },
+    ],
+    home,
+    true
+  );
+  expect(existsSync(join(home, '.agents', 'memory', 'standard', 'promote.md'))).toBe(true);
+  expect(existsSync(join(home, '.agents', 'memory', 'archive', 'inbox', 'drop.md'))).toBe(true);
+  expect(auditMemory(home)).toEqual([]);
+});

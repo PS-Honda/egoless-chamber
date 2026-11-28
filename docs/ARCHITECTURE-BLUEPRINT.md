@@ -1,0 +1,70 @@
+# EGOLESS//CHAMBER — Architecture Blueprint
+
+> Replaces fragmented planning/review skills and in-repo tracking with an external, multi-user-safe **Spec-Driven Context Ledger**, a unified **`ambient` (`research-plan-design`)** pipeline biased toward **Under-engineer > Over-engineer**, and **Two-Stage Delivery (`Completed` vs `Proven`)**.
+
+---
+
+## 1. External Harness Workspace ("Spec-Driven Context Ledger")
+
+### Why In-Repo Tracking Breaks Down
+1. **No compaction/summary:** Old or large milestones/tasks bloat context forever.
+2. **Multi-user `running` collision:** Shared tracking inside a code repo causes state conflicts when multiple devs/agents work concurrently.
+3. **Manual trigger / teammate friction:** Teammates who use different tools never trigger it and produce inconsistent docs.
+4. **Feature-only worldview:** No clean lightweight track for `bug`, `improve`, or small `spike` PoCs.
+5. **Repo pollution:** AI tracking artifacts clutter code PRs and force-aligning teammates fails.
+
+### New Design: External Context Ledger
+- **Location:** Lives **outside** shared code repos at `~/.egoless-chamber/workspaces/<repo>/` (or `workspace_root` in `persona.toml`, never committed to shared product repos).
+- **Pointer hook (`bearing.ts`):** Maps `cwd` → `~/.egoless-chamber/workspaces/<repo>/STATUS.md` and project memory automatically.
+- **Multi-user / concurrent safety:** Active work is isolated per work-item & owner/lane under `items/<type>-<slug>/` (`feat-`, `bug-`, `improve-`, `spike-`) instead of a single global `running` pointer.
+- **Rolling Compaction:** `STATUS.md` stays **< 100 lines** (active state + links to full specs). Completed items roll into `SUMMARY.md` when status reaches capacity.
+- **Optional Team Export `[Planned]`:** `ego export <item>` will publish clean stakeholder-ready docs (stripped of internal agent noise) to repo `docs/` or external trackers when needed.
+
+---
+
+## 2. Unified `ambient` (`research-plan-design`) Pipeline
+
+Combines grilling, decision forms, research, DDD-Lite, and Tech Design into one adaptive pipeline:
+
+### Stage 0 — Owner Thinking & Unfamiliar-Topic Research
+- Owner mulls over the feature/change first.
+- For unfamiliar domains/APIs, delegate small read-only research agents to gather real examples, constraints, and docs before grilling.
+
+### Stage 1 — Adaptive Framing + Optional Tiny `spike`
+- **Chat Grill (1-by-1):** Used when requirements/tradeoffs are ambiguous or tightly sequential.
+- **HTML Decision Form (`pick-and-paste`):** Used when facts are rich & discrete so the owner can review `pros/cons/consequence`, `recommendation` + `selfCritique`, and `flow`/`compare` diagrams in one pass.
+- **Throwaway `spike` (optional mid-frame):** Small feasibility PoC to prove a risky technical assumption works (no edge cases, throwaway or clearly isolated).
+
+### Stage 2 — Draft-First → Publish-When-Solid Stakeholder Fan-Out
+- **During Draft:** Write ONLY lean technical notes or grilling tasks (avoid premature doc churn).
+- **When Ready:** Generate concise, cross-linked docs serving:
+  - **Primary Stakeholders:** Project Manager, BA/BD, Senior Dev, Mid/Junior Dev, QA
+  - **Secondary Stakeholders (as needed):** PO, UX/UI Designer, C-Level, Tech Lead
+- **Output Pack:**
+  1. **AI Execution Ledger** (external workspace `STATUS.md` + `TASKS.md` with locked scope)
+  2. **Biz / Story / Acceptance / Tasks Pack**
+  3. **QA Baseline Test Pack** (happy paths + key boundaries for dev self-check & QA)
+  4. **Pragmatic DDD-Lite + Technical Design Spec** — explicit **Under-engineer > Over-engineer** bias: clean bounded contexts, ubiquitous language, core invariants, and replaceable seams, leaving room for future capabilities instead of gold-plating.
+  5. **Optional UX/UI Wireframe Draft (`polishing`):** Mode A (Senior-UX Brief → faithful build) vs Mode B (Exploratory wireframe + design tokens).
+
+### Stage 3 — Living Spec Feedback Loop (`condensed`)
+- After each milestone, update DDD-Lite, Tech Design, and QA Baseline docs back to match reality so the codebase stays maintainable long-term.
+
+---
+
+## 3. Two-Stage Delivery (`Completed` vs `Proven`)
+
+1. **`Completed` (`grounding` + `pressuring`):**
+   - Delegated lane completes scoped tasks + AC-traced fail-to-pass targeted tests.
+   - **Test Oracle Rule:** Tests must derive from the **spec/AC**, never reverse-engineered from the implementation.
+2. **`Proven` (`crystallized` / `ego ship-check`):**
+   - Independent Proof Verification: prove on **Local Container + Headless Browser / API smoke** (or staging/Test when external creds are required).
+   - Explicitly separate **`REAL-PROVEN`** from **`LOCAL-CONTAINER-PROVEN`** and **`TEST-ONLY (blocked by external credentials)`**.
+   - Emit a **Milestone Delivery Report** (`DELIVERY-REPORT.md` / `DELIVERY-REPORT.html` + bundled `paper-theme.css`) combining: Work Tasks + Biz/AC Traceability + Proof Evidence + Living Spec Sync.
+
+---
+
+## 4. HTML Forms & Reports Stack
+
+- **`pick-and-paste`** provides 11 input types (`single`, `multiple`, `choice-other`, `text-short`, `text-long`, `yes-no-depends`, `number`, `scale`, `date`, `ordering`, `matrix`), 1-click `recommendation` + `selfCritique`, and built-in `flow`, `compare`, and sanitized inline `svg`/Mermaid diagrams.
+- Read-only status/delivery reports use a clean light paper template (`paper-theme.css` style, zero CDN).

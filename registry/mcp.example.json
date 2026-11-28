@@ -1,0 +1,23 @@
+{
+  "mcpServers": {
+    "sequential-thinking": {
+      "command": "bunx",
+      "args": ["-y", "@modelcontextprotocol/server-sequential-thinking"]
+    },
+    "chrome-devtools-mcp": {
+      "command": "bunx",
+      "args": ["-y", "chrome-devtools-mcp@latest"]
+    },
+    "context7": {
+      "type": "http",
+      "url": "https://mcp.context7.com/mcp"
+    },
+    "example-authenticated-http": {
+      "type": "http",
+      "url": "https://example.internal/mcp",
+      "headers": {
+        "Authorization": "Bearer REPLACE_IN_MCP_LOCAL_JSON"
+      }
+    }
+  }
+}
