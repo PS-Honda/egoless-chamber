@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -21,6 +21,10 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
     expect(verifyPluginBundle(source)).toEqual([]);
     const bundle = join(temp, 'installed ego');
     cpSync(join(source, 'plugins', 'ego'), bundle, { recursive: true });
+    expect(readFileSync(join(bundle, 'commands', 'cor.md'), 'utf8')).toContain('skills/coring/SKILL.md');
+    expect(readFileSync(join(bundle, 'skills', 'coring', 'SKILL.md'), 'utf8')).toContain('name: coring');
+    expect(existsSync(join(bundle, 'commands', 'drl.md'))).toBe(false);
+    expect(existsSync(join(bundle, 'skills', 'drilling'))).toBe(false);
     expect(readFileSync(join(bundle, 'kernel', 'DELEGATION.md'), 'utf8')).toContain('Risk tiers');
     expect(readFileSync(join(bundle, 'templates', 'lane-brief.md'), 'utf8')).toContain('Locked acceptance criteria');
     expect(readFileSync(join(bundle, 'templates', 'item', 'QA.md'), 'utf8')).toContain('Verification cases');

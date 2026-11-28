@@ -39,7 +39,7 @@ description: Separate tested completion from independent system proof and produc
 - Capture raw outputs and screenshots when they provide relevant evidence.
 - Record per-item PASS, FAIL, or blocked with a reason.
 - After rollout arrange a separate read-only real app or API check. Record the deployed revision and per-criterion result.
-- For a regression or impact claim, lock a baseline or control, metric, threshold, observation window, and follow-up owner. Record the observed result and route regressions to `drilling`.
+- For a regression or impact claim, lock a baseline or control, metric, threshold, observation window, and follow-up owner. Record the observed result and route regressions to `coring`.
 - Do not claim the real system was tested when only a container or local device was exercised.
 
 ## Classification

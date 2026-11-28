@@ -67,7 +67,7 @@ flowchart TD
     Start(["Session Start (bearing.ts hook)<br/>Prints STATUS.md & MEMORY.md pointers"]) --> Entry{"Work Type?"}
 
     Entry -->|"New feature / design"| Amb["1. ambient (/ego:amb)<br/>Research · Adaptive Grill / pick-and-paste<br/>DDD-Lite & Tech Design"]
-    Entry -->|"Bug / regression"| Drl["drilling (/ego:drl)<br/>Minimal Repro · Root Cause · Repair"]
+    Entry -->|"Bug / regression"| Cor["coring (/ego:cor)<br/>Minimal Repro · Root Cause · Repair"]
     Entry -->|"UI / UX brief"| Pol["polishing (/ego:pol)<br/>Mode A (Brief) · Mode B (Draft)"]
     Entry -->|"CLI / sync / memory"| Ech["echo-chamber (/ego:ech)<br/>ego setup · sync · mcp · memory"]
 
@@ -76,7 +76,7 @@ flowchart TD
 
     Amb -->|"Locked Spec & AC"| Gnd["2. grounding (/ego:gnd)<br/>External Ledger ~/.egoless-chamber<br/>Disjoint Lane Briefs · Worktrees"]
     Pol --> Gnd
-    Drl --> Gnd
+    Cor --> Gnd
 
     Gnd -->|"ward.ts (PreToolUse)<br/>sweep.ts (PostToolUse)<br/>seal.ts (Stop)"| Prs["3. pressuring (/ego:prs)<br/>Independent Blind Review<br/>Standards · Spec · Security"]
 
@@ -123,7 +123,7 @@ flowchart LR
 | `grounding` | `/ego:gnd` | External ledger, bounded lane briefs, worktree integration | `STATUS.md` (<100 lines), `TASKS.md`, squashed commits |
 | `pressuring` | `/ego:prs` | Fresh-context review of standards, specification, and security | Evidence-backed findings |
 | `crystallized` | `/ego:crys` | Separate `Completed` from `Proven` via `ego ship-check` | `DELIVERY-REPORT.md`, `DELIVERY-REPORT.html` + `paper-theme.css` |
-| `drilling` | `/ego:drl` | Minimal reproduction, execution trace, root-cause repair | Fail-to-pass regression check and causal summary |
+| `coring` | `/ego:cor` | Minimal reproduction, execution trace, root-cause repair | Fail-to-pass regression check and causal summary |
 | `condensed` | `/ego:cnd` | Living spec reconciliation, ledger compaction, memory triage | Updated specs, compacted `SUMMARY.md`, memory promotions |
 | `polishing` | `/ego:pol` | Mode A (faithful senior UX brief) & Mode B (restrained UI draft) | Responsive (`390px`+) accessible UI with state coverage |
 | `echo-chamber` | `/ego:ech` | Operate `ego` CLI, setup discovery, sync, MCP, and memory | Synced harness configs, validated plugin bundle |

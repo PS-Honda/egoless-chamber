@@ -1,6 +1,7 @@
 # EGOLESS//CHAMBER — Phase 2 Roadmap (Completed)
 
 > Captures owner directives (2026-11-28), the locked rename map, and all `gpt-6-luna @max` blind-audit hardening fixes implemented in Phase 2 (`v0.2.0`).
+> The current skill and command are `coring` and `/ego:cor`. The Phase 2 names below record the original release.
 
 ---
 

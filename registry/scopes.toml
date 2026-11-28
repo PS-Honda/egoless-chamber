@@ -81,7 +81,7 @@ description = "UI implementation or wireframe drafting (polishing)"
 tier = "mid"
 default_effort = "high"
 max_parallel = 2
-description = "Failure reproduction and root-cause analysis (drilling)"
+description = "Failure reproduction and root-cause analysis (coring)"
 
 [scopes.blind_review]
 tier = "light"
