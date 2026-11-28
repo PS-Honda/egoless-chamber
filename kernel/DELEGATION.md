@@ -31,7 +31,8 @@
 - Local commits are permitted; shared-branch merges and pushes require an owner request.
 
 ## Delivery gates
+- **Cross-Model Review** uses a fresh context and a different model family when available. Verify the actual review and implementation models before starting. Record the independence available when reusing a model family.
 - **Completed:** locked-criterion targeted tests demonstrate fail-to-pass where applicable, the batch is merged where authorized, and `pressuring` is resolved.
-- **Proven:** `crystallized` (`ego ship-check`) independently exercises the real system or local container and records its proof classification.
-- After rollout, an independent read-only check records per-item PASS/FAIL and screenshots where applicable.
+- **Proven** requires independent exercise of the delivered flow on a real target, local container, or local device. `ego ship-check` reconciles the reported results against the locked criteria and renders the evidence index.
+- After rollout, an independent read-only check records per-item PASS/FAIL and screenshots where applicable. Claims about regression or impact include the baseline, threshold, and observation window.
 - Report lane wall-clock time and evidence; do not substitute estimates of human man-days.

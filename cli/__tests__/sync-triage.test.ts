@@ -40,8 +40,7 @@ test('MCP renderers preview, apply, back up six harnesses, and reject malformed 
   expect(existsSync(join(home, '.claude.json.bak-ego'))).toBe(true);
   const codex = read(join(home, '.codex', 'config.toml'));
   expect(codex).toContain('[projects.test]');
-  expect(codex).not.toContain('mcp_servers.old');
-  expect(Bun.TOML.parse(codex).mcp_servers).toBeDefined();
+  expect(Bun.TOML.parse(codex).mcp_servers).toMatchObject({ old: { command: 'old' }, local: { command: 'bun' } });
   expect(read(join(home, '.grok', 'config.toml'))).toContain('[session]');
   const agy = JSON.parse(read(join(home, '.gemini', 'config', 'mcp_config.json'))).mcpServers;
   expect(agy.remote.serverUrl).toBe('https://example.com');
@@ -62,12 +61,70 @@ test('MCP renderers preview, apply, back up six harnesses, and reject malformed 
   expect(() => mcpSync({ home, file: badEnv })).toThrow('env.PORT must be a string');
 });
 
+test('MCP sync adds selected servers without overwriting existing names or unrelated settings', () => {
+  const home = join(root, 'mcp-preserve');
+  const file = join(root, 'mcp-preserve.json');
+  put(file, JSON.stringify({ mcpServers: {
+    existing: { command: 'replace-attempt' },
+    incoming: { command: 'bun', profile: 'core' },
+    workOnly: { command: 'work', profile: 'work' },
+  } }));
+  const paths = [
+    ['.claude.json', 'mcpServers'],
+    ['.gemini/config/mcp_config.json', 'mcpServers'],
+    ['.kiro/settings/mcp.json', 'mcpServers'],
+    ['.config/opencode/opencode.json', 'mcp'],
+  ];
+  for (const [path, key] of paths) {
+    put(join(home, path), JSON.stringify({ keep: true, [key]: { existing: { enabled: false }, unrelated: { settings: 1 } } }));
+  }
+  for (const dir of ['.codex', '.grok']) {
+    put(join(home, dir, 'config.toml'), '[mcp_servers."existing"]\ncommand = "keep"\n[mcp_servers."unrelated".env]\nVAR = "value"\n');
+  }
+  mcpSync({ home, file, apply: true, profile: 'core' });
+  for (const [path, key] of paths) {
+    const config = JSON.parse(read(join(home, path)));
+    expect(config.keep).toBe(true);
+    expect(config[key].existing).toEqual({ enabled: false });
+    expect(config[key].unrelated).toEqual({ settings: 1 });
+    expect(Object.keys(config[key])).toEqual(['existing', 'unrelated', 'incoming']);
+  }
+  for (const dir of ['.codex', '.grok']) {
+    const config = Bun.TOML.parse(read(join(home, dir, 'config.toml')));
+    expect(config.mcp_servers).toEqual({
+      existing: { command: 'keep' },
+      unrelated: { env: { VAR: 'value' } },
+      incoming: { command: 'bun' },
+    });
+  }
+  expect(mcpSync({ home, file, apply: true, profile: 'core' }).every(line => line.startsWith('no new servers'))).toBe(true);
+});
+
 test('skill sync makes links under isolated home using renamed echo-chamber skill', () => {
   const home = join(root, 'skills');
   sync({ home, apply: true });
   for (const path of ['.claude/skills', '.codex/skills', '.agents/skills', '.kiro/skills', '.grok/skills', '.config/opencode/skills']) {
     expect(lstatSync(join(home, path, 'echo-chamber')).isSymbolicLink()).toBe(true);
   }
+});
+
+test('configured memory root drives listing, triage, indexes, and audit', () => {
+  const home = join(root, 'configured-memory');
+  const memory = join(home, 'shared store');
+  put(join(home, '.egoless-chamber', 'persona.toml'), 'memory_root = "~/shared store"\n');
+  const source = '---\nname: Example\ndescription: Example memory\nmetadata:\n  type: project\n---\n';
+  put(join(memory, 'inbox', 'configured.md'), source);
+  put(join(memory, 'projects', 'repo', 'memory', 'project.md'), source);
+  put(join(memory, 'projects', 'repo', 'memory', 'MEMORY.md'), '# Memory\n- [Example](project.md)\n');
+  put(join(home, '.agents', 'memory', 'inbox', 'legacy.md'), source);
+  expect(listMemory(home).map(entry => entry.file)).toEqual(['configured.md', 'project.md']);
+  const form = triageHtml(home, join(home, 'triage.html'));
+  expect(read(form)).toContain('configured.md');
+  expect(read(form)).not.toContain('legacy.md');
+  applyDecisions([{ file: 'configured.md', action: 'standard', topic: 'checks' }], home, true);
+  expect(existsSync(join(memory, 'standard', 'configured.md'))).toBe(true);
+  expect(read(join(home, '.claude', 'CLAUDE.md'))).toContain('~/shared%20store/standard/configured.md');
+  expect(auditMemory(home)).toEqual([]);
 });
 
 test('triage form export applies, indexes, and rejects stale revisions or modified files', () => {

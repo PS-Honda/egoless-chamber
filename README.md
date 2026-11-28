@@ -29,20 +29,26 @@ bun test
 # Interactive setup
 ego setup
 
-# Or non-interactive setup
-ego setup --host claude --available claude,codex,agy
+# Or non-interactive setup (with optional proof target hint: local-container | local-device | staging | custom)
+ego setup --host claude --available claude,codex,agy --proof-env local-container
 ```
 Optionally copy `registry/persona.example.toml` to `~/.egoless-chamber/persona.toml` to customize `workspace_root`, `memory_root`, `locale`, `report_theme`, and `interaction_mode`.
 
 ### 4. Build & Install the 4-Harness Plugin (`ego build-plugin`)
-Generate the zero-symlink plugin bundle under `plugins/ego/` and root marketplace catalogs:
+Run these commands from the checkout to build and verify the plugin bundle.
 ```bash
 bun run build:plugin
+bun run cli/ego.ts build-plugin --check
 ```
-- **Claude Code:** Add this repository as a marketplace and install plugin `ego` (`.claude-plugin/marketplace.json` -> `plugins/ego/.claude-plugin/plugin.json`). Slash commands register as `/ego:<skill>` and `/ego:<alias>` (for example `/ego:ambient` or `/ego:amb`).
-- **Codex / ChatGPT:** Register `.agents/plugins/marketplace.json` pointing to `plugins/ego/.codex-plugin/plugin.json` (`skills` + `hooks/codex-hooks.json`).
-- **Agy (Antigravity):** Load `plugins/ego/` directly (`plugin.json`, `.antigravity-plugin/plugin.json`, root `hooks.json`, `rules/AGENTS.md`, `skills/`).
-- **Grok CLI:** Add `.grok-plugin/marketplace.json` (`grok plugin marketplace add ./egoless-chamber && grok plugin install ego --trust`).
+
+| Harness | Install from the checkout | Verify in the harness |
+|---|---|---|
+| Claude Code | `claude plugin marketplace add ./`, then `claude plugin install ego@egoless-chamber` | Run `/reload-plugins`. Check `/plugin` and try `/ego:amb`. |
+| Codex | `codex plugin marketplace add .`, then `codex plugin add ego@egoless-chamber` | Check `/plugins`. Inspect and trust the local hooks with `/hooks`. |
+| Antigravity | `agy plugin validate ./plugins/ego`, then `agy plugin install ./plugins/ego` | Run `agy plugin list` and check for `ego`. |
+| Grok CLI | `grok plugin marketplace add .`, then `grok plugin install ego --trust` | Check that `ego` skills and commands are listed. |
+
+See the [hook coverage by harness](hooks/README.md).
 
 ---
 
@@ -58,7 +64,7 @@ bun run build:plugin
 
 ```mermaid
 flowchart TD
-    Start(["Session Start (bearing.ts hook)<br/>Injects STATUS.md & MEMORY.md"]) --> Entry{"Work Type?"}
+    Start(["Session Start (bearing.ts hook)<br/>Prints STATUS.md & MEMORY.md pointers"]) --> Entry{"Work Type?"}
 
     Entry -->|"New feature / design"| Amb["1. ambient (/ego:amb)<br/>Research · Adaptive Grill / pick-and-paste<br/>DDD-Lite & Tech Design"]
     Entry -->|"Bug / regression"| Drl["drilling (/ego:drl)<br/>Minimal Repro · Root Cause · Repair"]
@@ -127,11 +133,11 @@ flowchart LR
 
 ## Deterministic 0-Token Hooks (`hooks/core/`)
 
-All four hooks run with Bun (`exit 0` allow, `exit 2` block/error) and invoke **zero LLM tokens**:
+All four hooks run with Bun and invoke no model directly. Hook coverage and output protocols vary by harness. Use `ward` as defense in depth alongside server-side branch protection and filesystem permissions.
 
-1. **`ward.ts` (`PreToolUse`):** Fails closed on malformed/non-object JSON payloads; blocks `git push --force` / `--force-with-lease` on `main`, `master`, `develop`, and `release*`; blocks `git checkout --theirs`; blocks writes to `.audit` (including `python`/`node`/`bun`/shell redirection); blocks unapproved online MCP calls; blocks `git worktree remove --force` when symlinks or junctions are present inside the target.
+1. **`ward.ts` (`PreToolUse`).** Checks intercepted tool payloads for protected-branch force pushes, whole-file `git checkout --theirs`, common `.audit` writes, unapproved online MCP calls, and forced removal of worktrees containing links.
 2. **`sweep.ts` (`PostToolUse`):** Scans read-only for leftover `.audit` directories and previews merged branches and worktrees without deleting anything.
-3. **`seal.ts` (`Stop`):** Enforces that `REPORT.md` cites at least one executed command paired with `PASS`, `FAIL`, or `N/A`, and requires an explicit reason for any `INCOMPLETE` line.
+3. **`seal.ts` (`Stop`).** Checks evidence line format when a lane report is present or passed explicitly. Each `INCOMPLETE` line needs a reason. An ordinary session without a lane report stops normally.
 4. **`bearing.ts` (`SessionStart`):** Resolves the repository root from `cwd` and prints the external `STATUS.md` and project `MEMORY.md` pointers.
 
 ---
@@ -141,14 +147,14 @@ All four hooks run with Bun (`exit 0` allow, `exit 2` block/error) and invoke **
 | Command | Purpose |
 |---|---|
 | `ego doctor [--home dir]` | Inspect harness/tool availability, `EGO_HOME`, and `<= 450k` context limits |
-| `ego setup [--host h] [--available list] [--models json] [--dry-run]` | Probe installed harnesses & local models; write `~/.egoless-chamber/models.local.toml` |
+| `ego setup [--host h] [--available list] [--proof-env env] [--models json]` | Probe harnesses and model bindings, suggest a separate review harness, and write `~/.egoless-chamber/models.local.toml` |
 | `ego sync [--target all\|claude\|codex\|agy\|kiro\|grok\|opencode] [--apply]` | Preview or apply skill links and context window settings (dry-run by default) |
-| `ego mcp sync [--mcp-file path] [--profile core\|work] [--apply]` | Validate MCP schemas and sync to all 6 harnesses with `.bak-ego` backups |
+| `ego mcp sync [--mcp-file path] [--profile core\|work] [--apply]` | Add missing MCP server names while preserving existing entries and backing up changed files |
 | `ego tierlist [--abstract]` / `ego route <scope> [--json]` | Inspect the 14 work scopes and get harness CLI invocation hints |
 | `ego workspace init <repo> [--root dir]` | Initialize external ledger (`STATUS.md`, `SUMMARY.md`, `proof.config.json`) |
 | `ego item new <feat\|bug\|improve\|spike> <slug>` | Create isolated work item (`SPEC.md`, `TASKS.md`, `REPORT.md`, `evidence/`) |
 | `ego memory list\|audit\|triage-html\|apply\|promote\|sync` | Inspect, audit, generate HTML triage forms, and safely Git-sync memory (`--apply` required) |
-| `ego ship-check <item> [--env local\|staging] [--dry-run]` | Enforce relative regular-file `realpath` evidence containment and emit delivery reports |
+| `ego ship-check <item> [--env local\|local-container\|local-device\|staging\|real\|custom]` | Reconcile locked acceptance criteria, validate cited files, and emit delivery reports |
 | `ego build-plugin [--check]` | Build or validate the zero-symlink 4-harness plugin bundle (`plugins/ego/`) |
 
 ---
@@ -159,16 +165,45 @@ Universal Core (`registry/scopes.toml`) defines **5 capability tiers** (`apex`, 
 
 User-specific preferences — `workspace_root`, `memory_root`, `locale`, `report_theme`, `interaction_mode`, and concrete model bindings — live strictly in `~/.egoless-chamber/persona.toml` and `models.local.toml`. Whether you use 1 harness or 4 harnesses, `ego setup` adapts all 14 scopes without touching Core.
 
+With multiple harnesses, setup routes `blind_review` away from the primary `code_standard` harness, including Claude Code and OpenCode pairs. It prefers a bound, different model ID and excludes the implementation harness from review fallbacks. Confirm independence against the actual implementation run and check model families separately. When model IDs are missing or shared, the route reports the limitation.
+
+The configured `memory_root` contains `standard/`, `inbox/`, `archive/`, and `projects/<repo>/memory/`. When no root is configured and the default store does not exist, the CLI recognizes the existing split layout at `~/.agents/memory/` and `~/.agents/projects/`. Sync the legacy projects separately by passing their scoped Git directory to `ego memory sync --dir`.
+
 ---
 
 ## Two-Stage Delivery (`Completed` vs `Proven`)
 
 | Stage | Gate | Allowed Classifications |
 |---|---|---|
-| **Stage 1: Completed** | AC-derived fail-to-pass targeted tests + integration + `pressuring` blind review | `Completed` (never equated with production proof) |
-| **Stage 2: Proven** | `ego ship-check` + independent container/browser/real-system exercise | `REAL-PROVEN` · `LOCAL-CONTAINER-PROVEN` · `TEST-ONLY (blocked by external credentials)` · `FAILED` · `INCOMPLETE` |
+| **Stage 1. Completed** | AC-derived fail-to-pass checks where applicable, integration, and independent `pressuring` review | `Completed` |
+| **Stage 2. Proven** | Independent exercise of the delivered flow on a real target, representative container, or device, followed by `ego ship-check` | `REAL-PROVEN` · `LOCAL-CONTAINER-PROVEN` · `LOCAL-DEVICE-PROVEN` · `TEST-ONLY (blocked by external credentials)` · `FAILED` · `INCOMPLETE` |
 
-`ego ship-check` rejects absolute paths, `../` traversals, and directories cited as evidence, downgrades `REAL-PROVEN` when `--env local` or stubbed services are used, and separates `self-declared` from `cli-executed` verification in both `DELIVERY-REPORT.md` and `DELIVERY-REPORT.html`.
+Create an item with `ego item new feat sample-flow --repo sample-repo`. Under the item's `## Acceptance criteria` heading in `SPEC.md`, record each locked criterion as a list entry. Use a stable ID such as `- AC-1: Shows the order total`, or match the criterion's full title in the report. After exercising the flow, place its raw output under `evidence/` and write `proof-report.json` in the item directory. This example shows the report shape.
+
+```json
+{
+  "revision": "<tested commit or build ID>",
+  "acceptanceCriteria": [
+    {
+      "id": "AC-1",
+      "classification": "LOCAL-CONTAINER-PROVEN",
+      "evidence": ["evidence/order-flow.log"]
+    }
+  ]
+}
+```
+
+Run `ego ship-check sample-flow --repo sample-repo --env local-container` to generate the Markdown and HTML reports. The CLI matches one proof row per locked criterion, checks for nonempty regular files with resolved paths inside the item, and labels every JSON import `self-declared`. A `REAL-PROVEN` claim requires an explicit environment and a revision. `FAILED` and `INCOMPLETE` rows exit with status 1. `--dry-run` previews rows without writing the reports or enforcing that status. `proof_env` in `models.local.toml` is a planning hint. Pass the environment you actually exercised to `ship-check`.
+
+### Evidence across the delivery loop
+
+| Loop | Evidence to keep |
+|---|---|
+| Inner | Expected and observed results tied to the criterion, tested revision, environment, and command or run link. Capture fail-to-pass for a reproduced defect. |
+| Outer | Independent review outcome and separate execution of the delivered flow. Link raw outputs or screenshots to each criterion. |
+| After deployment | Read-only smoke results for the deployed revision. For a regression or impact claim, record the baseline or control, metric, threshold, observation window, and observed result. |
+
+See the [NIST Secure Software Development Framework](https://csrc.nist.gov/pubs/sp/800/218/final) for review and executable tests, [SLSA build provenance](https://slsa.dev/spec/v1.2/build-provenance) for linking execution to an artifact, and [Google's SRE canary guidance](https://sre.google/workbook/canarying-releases/) for baseline comparisons in production.
 
 ---
 
@@ -179,4 +214,4 @@ User-specific preferences — `workspace_root`, `memory_root`, `locale`, `report
 | **Zero repo clutter:** Tracking, specs, and proof stay in `~/.egoless-chamber/workspaces/`, never polluting shared product PRs. | **External dependency on `ego` & Bun:** Requires `Bun >= 1.3` installed locally for CLI commands and deterministic hooks. |
 | **Multi-harness from one source:** Single repo builds zero-symlink plugin bundles for Claude Code, Codex, Agy, and Grok. | **Harness capability variance:** Slash-command aliases (`/ego:amb`, etc.) and hook schemas differ across harnesses; `opencode` and `kiro-cli` rely on `ego sync` rather than native plugin bundles. |
 | **Zero-token guardrails:** Critical safety checks (`ward`, `seal`) run deterministically in milliseconds without spending model context. | **Setup step required:** Concrete model routing is intentionally absent from Core, so users must run `ego setup` before `ego route` emits vendor CLI commands. |
-| **Honest proof separation:** Prevents "unit tests passed" from masquerading as real end-to-end verification (`Completed` vs `Proven`). | **Static `ship-check` boundary:** When reading static `proof-report.json` instead of an automated runner, `ship-check` marks `verificationSource` as `self-declared` and relies on human/reviewer inspection of the cited evidence files. |
+| **Scoped proof:** `Completed` and `Proven` capture different stages of verification. | **Static `ship-check` boundary:** A reviewer still needs to inspect the cited content and confirm the reported execution. |

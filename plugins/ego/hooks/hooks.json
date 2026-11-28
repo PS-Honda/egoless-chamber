@@ -28,14 +28,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun run \"${CLAUDE_PLUGIN_ROOT}/hooks/core/sweep.ts\""
+            "command": "bun run \"${CLAUDE_PLUGIN_ROOT}/hooks/core/sweep.ts\" --hook"
           }
         ]
       }
     ],
     "Stop": [
       {
-        "matcher": ".*",
         "hooks": [
           {
             "type": "command",

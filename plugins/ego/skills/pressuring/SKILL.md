@@ -12,6 +12,7 @@ description: Review a proposed contract or delivered change in an independent co
 - Supply locked acceptance criteria and relevant standards as review inputs.
 - Never supply developer logs, handoffs, or author summaries.
 - Do not use the implementation author as the independent reviewer.
+- Choose a different model family when available. Use a different harness or fresh session when needed and record the available level of independence. Verify the actual pair used for implementation and review, including any fallbacks.
 - Keep identity and model preference out of the assessment.
 - Judge evidence and contract outcomes, not private execution steps.
 - Treat a missing input as a limit, not an invented fact.

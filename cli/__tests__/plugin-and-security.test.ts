@@ -1,15 +1,61 @@
 import { test, expect } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { projectRoot } from '../lib/doctor';
 import { buildPlugin, verifyPluginBundle } from '../lib/build-plugin';
 
 test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliases', () => {
-  const summary = buildPlugin({ root: projectRoot });
-  expect(summary).toContain('9 skills');
-  expect(summary).toContain('8 command aliases');
-  expect(summary).toContain('4 hooks');
-  expect(verifyPluginBundle(projectRoot)).toEqual([]);
+  const temp = mkdtempSync(join(tmpdir(), 'ego-installed-plugin-'));
+  try {
+    const source = join(temp, 'build-source');
+    mkdirSync(join(source, 'cli', 'lib'), { recursive: true });
+    for (const path of ['hooks', 'kernel', 'skills', 'package.json', 'cli/lib/persona.ts']) {
+      cpSync(join(projectRoot, path), join(source, path), { recursive: true });
+    }
+    const summary = buildPlugin({ root: source });
+    expect(summary).toContain('9 skills');
+    expect(summary).toContain('8 command aliases');
+    expect(summary).toContain('4 hooks');
+    expect(verifyPluginBundle(source)).toEqual([]);
+    const bundle = join(temp, 'installed ego');
+    cpSync(join(source, 'plugins', 'ego'), bundle, { recursive: true });
+    const cwd = join(temp, 'product');
+    mkdirSync(cwd);
+    const run = (hook: string, payload: object, ...args: string[]) => spawnSync(process.execPath, [
+      'run', join(bundle, 'hooks', 'core', hook + '.ts'), ...args,
+    ], { cwd, input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, EGO_HOME: join(temp, 'ego-home') } });
+    const bearing = run('bearing', { cwd });
+    expect(bearing.status).toBe(0);
+    expect(bearing.stdout).toContain(join('workspaces', 'product', 'STATUS.md'));
+    const ordinaryStop = run('seal', { cwd });
+    expect(ordinaryStop.status).toBe(0);
+    expect(JSON.parse(ordinaryStop.stdout)).toEqual({});
+    expect(run('seal', { cwd }, join(temp, 'absent-report.md')).status).toBe(2);
+    writeFileSync(join(cwd, 'REPORT.md'), '# Evidence pending');
+    expect(run('seal', { cwd }).status).toBe(2);
+    expect(run('seal', { cwd, stop_hook_active: true }).status).toBe(0);
+    writeFileSync(join(cwd, 'REPORT.md'), '- bun test PASS\n');
+    expect(run('seal', { cwd }).status).toBe(0);
+    const agyStart = run('bearing', { workspacePaths: [cwd] }, '--agy');
+    expect(agyStart.status).toBe(0);
+    expect(JSON.parse(agyStart.stdout).injectSteps[0].systemMessage.systemMessage).toContain('STATUS:');
+    const agyGuard = run('ward', {
+      toolCall: { name: 'run_command', args: { CommandLine: 'git status', Cwd: cwd } },
+      workspacePaths: [cwd],
+    }, '--agy');
+    expect(agyGuard.status).toBe(0);
+    expect(JSON.parse(agyGuard.stdout)).toEqual({ decision: 'allow' });
+    const agyReject = run('ward', {
+      toolCall: { name: 'edit_file', args: { TargetFile: '.audit/output.log' } },
+      workspacePaths: [cwd],
+    }, '--agy');
+    expect(agyReject.status).toBe(0);
+    expect(JSON.parse(agyReject.stdout).decision).toBe('deny');
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
 });
 
 test('pick-and-paste template validates section IDs, escapes s.id, and sanitizes SVG url() and root attrs', () => {

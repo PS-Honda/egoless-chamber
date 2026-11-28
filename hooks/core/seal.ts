@@ -33,10 +33,20 @@ if (import.meta.main) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) {
       throw new Error('Expected JSON object.');
     }
-    const reason = evaluateEvidence(process.argv[2] ?? (input.path as string | undefined) ?? (input.cwd as string | undefined) ?? process.cwd());
+    if (input.stop_hook_active === true) {
+      console.log('{}');
+      process.exit(0);
+    }
+    const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
+    const defaultReport = join(cwd, 'REPORT.md');
+    const report = process.argv[2] ?? (typeof input.path === 'string' && input.path ? input.path : undefined)
+      ?? (existsSync(defaultReport) ? defaultReport : undefined);
+    const reason = report ? evaluateEvidence(report) : null;
     if (reason) {
       console.error(reason);
       process.exitCode = 2;
+    } else {
+      console.log('{}');
     }
   } catch (error) {
     console.error(`Evidence check failed: ${error}`);

@@ -10,6 +10,8 @@ export type PersonaConfig = {
   locale?: string;
   report_theme?: string;
   interaction_mode?: string;
+  proof_env?: string;
+  proof_note?: string;
   context_policy?: Record<string, number>;
   hosts?: { primary?: string; secondary?: string };
   policy?: { protected_branches?: string[]; online_mcp_prefixes?: string[] };
@@ -54,12 +56,19 @@ export function defaultWorkspaceRoot(home = homedir(), root = repoRoot): string 
   return join(egoHome(home), 'workspaces');
 }
 
-export function defaultMemoryRoot(home = homedir(), root = repoRoot): string {
+export function memoryLayout(home = homedir(), root = repoRoot): { memory: string; projects: string } {
   const persona = loadPersona(home, root);
-  if (typeof persona.memory_root === 'string' && persona.memory_root.trim()) {
-    return expandHome(persona.memory_root.trim(), home);
+  const configured = typeof persona.memory_root === 'string' ? persona.memory_root.trim() : '';
+  const memory = configured ? expandHome(configured, home) : join(egoHome(home), 'memory');
+  const legacy = join(home, '.agents');
+  if (!configured && !existsSync(memory) && (existsSync(join(legacy, 'memory')) || existsSync(join(legacy, 'projects')))) {
+    return { memory: join(legacy, 'memory'), projects: join(legacy, 'projects') };
   }
-  return join(egoHome(home), 'memory');
+  return { memory, projects: join(memory, 'projects') };
+}
+
+export function defaultMemoryRoot(home = homedir(), root = repoRoot): string {
+  return memoryLayout(home, root).memory;
 }
 
 export function defaultModelsLocalPath(home = homedir()): string {

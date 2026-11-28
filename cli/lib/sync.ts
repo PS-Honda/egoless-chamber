@@ -2,11 +2,10 @@ import { existsSync, lstatSync, readlinkSync, unlinkSync, symlinkSync, mkdirSync
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { getContextPolicy, projectRoot } from './doctor';
-import { mcpSync } from './mcp-sync';
 
 const targets = ['claude', 'codex', 'agy', 'kiro', 'grok', 'opencode'];
 
-export function sync(options: { target?: string; apply?: boolean; home?: string; mcpFile?: string; profile?: string } = {}): string[] {
+export function sync(options: { target?: string; apply?: boolean; home?: string } = {}): string[] {
   const home = options.home ?? homedir();
   const selected = options.target ?? 'all';
   if (selected !== 'all' && !targets.includes(selected)) throw new Error(`Unknown target: ${selected}`);
@@ -15,7 +14,6 @@ export function sync(options: { target?: string; apply?: boolean; home?: string;
     throw new Error('Invalid context policy.');
   }
   const lines = [`${options.apply ? 'Apply' : 'Dry run'}: context policy max ${policy.max_context_window}, compact ${policy.auto_compact_tokens}`];
-  lines.push(...mcpSync({ home, file: options.mcpFile, profile: options.profile, target: selected, apply: options.apply }));
 
   for (const target of targets.filter(name => selected === 'all' || selected === name)) {
     const base = target === 'opencode' ? join(home, '.config', 'opencode') : target === 'agy' ? join(home, '.agents') : join(home, `.${target}`);

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { projectRoot } from './doctor';
 import { defaultModelsLocalPath } from './persona';
-import { loadScopesRegistry, type Choice, type Routing } from './setup';
+import { isUnboundModel, loadScopesRegistry, type Choice, type Routing } from './setup';
 
 export type RouteOptions = {
   abstract?: boolean;
@@ -59,7 +59,9 @@ export function route(name: string, json = false, options: RouteOptions = {}): s
     opencode: `opencode --model ${item.primary.model}`,
     'setup-required': 'ego setup --host <harness> --available <h1,h2,...>',
   };
-  const cliHint = hints[item.primary.harness] ?? `${item.primary.harness} --model ${item.primary.model}`;
+  const cliHint = isUnboundModel(item.primary)
+    ? 'Bind a model with ego setup --models before running this route.'
+    : hints[item.primary.harness] ?? `${item.primary.harness} --model ${item.primary.model}`;
   const result = { scope: normalized, ...item, cli_hint: cliHint };
   if (json) return JSON.stringify(result, null, 2);
   return [
@@ -69,6 +71,7 @@ export function route(name: string, json = false, options: RouteOptions = {}): s
     `Fallbacks: ${item.fallbacks.length ? item.fallbacks.map(format).join('; ') : '(none)'}`,
     `Max parallel: ${item.max_parallel}`,
     ...(item.description ? [item.description] : []),
+    ...(item.adapted_note ? [item.adapted_note] : []),
     `Hint: ${cliHint}`,
   ].join('\n');
 }
