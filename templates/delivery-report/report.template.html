@@ -1,38 +1,33 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{lang}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Delivery Report — [milestone]</title>
-  <link rel="stylesheet" href="./paper-theme.css">
+  <title>{{title}} · {{item}}</title>
+  <style>{{style}}</style>
 </head>
 <body>
-  <main class="main">
-    <header class="panel">
-      <h1>Delivery Report: [milestone]</h1>
-      <p class="verdict">Status: [Completed / Proven / In Progress]</p>
-      <p>Revision: [revision] · Environment: [environment] · Source: [verification-source] · Date: [date]</p>
-    </header>
-    <section class="panel" aria-labelledby="tasks">
-      <h2 id="tasks">1. Tasks Executed</h2>
-      <table><thead><tr><th>Task</th><th>Outcome</th></tr></thead>
-        <tbody><tr><td>[task]</td><td>[outcome]</td></tr></tbody></table>
-    </section>
-    <section class="panel" aria-labelledby="trace">
-      <h2 id="trace">2. Goals, Acceptance Criteria &amp; Proof Classification</h2>
-      <p>Classifications: REAL-PROVEN / LOCAL-CONTAINER-PROVEN / TEST-ONLY (blocked by external credentials) / FAILED / INCOMPLETE</p>
-      <table><thead><tr><th>Goal / AC</th><th>Result</th><th>Classification &amp; Scope</th></tr></thead>
-        <tbody><tr><td>[goal and AC]</td><td>[result]</td><td>[classification / limit]</td></tr></tbody></table>
-    </section>
-    <section class="panel" aria-labelledby="evidence">
-      <h2 id="evidence">3. Evidence Artifacts</h2>
-      <ul><li><a href="[evidence-link]">[evidence-name]</a> — [revision / environment / result]</li></ul>
-    </section>
-    <section class="panel" aria-labelledby="sync">
-      <h2 id="sync">4. Living Spec Reconciliation</h2>
-      <p>DDD-Lite: [status &amp; link] · Tech Design: [status &amp; link] · QA Baseline: [status &amp; link]</p>
-      <p>Remaining gaps: [details or none]</p>
-    </section>
-  </main>
+  <a class="skip" href="#content">{{skip}}</a>
+  <div class="layout">
+    <aside class="rail">
+      <span class="wordmark">EGOLESS<span>//</span>CHAMBER</span>
+      <div class="item-ref">{{item}}</div>
+      <nav aria-label="{{navigation}}">{{links}}</nav>
+    </aside>
+    <main id="content">
+      <header class="hero">
+        <div>
+          <h1>{{title}}</h1>
+          <p>{{intro}}</p>
+        </div>
+        <dl class="facts">{{facts}}</dl>
+      </header>
+      <section class="snapshot" aria-label="{{summary}}">{{metrics}}</section>
+      <section class="results" aria-labelledby="results-heading">
+        <h2 id="results-heading">{{heading}}</h2>
+        {{content}}
+      </section>
+    </main>
+  </div>
 </body>
 </html>

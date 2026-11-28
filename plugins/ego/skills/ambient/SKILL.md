@@ -17,6 +17,14 @@ description: Research, frame, and design a scoped change with traceable acceptan
 - A question alone never locks a decision.
 - Do not reopen an already settled policy.
 
+## Minimum workflow
+
+| Work | Start with |
+| --- | --- |
+| Small, reversible bug | Reproduce the symptom, fix it, run a targeted check, and link its result. |
+| Feature spanning multiple components | Lock acceptance criteria, split the work, integrate it, and exercise the delivered flow. |
+| Work with security or data-integrity risk | Add a fresh review before implementation, plan recovery, and obtain independent proof. |
+
 ## Research before questions
 
 - Think through the problem and inspect existing evidence first.
@@ -47,9 +55,9 @@ description: Research, frame, and design a scoped change with traceable acceptan
 - Serve primary readers: PM, BA/BD, Senior Dev, Mid/Junior Dev, and QA.
 - Include PO, UX/UI Designer, C-Level, and Tech Lead as needed.
 - Create an AI Execution Ledger with locked scope, status, and tasks.
-- Create a Biz/Story/AC/Tasks Pack linking business outcomes to acceptance criteria.
-- Create a QA Baseline Test Pack covering happy paths and key boundaries.
-- Create a Pragmatic DDD-Lite and Under-engineered Tech Design.
+- Start with `ego item new` or run `ego item scaffold` for an existing item. Fill the DDD, Spec, Tasks, Biz, and QA templates that the work needs.
+- Use Biz, Tasks, and QA when stakeholders need a shared record of outcomes, work, and verification.
+- Use DDD-Lite and Tech Design when the change introduces meaningful domain rules or component boundaries.
 - Describe bounded contexts, shared language, invariants, and replaceable seams.
 - Favor simple layers and room to evolve future capabilities cleanly.
 - Avoid speculative abstractions, flags, and gold-plating.

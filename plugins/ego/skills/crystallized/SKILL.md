@@ -56,7 +56,7 @@ description: Separate tested completion from independent system proof and produc
 
 ## Delivery report
 
-- Use `templates/delivery-report/report.template.html` for a read-only milestone report.
+- Generate the read-only Delivery Report and Evidence page with `ego ship-check`. Both use `templates/delivery-report/report.template.html`. Use `--locale th` or `--locale en` when the audience differs from the persona locale.
 - List work tasks and their outcomes.
 - Map business goals and acceptance criteria to proof classifications.
 - Link evidence artifacts with environment and revision.

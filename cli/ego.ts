@@ -3,13 +3,14 @@ import { readFileSync } from 'node:fs';
 import { doctor } from './lib/doctor';
 import { sync } from './lib/sync';
 import { mcpSync } from './lib/mcp-sync';
-import { initWorkspace, newItem } from './lib/workspace';
+import { initWorkspace, newItem, scaffoldItem } from './lib/workspace';
 import { syncMemory, listMemory, auditMemory } from './lib/memory';
 import { triageHtml, applyDecisions, promote } from './lib/triage';
 import { tierlist, route } from './lib/route';
 import { shipCheck } from './lib/ship-check';
 import { setup } from './lib/setup';
 import { buildPlugin } from './lib/build-plugin';
+import { configureTracker, linkIssue, trackerStatus, checkJira, createJiraIssue, commentOnItem } from './lib/tracker';
 
 const args = process.argv.slice(2);
 function option(name: string): string | undefined {
@@ -22,11 +23,12 @@ function option(name: string): string | undefined {
 try {
   const [command, sub, value, slug] = args;
   const apply = args.includes('--apply');
+  const workspace = { repo: option('--repo'), root: option('--root') };
   if (apply && args.includes('--dry-run')) throw new Error('Choose --apply or --dry-run.');
 
   if (!command || command === '--help' || command === '-h') {
     console.log(
-      'ego doctor | setup | sync | mcp sync | tierlist | route <scope> | workspace init <repo> | item new <type> <slug> | memory list|audit|promote|triage-html|apply|sync | ship-check <item> | build-plugin [--check]'
+      'ego doctor | setup | sync | mcp sync | tierlist | route <scope> | workspace init <repo> | item new <type> <slug> | item scaffold <slug> | tracker configure|link|status|check|create|comment | memory list|audit|promote|triage-html|apply|sync | ship-check <item> | build-plugin [--check]'
     );
   } else if (command === 'doctor') {
     console.log(doctor(option('--home')).join('\n'));
@@ -58,7 +60,37 @@ try {
   } else if (command === 'workspace' && sub === 'init' && value) {
     console.log(initWorkspace(value, option('--root')));
   } else if (command === 'item' && sub === 'new' && value && slug) {
-    console.log(newItem(value, slug, option('--repo'), option('--root')));
+    console.log(newItem(value, slug, workspace.repo, workspace.root));
+  } else if (command === 'item' && sub === 'scaffold' && value && !value.startsWith('--')) {
+    const files = scaffoldItem(value, workspace);
+    console.log(files.length ? 'Created ' + files.join(', ') : 'All item templates are already present.');
+  } else if (command === 'tracker' && sub === 'configure' && value) {
+    console.log(JSON.stringify(configureTracker({
+      type: value,
+      site: option('--site'),
+      project: option('--project'),
+      cloudId: option('--cloud-id'),
+    }, workspace), null, 2));
+  } else if (command === 'tracker' && value && !value.startsWith('--')) {
+    if (sub === 'link') {
+      const issue = option('--issue');
+      if (!issue) throw new Error('tracker link requires --issue.');
+      console.log(JSON.stringify(linkIssue(value, issue, workspace), null, 2));
+    } else if (sub === 'status') {
+      console.log(JSON.stringify(trackerStatus(value, workspace), null, 2));
+    } else if (sub === 'check') {
+      console.log(JSON.stringify(await checkJira(value, workspace), null, 2));
+    } else if (sub === 'create') {
+      const title = option('--title'), typeId = option('--type-id'), details = option('--details-file');
+      if (!title || !typeId || !details) throw new Error('tracker create requires --title, --type-id, and --details-file.');
+      console.log(JSON.stringify(await createJiraIssue(value, { title, typeId, details: readFileSync(details, 'utf8') }, { ...workspace, apply }), null, 2));
+    } else if (sub === 'comment') {
+      const notePath = option('--note-file');
+      if (!notePath) throw new Error('tracker comment requires --note-file.');
+      console.log(JSON.stringify(await commentOnItem(value, readFileSync(notePath, 'utf8'), { ...workspace, apply }), null, 2));
+    } else {
+      throw new Error('Invalid tracker command. Run ego --help.');
+    }
   } else if (command === 'memory' && sub === 'sync') {
     console.log(syncMemory(option('--dir'), { apply }));
   } else if (command === 'memory' && sub === 'list') {
@@ -72,7 +104,7 @@ try {
     console.log(issues.length ? issues.join('\n') : 'Memory audit OK.');
     if (issues.length) process.exitCode = 1;
   } else if (command === 'memory' && sub === 'triage-html') {
-    console.log(triageHtml(option('--root'), option('--out')));
+    console.log(triageHtml(option('--root'), option('--out'), option('--locale')));
   } else if (command === 'memory' && sub === 'promote' && value) {
     const topic = option('--topic');
     if (!topic) throw new Error('promote requires --topic');
@@ -81,7 +113,7 @@ try {
     console.log(applyDecisions(JSON.parse(readFileSync(value, 'utf8')), option('--root'), apply).join('\n'));
   } else if (command === 'ship-check' && sub) {
     const dryRun = args.includes('--dry-run');
-    const rows = shipCheck(sub, { repo: option('--repo'), root: option('--root'), env: option('--env'), dryRun });
+    const rows = shipCheck(sub, { ...workspace, env: option('--env'), locale: option('--locale'), dryRun });
     console.log(
       rows.map(row => `${row.title}: ${row.classification} (${row.verificationSource})${row.reason ? ` — ${row.reason}` : ''}`)
         .join('\n')

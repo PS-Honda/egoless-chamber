@@ -1,6 +1,6 @@
-# Mermaid to inline SVG (offline)
+# Mermaid to offline SVG
 
-A `svg` figure takes an SVG string, so render the diagram first and paste the result into the pack. The page then loads nothing from outside.
+A `svg` figure takes an SVG string. Render the diagram first and paste the result into the pack. The form sanitizes it and renders it as an image contained in the page.
 
 ## Render
 

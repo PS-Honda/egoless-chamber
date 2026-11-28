@@ -14,7 +14,7 @@
 3. Place complexity behind deep modules with narrow, clean seams. Use straightforward layers and dependency injection when useful.
 4. Make retryable operations idempotent and failures explicit, observable, and recoverable.
 5. Derive test expectations from the locked specification and acceptance criteria, never from the implementation under test.
-6. Keep context within the configured window policy (default max 450k tokens; warn at 400k, compact at 420k).
+6. Keep context within the configured window policy. The default is 400k tokens, with a warning at 350k and compaction at 380k.
 7. Put critical constraints into deterministic commands or hooks so the shortest path is the correct path.
 8. Give independent reviewers the diff, artifact, and raw evidence. Start a fresh context and use a different model family when available. Record the level of independence actually used.
 9. Investigate unfamiliar domains and primary sources before asking abstract design questions.
@@ -61,7 +61,7 @@
 - Report lane scope and elapsed wall-clock time; assess outputs and proof against their contract.
 
 ## Context and ledger
-- Keep the context window at or below the configured policy limit (default 450k tokens; warn at 400k, auto-compact at 420k).
+- Keep context within the configured window policy. Warn at 350k, compact at 380k, and stay within 400k by default.
 - Keep work-item tracking outside shared repositories at `~/.egoless-chamber/workspaces/<repo>/` (or the `workspace_root` in `persona.toml`).
 - Never commit AI tracking, handoff, or proof artifacts to a shared product repository.
 - Keep active state short, link canonical evidence, and archive superseded state.

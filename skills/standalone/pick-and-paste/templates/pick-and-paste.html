@@ -21,12 +21,12 @@
                          {type:"svg", svg:"<svg ...>", caption?}      (sanitized before insertion)
             options[].figure  {steps[], focus?, changed?[]}  (flow shape, drawn inside the option card)
 -->
-<html lang="th">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>แบบฟอร์มคำถามและคำตอบ</title>
+  <title>Decision form</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%226%22%20fill%3D%22%23762b42%22%2F%3E%3C%2Fsvg%3E">
   <style>
     :root {
@@ -34,12 +34,12 @@
       /* Light paper theme, same palette as the plan pages (plan-review-app paper-theme.css). Light only: no dark mode.
          Brand: change --maroon, --maroon-dark, --maroon-soft for the audience (also the fill in the <link rel="icon">; %23 = #).
          --teal = done, --amber = partial/waiting, --red = errors. Colors come only from these variables. */
-      --bg: #f4f1e9;
+      --bg: #f5f1e8;
       --paper: #fffdf8;
       --paper-soft: #eee9df;
-      --border: #d7cfc2;
+      --border: #ded4c4;
       --border-strong: #b9ac9b;
-      --ink: #202726;
+      --ink: #242824;
       --ink-2: #3a4244;
       --muted: #566562; /* a touch darker than paper-theme so muted text stays >= 4.5:1 on tinted fills */
       --maroon: #762b42;
@@ -53,7 +53,7 @@
       --red: #9b3938;
       --red-soft: #f6e8e6;
       --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-      --sans: "Sarabun", "Noto Sans Thai", Tahoma, sans-serif;
+      --sans: "Inter", "Sarabun", "Noto Sans Thai", system-ui, Tahoma, sans-serif;
       --shadow: 0 12px 32px rgba(52, 39, 28, .055);
     }
     * { box-sizing: border-box; }
@@ -63,7 +63,8 @@
     button, input, textarea { font: inherit; }
     button:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible, textarea:focus-visible { outline: 3px solid var(--maroon); outline-offset: 2px; }
     h1, h2, h3, p { margin-top: 0; }
-    h1 { margin: 6px 0 10px; font-size: clamp(1.6rem, 2.6vw, 2.15rem); line-height: 1.3; color: var(--maroon-dark); }
+    h1 { margin: 6px 0 10px; font: 600 clamp(1.7rem, 3.6vw, 3.1rem)/1.15 Georgia, serif; letter-spacing: -.03em; color: var(--ink); }
+    :lang(th) h1 { font-family: var(--sans); }
     h2 { margin-bottom: 8px; font-size: 1.3rem; line-height: 1.4; }
     h3 { margin-bottom: 10px; font-size: 1.08rem; line-height: 1.45; }
     code { font: .84em/1.4 var(--mono); color: var(--maroon-dark); background: var(--maroon-soft); padding: 1px 4px; border-radius: 4px; overflow-wrap: anywhere; }
@@ -78,7 +79,7 @@
     .toc .count { font-size: .76rem; color: var(--muted); white-space: nowrap; }
     .main { min-width: 0; max-width: 960px; }
 
-    .page-head { padding: 10px 0 4px; border-bottom: 3px solid var(--maroon); margin-bottom: 18px; }
+    .page-head { padding: clamp(20px, 4vw, 34px); border: 1px solid var(--border); border-left: 5px solid var(--maroon); border-radius: 16px; background: var(--paper); margin-bottom: 18px; }
     .lead { color: var(--ink-2); }
     .basis, .doc-types { color: var(--muted); font-size: .92rem; }
     .panel { background: var(--paper); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
@@ -210,7 +211,7 @@
     .compare > div { min-width: 0; padding: 12px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--paper); }
     .compare h4 { margin: 0 0 6px; font-size: .9rem; }
     .fig-svg { color-scheme: light; max-width: 100%; overflow-x: auto; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--paper); color: var(--ink); }
-    .fig-svg svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+    .fig-svg img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
     .options.has-fig { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
     .opt-fig { grid-column: 2; min-width: 0; }
     .opt-fig .flow { margin: 2px 0 0; gap: 4px; }
@@ -258,12 +259,12 @@
 </head>
 <body>
   <div class="wrap">
-    <nav class="toc" id="toc" aria-label="ทางลัดในหน้านี้">
-      <div class="toc-title">สารบัญ</div>
-      <a href="#top">ภาพรวม</a>
+    <nav class="toc" id="toc" aria-label="Page navigation" data-i18n-aria="Page navigation">
+      <div class="toc-title" data-i18n="On this page">On this page</div>
+      <a href="#top" data-i18n="Overview">Overview</a>
       <span id="toc-sections" style="display: contents"></span>
-      <a href="#agreed" id="toc-agreed" hidden>สิ่งที่ตกลงแล้ว</a>
-      <a href="#send">ส่งคำตอบกลับ</a>
+      <a href="#agreed" id="toc-agreed" hidden data-i18n="Agreed decisions">Agreed decisions</a>
+      <a href="#send" data-i18n="Share answers">Share answers</a>
     </nav>
 
     <main class="main" id="page" data-answer-page>
@@ -276,35 +277,35 @@
       </header>
 
       <div class="data-error" id="data-error" role="alert" hidden></div>
-      <noscript><div class="data-error">หน้านี้แสดงเนื้อหาด้วย JavaScript กรุณาเปิด JavaScript</div></noscript>
+      <noscript><div class="data-error">Enable JavaScript to answer this form. / เปิด JavaScript เพื่อตอบแบบฟอร์ม</div></noscript>
 
       <section class="panel map-panel" id="map" hidden aria-labelledby="map-title">
-        <h2 id="map-title">ภาพรวมของหน้านี้</h2>
-        <nav class="flow map" id="map-flow" aria-label="ไปยังหัวข้อ"></nav>
+        <h2 id="map-title" data-i18n="Sections">Sections</h2>
+        <nav class="flow map" id="map-flow" aria-label="Go to a section" data-i18n-aria="Go to a section"></nav>
       </section>
 
       <section class="panel summary" aria-labelledby="sum-title">
-        <h2 id="sum-title">วิธีตอบ</h2>
+        <h2 id="sum-title" data-i18n="How to answer">How to answer</h2>
         <ol class="how">
-          <li>อ่านคำอธิบายและตัวอย่างของแต่ละข้อ แล้วตอบคำถามในกรอบสี</li>
-          <li>ตอบข้อที่มีป้าย “จำเป็นต้องตอบ” ให้ครบ ข้ออื่นตอบได้ตามต้องการ; คำถามต่อจะแสดงเมื่อเลือกคำตอบที่เกี่ยวข้อง</li>
-          <li>รายละเอียดทางเทคนิคอยู่ท้ายข้อ ข้ามส่วนนี้ได้</li>
-          <li>ไปที่ <a href="#send">ส่งคำตอบกลับ</a> แล้วคัดลอกคำตอบหรือดาวน์โหลดไฟล์ส่งให้<span class="recipient">ผู้ขอข้อมูล</span></li>
+          <li data-i18n="Read the context and answer the questions in the highlighted panels.">Read the context and answer the questions in the highlighted panels.</li>
+          <li data-i18n="Answer all required questions. Follow-up questions appear when relevant.">Answer all required questions. Follow-up questions appear when relevant.</li>
+          <li data-i18n="Expand the technical details when you need them.">Expand the technical details when you need them.</li>
+          <li><span data-i18n="Go to">Go to</span> <a href="#send" data-i18n="Share answers">Share answers</a> <span data-i18n="to copy or download your answers for">to copy or download your answers for</span> <span class="recipient">the requester</span>.</li>
         </ol>
         <table class="sum-table">
-          <thead><tr><th>หัวข้อ</th><th>จำนวนข้อ</th><th>ตอบแล้ว</th></tr></thead>
+          <thead><tr><th data-i18n="Section">Section</th><th data-i18n="Questions">Questions</th><th data-i18n="Answered">Answered</th></tr></thead>
           <tbody id="sum-rows"></tbody>
         </table>
         <p class="sum-foot" id="overall-progress"></p>
       </section>
 
       <section class="panel agreed" id="agreed" hidden aria-labelledby="agreed-title">
-        <h2 id="agreed-title">สิ่งที่ตกลงแล้ว</h2>
+        <h2 id="agreed-title" data-i18n="Agreed decisions">Agreed decisions</h2>
         <ul id="agreed-list"></ul>
       </section>
 
       <section class="panel agreed" id="informed" hidden aria-labelledby="informed-title">
-        <h2 id="informed-title">แจ้งให้ทราบ (ไม่ต้องตอบ)</h2>
+        <h2 id="informed-title" data-i18n="For information">For information</h2>
         <p class="sec-intro" id="informed-intro" hidden></p>
         <ul id="informed-list"></ul>
       </section>
@@ -312,16 +313,16 @@
       <div id="sections"></div>
 
       <section class="panel answer-tools" id="send" data-answer-toolbar hidden aria-labelledby="send-title">
-        <h2 id="send-title">ส่งคำตอบกลับ</h2>
-        <p class="answer-draft-label" data-answer-draft-label>บันทึกร่างในเครื่องนี้ — ยังไม่ได้ส่ง</p>
+        <h2 id="send-title" data-i18n="Share answers">Share answers</h2>
+        <p class="answer-draft-label" data-answer-draft-label data-i18n="Draft on this device">Draft on this device</p>
         <p class="answer-storage-note" data-answer-storage-note></p>
-        <p class="answer-storage-note">คำตอบเก็บไว้ในเบราว์เซอร์นี้เท่านั้น หน้านี้ไม่ส่งข้อมูลไปที่ใดเอง กด “คัดลอกคำตอบ” แล้ววางในอีเมลหรือแชต หรือดาวน์โหลดไฟล์ JSON ส่งให้<span class="recipient">ผู้ขอข้อมูล</span> ผู้ตอบหลายคนตอบคนละส่วนได้ แล้วส่งไฟล์ของแต่ละคน</p>
+        <p class="answer-storage-note"><span data-i18n="Answers stay in this browser. Copy or download them and send them to">Answers stay in this browser. Copy or download them and send them to</span> <span class="recipient">the requester</span>.</p>
         <div class="answer-actions">
-          <button class="answer-action primary" type="button" data-answer-copy>คัดลอกคำตอบ (Markdown)</button>
-          <button class="answer-action" type="button" data-answer-download>ดาวน์โหลดคำตอบ (JSON)</button>
-          <label class="answer-import">นำเข้าไฟล์คำตอบ (JSON)<input class="answer-file" type="file" accept="application/json,.json" data-answer-import></label>
+          <button class="answer-action primary" type="button" data-answer-copy data-i18n="Copy answers (Markdown)">Copy answers (Markdown)</button>
+          <button class="answer-action" type="button" data-answer-download data-i18n="Download answers (JSON)">Download answers (JSON)</button>
+          <label class="answer-import"><span data-i18n="Import answers (JSON)">Import answers (JSON)</span><input class="answer-file" type="file" accept="application/json,.json" data-answer-import></label>
         </div>
-        <textarea class="answer-manual-copy" rows="10" readonly hidden aria-label="ข้อความคำตอบสำหรับคัดลอกเอง" data-answer-manual-copy></textarea>
+        <textarea class="answer-manual-copy" rows="10" readonly hidden aria-label="Answers to copy manually" data-i18n-aria="Answers to copy manually" data-answer-manual-copy></textarea>
         <p class="answer-status" role="status" aria-live="polite" data-answer-status></p>
       </section>
 
@@ -331,6 +332,7 @@
 
   <script type="application/json" id="pack">{
  "meta": {
+  "locale": "th",
   "pageId": "example-office-move-2026-01",
   "revision": "2026-01-01-r1",
   "eyebrow": "ตัวอย่างบริษัท · ย้ายสำนักงาน",
@@ -449,6 +451,169 @@
   <script>
     (function () {
       "use strict";
+      var locale = "en";
+      var thai = {
+        "This page is missing data:": "ข้อมูลในหน้านี้ไม่ครบ:",
+        "Could not read the pack: ": "อ่านข้อมูลไม่ได้: ",
+        "The pack requires a meta object and sections and items arrays.": "pack ต้องมี meta, sections และ items ในรูปแบบ object / array ที่ถูกต้อง",
+        "the requester": "ผู้ขอข้อมูล",
+        "meta needs pageId, revision, and title.": "meta ต้องมี pageId, revision และ title",
+        "Provide at least one section and one item.": "ต้องมี sections และ items อย่างน้อยอย่างละ 1 รายการ",
+        "Each section must be an object.": "section แต่ละรายการต้องเป็น object",
+        "Each section needs a unique ID (letters, numbers, hyphen, or underscore) and a title.": "หัวข้อแต่ละรายการต้องมี id (ตัวอักษร/ตัวเลข/-/_) และ title ที่ไม่ซ้ำกัน",
+        " must be an object.": " ต้องเป็น object",
+        "Item ": "ข้อ ",
+        " — id must use kebab-case.": ": id ต้องเป็น kebab-case",
+        " — duplicate id.": ": id ซ้ำ",
+        " — ask and use are required.": ": ต้องมี ask และ use",
+        " — unknown section ": ": ไม่พบหัวข้อ ",
+        " — input.type is invalid or has no renderable answer.": ": input.type ไม่ถูกต้องหรือไม่มีคำตอบที่ render ได้",
+        " — input.options needs at least one option.": ": input.options ต้องมีอย่างน้อย 1 รายการ",
+        " — matrix requires rows and options.": ": matrix ต้องมี rows และ options",
+        "] must be an object.": "] ต้องเป็น object",
+        "] requires value and label.": "] ต้องมี value และ label",
+        " — duplicate option value ": ": option value ซ้ำ ",
+        " — each matrix row must be an object.": ": matrix row ต้องเป็น object",
+        " — matrix rows need a kebab-case id and a label.": ": matrix row ต้องมี id แบบ kebab-case และ label",
+        " — duplicate row id ": ": row id ซ้ำ ",
+        " — min must be between 0 and the number of options.": ": min ต้องอยู่ระหว่าง 0 กับจำนวนตัวเลือก",
+        " — max must be between 0 and the number of options.": ": max ต้องอยู่ระหว่าง 0 กับจำนวนตัวเลือก",
+        " — min must be at most max.": ": min ต้องไม่มากกว่า max",
+        " — scale requires valid min, max, and step values.": ": scale ต้องมี min, max และ step ที่ถูกต้อง",
+        " — number step must be greater than 0.": ": number step ต้องมากกว่า 0",
+        " — followUps must be an array.": ": followUps ต้องเป็น array",
+        " — each follow-up must be an object.": ": follow-up ต้องเป็น object",
+        " — a follow-up needs an id, label, and a text-short or text-long type.": ": follow-up ต้องมี id, label และ type text-short หรือ text-long",
+        " — follow-up when must match an option.": ": follow-up when ไม่ตรงกับ option ใด",
+        " — recommendation requires answer, label, reason, and selfCritique.": ": recommendation ต้องมี answer, label, reason และ selfCritique",
+        " — steps must contain at least one text entry.": ": steps ต้องเป็นรายการข้อความอย่างน้อย 1 ช่อง",
+        " — focus must be an index from 0 to ": ": focus ต้องเป็นลำดับ 0-",
+        " — changed must be a list of indexes from 0 to ": ": changed ต้องเป็นรายการลำดับ 0-",
+        " — missing ": ": ต้องมี ",
+        " — svg must be text.": ": ต้องมี svg เป็นข้อความ",
+        " — provide a valid <svg> element.": ": svg อ่านไม่ได้ (ต้องเป็น <svg> ที่ถูกต้อง)",
+        " — type must be flow, compare, or svg.": ": type ต้องเป็น flow, compare หรือ svg",
+        " choice ": " ตัวเลือก ",
+        " items": " ข้อ",
+        "Field or system": "ฟิลด์ / ระบบที่เกี่ยวข้อง",
+        "Current output": "สิ่งที่ระบบส่งตอนนี้",
+        "Source": "ที่มาของค่า",
+        "Setting name": "ชื่อค่าตั้งในระบบ",
+        "Technical details": "รายละเอียดทางเทคนิค",
+        " (changed)": " (เปลี่ยน)",
+        "Current": "ตอนนี้",
+        "With this option": "ถ้าเลือกข้อนี้",
+        "Details ": "รายละเอียด: ",
+        "Pros ": "ข้อดี: ",
+        "Limitations ": "ข้อจำกัด: ",
+        "What changes ": "ผลที่จะตามมา: ",
+        "Yes": "ใช่",
+        "No": "ไม่ใช่",
+        "Depends": "ขึ้นอยู่กับเงื่อนไข",
+        "Other": "อื่น ๆ",
+        "Options": "ตัวเลือก",
+        "Current behavior": "ระบบทำแบบนี้อยู่",
+        "Enter another answer": "ระบุคำตอบอื่น",
+        "(optional)": "(ไม่บังคับ)",
+        "Required": "จำเป็นต้องตอบ",
+        "Item": "รายการ",
+        "Context": "ข้อมูลประกอบ",
+        "Notes": "หมายเหตุรายรายการ",
+        "Note for ": "หมายเหตุของ ",
+        "Choose a level from ": "เลือกระดับ ",
+        " to ": " ถึง ",
+        "Use the arrows to reorder the items.": "ใช้ปุ่มขึ้นและลงเพื่อจัดลำดับรายการ",
+        "Move ": "เลื่อน ",
+        " up": " ขึ้น",
+        " down": " ลง",
+        "Recommendation ": "คำแนะนำ: ",
+        "Review the recommendation": "ทบทวนคำแนะนำ:",
+        "Use this recommendation": "ใช้คำแนะนำนี้",
+        "Additional notes": "หมายเหตุเพิ่มเติม",
+        "Primary respondent ": "ผู้ตอบหลัก: ",
+        "Unanswered": "ยังไม่ตอบ",
+        "Optional": "ไม่บังคับ",
+        "How the answer is used": "เมื่อได้คำตอบ:",
+        "Supporting information": "ข้อมูลประกอบ",
+        " items · Drafts stay in this browser.": " ข้อ · คำตอบในหน้านี้เป็นร่างในเครื่องของผู้อ่าน หน้านี้ไม่ส่งข้อมูลไปที่ใดเอง",
+        "The answer toolbar or inputs could not be displayed.": "ไม่พบแถบคำตอบหรือช่องคำตอบที่ render ได้",
+        "Draft storage is unavailable. Copy or download your answers before closing or reloading this tab.": "เบราว์เซอร์นี้เก็บร่างไม่ได้: คำตอบอยู่ในหน่วยความจำของแท็บนี้และจะหายเมื่อปิดหรือโหลดหน้าใหม่ คัดลอกหรือดาวน์โหลดก่อนปิด",
+        "Draft saved in this browser · ": "เก็บร่างไว้ใน localStorage ของอุปกรณ์นี้ · ",
+        " · Unsent": " · ยังไม่ได้ส่ง",
+        "Assign a unique rank to each item.": "อันดับแต่ละข้อไม่ซ้ำกัน กรุณาแก้ไข",
+        "Complete · Draft": "ตอบครบ · ร่าง",
+        "Answered · Optional": "ตอบแล้ว · ไม่บังคับ",
+        "Incomplete": "ยังไม่ครบ",
+        "Required complete ": "ข้อบังคับที่ตอบครบ ",
+        " · Optional answered ": " · ข้อไม่บังคับที่ตอบแล้ว ",
+        " (local draft)": " (ร่างในอุปกรณ์นี้ — ยังไม่ได้ส่ง)",
+        "Local storage could not save the draft. It will be lost if you close or reload this tab.": "localStorage บันทึกไม่ได้; คำตอบอยู่ในหน่วยความจำของแท็บนี้เท่านั้นและจะหายเมื่อปิดหรือโหลดหน้าใหม่",
+        "The draft is stored in this tab and will be lost if you close or reload it.": "บันทึกร่างในหน่วยความจำของแท็บนี้เท่านั้น; ยังไม่ได้ส่งและจะหายเมื่อปิดหรือโหลดหน้าใหม่",
+        " Found: ": " ตรวจพบ: ",
+        " and ": "; และอีก ",
+        " more": " รายการ",
+        "The file has no answer for question ": "ไฟล์ไม่มี question ID ",
+        " (existing answer kept)": " (คงคำตอบเดิมไว้)",
+        "Question text changed for ": "ข้อความคำถามเปลี่ยนหรือไม่ตรงกัน: ",
+        " (answer skipped)": " (ข้ามคำตอบนี้)",
+        "The current page has no question ": "ไม่พบ question ID ปัจจุบันของ ",
+        " (unmatched answer skipped)": " (ไม่ได้ผูกคำตอบเก่า)",
+        "Restored ": "กู้คืนร่าง ",
+        " answers from this device": " ข้อจากอุปกรณ์นี้",
+        "The saved draft belongs to another page or revision.": "ร่างเดิมมี page ID หรือ revision ไม่ตรง จึงไม่กู้คืนคำตอบเดิม",
+        "Could not read the saved draft. Answer again or import an exported JSON file.": "อ่านร่างเดิมไม่ได้; พิมพ์คำตอบใหม่หรือนำเข้าไฟล์ JSON ที่ส่งออกไว้",
+        "Carried over ": "ย้ายร่าง ",
+        " answers from revision ": " ข้อจาก revision ",
+        " with matching IDs and question text": " เฉพาะ question ID และข้อความที่ตรงกัน",
+        "Recommendation applied. Review the draft before sharing it.": "ใช้คำแนะนำแล้ว; โปรดตรวจคำตอบอีกครั้ง คำตอบยังเป็นร่างในอุปกรณ์นี้และยังไม่ได้ส่ง",
+        "Unselected": "ยังไม่เลือก",
+        "Other answer: ": "ระบุ: ",
+        "Note: ": "หมายเหตุ: ",
+        "# Answers for ": "# คำตอบ: ",
+        "Question: ": "คำถาม: ",
+        "Answer:\n": "คำตอบ:\n",
+        "Status: local draft. Share it when ready.": "สถานะ: ร่างในอุปกรณ์นี้ — ยังไม่ได้ส่งและไม่ได้อัปเดต Tracker ภายนอก",
+        "Automatic copying is unavailable. Press Ctrl+C or ⌘C to copy the selected answers.": "คัดลอกอัตโนมัติไม่ได้; ข้อความถูกเลือกไว้ในช่องแล้ว กด Ctrl+C หรือ ⌘C คำตอบยังไม่ได้ส่ง",
+        "Answer a question before copying.": "ยังไม่มีคำตอบให้คัดลอก",
+        "Markdown copied. Share it when ready.": "คัดลอก Markdown แล้ว — คำตอบยังไม่ได้ส่งและไม่ได้อัปเดต Tracker ภายนอก",
+        "If pasting fails, copy the answers from this box.": "ถ้าวางไม่ได้ ให้คัดลอกจากกล่องนี้",
+        "Local draft": "ร่างในอุปกรณ์นี้ — ยังไม่ได้ส่ง",
+        "JSON downloaded. Share it when ready.": "ดาวน์โหลด JSON แล้ว — ไฟล์นี้เป็นร่างในอุปกรณ์นี้และยังไม่ได้ส่ง",
+        "Unsupported answer file format.": "รูปแบบไฟล์ไม่ถูกต้อง",
+        "The file belongs to ": "นำเข้าไม่ได้: page ID/revision ในไฟล์ (",
+        ". This page is ": ") ไม่ตรงกับหน้านี้ (",
+        ". Existing answers were kept.": ") จึงไม่เปลี่ยนคำตอบเดิม",
+        "A record has no question ID": "มีรายการที่ไม่มี question ID",
+        "Duplicate question ID: ": "question ID ซ้ำ: ",
+        "Imported ": "นำเข้าคำตอบที่ตรงกัน ",
+        " answers": " ข้อ",
+        " · Local draft": " · คำตอบยังเป็นร่างในอุปกรณ์นี้และยังไม่ได้ส่ง",
+        "Could not read the JSON file: ": "อ่านไฟล์ JSON ไม่ได้: ",
+        "On this page": "สารบัญ",
+        "Overview": "ภาพรวม",
+        "Agreed decisions": "สิ่งที่ตกลงแล้ว",
+        "Share answers": "ส่งคำตอบกลับ",
+        "Sections": "ภาพรวมของหน้านี้",
+        "How to answer": "วิธีตอบ",
+        "Read the context and answer the questions in the highlighted panels.": "อ่านคำอธิบายและตัวอย่างของแต่ละข้อ แล้วตอบคำถามในกรอบสี",
+        "Answer all required questions. Follow-up questions appear when relevant.": "ตอบข้อที่มีป้าย “จำเป็นต้องตอบ” ให้ครบ ข้ออื่นตอบได้ตามต้องการ; คำถามต่อจะแสดงเมื่อเลือกคำตอบที่เกี่ยวข้อง",
+        "Expand the technical details when you need them.": "รายละเอียดทางเทคนิคอยู่ท้ายข้อ ข้ามส่วนนี้ได้",
+        "Section": "หัวข้อ",
+        "Questions": "จำนวนข้อ",
+        "Answered": "ตอบแล้ว",
+        "For information": "แจ้งให้ทราบ (ไม่ต้องตอบ)",
+        "Draft on this device": "บันทึกร่างในเครื่องนี้ — ยังไม่ได้ส่ง",
+        "Copy answers (Markdown)": "คัดลอกคำตอบ (Markdown)",
+        "Download answers (JSON)": "ดาวน์โหลดคำตอบ (JSON)",
+        "Import answers (JSON)": "นำเข้าไฟล์คำตอบ (JSON)",
+        "Page navigation": "ทางลัดในหน้านี้",
+        "Go to a section": "ไปยังหัวข้อ",
+        "Answers to copy manually": "ข้อความคำตอบสำหรับคัดลอกเอง",
+        "Go to": "ไปที่",
+        "to copy or download your answers for": "แล้วคัดลอกคำตอบหรือดาวน์โหลดไฟล์ส่งให้",
+        "Answers stay in this browser. Copy or download them and send them to": "คำตอบเก็บไว้ในเบราว์เซอร์นี้เท่านั้น คัดลอกหรือดาวน์โหลดแล้วส่งให้"
+      };
+      function ui(label) { return locale === "th" && Object.prototype.hasOwnProperty.call(thai, label) ? thai[label] : label; }
       var errorBox = document.getElementById("data-error");
       var KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
       function esc(t) { return String(t == null ? "" : t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -456,22 +621,30 @@
       function plain(t) { return String(t || "").replace(/`/g, ""); }
       function showErrors(list) {
         errorBox.hidden = false;
-        errorBox.innerHTML = "<strong>ข้อมูลในหน้านี้ไม่ครบ:</strong><ul>" + list.map(function (m) { return "<li>" + esc(m) + "</li>"; }).join("") + "</ul>";
+        errorBox.innerHTML = ("<strong>" + ui("This page is missing data:") + "</strong><ul>") + list.map(function (m) { return "<li>" + esc(m) + "</li>"; }).join("") + "</ul>";
       }
 
       var pack;
       try { pack = JSON.parse(document.getElementById("pack").textContent); }
-      catch (e) { showErrors(["อ่านข้อมูลไม่ได้: " + e.message]); return; }
+      catch (e) { showErrors([ui("Could not read the pack: ") + e.message]); return; }
       if (!pack || typeof pack !== "object" || !pack.meta || !Array.isArray(pack.sections) || !Array.isArray(pack.items)) {
-        showErrors(["pack ต้องมี meta, sections และ items ในรูปแบบ object / array ที่ถูกต้อง"]);
+        showErrors([ui("The pack requires a meta object and sections and items arrays.")]);
         return;
       }
       var meta = pack.meta, sections = pack.sections, items = pack.items;
+      locale = /^th(?:[-_]|$)/i.test(meta.locale || "") ? "th" : "en";
+      document.documentElement.lang = locale;
+      document.querySelectorAll("[data-i18n]").forEach(function (node) {
+        node.textContent = ui(node.getAttribute("data-i18n"));
+      });
+      document.querySelectorAll("[data-i18n-aria]").forEach(function (node) {
+        node.setAttribute("aria-label", ui(node.getAttribute("data-i18n-aria")));
+      });
       var page = document.getElementById("page");
       page.setAttribute("data-page-id", meta.pageId);
       page.setAttribute("data-revision", meta.revision);
       var pageId = meta.pageId, revision = meta.revision;
-      var recipient = meta.recipient || "ผู้ขอข้อมูล";
+      var recipient = meta.recipient || ui("the requester");
       Array.prototype.forEach.call(document.querySelectorAll(".recipient"), function (n) { n.textContent = recipient; });
       function setOptional(id, text, asHtml) {
         var n = document.getElementById(id);
@@ -494,67 +667,67 @@
 
       // ---- validate ----
       var problems = [], seen = Object.create(null), allowedTypes = ["single", "multiple", "choice-other", "text-short", "text-long", "yes-no-depends", "number", "scale", "date", "ordering", "matrix"];
-      if (!meta || !meta.pageId || !meta.revision || !meta.title) problems.push("meta ต้องมี pageId, revision และ title");
-      if (!Array.isArray(sections) || !sections.length || !Array.isArray(items) || !items.length) problems.push("ต้องมี sections และ items อย่างน้อยอย่างละ 1 รายการ");
+      if (!meta || !meta.pageId || !meta.revision || !meta.title) problems.push(ui("meta needs pageId, revision, and title."));
+      if (!Array.isArray(sections) || !sections.length || !Array.isArray(items) || !items.length) problems.push(ui("Provide at least one section and one item."));
       sections.forEach(function (s) {
-        if (!s || typeof s !== "object") { problems.push("section แต่ละรายการต้องเป็น object"); return; }
-        if (!s.id || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(String(s.id)) || !s.title || seen["section::" + s.id]) problems.push("หัวข้อแต่ละรายการต้องมี id (ตัวอักษร/ตัวเลข/-/_) และ title ที่ไม่ซ้ำกัน");
+        if (!s || typeof s !== "object") { problems.push(ui("Each section must be an object.")); return; }
+        if (!s.id || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(String(s.id)) || !s.title || seen["section::" + s.id]) problems.push(ui("Each section needs a unique ID (letters, numbers, hyphen, or underscore) and a title."));
         seen["section::" + s.id] = true;
       });
       items.forEach(function (q, i) {
-        if (!q || typeof q !== "object") { problems.push("item " + (i + 1) + " ต้องเป็น object"); return; }
-        var where = "ข้อ " + (i + 1) + " (" + (q.id || "?") + ")", spec = inputSpec(q);
+        if (!q || typeof q !== "object") { problems.push("item " + (i + 1) + ui(" must be an object.")); return; }
+        var where = ui("Item ") + (i + 1) + " (" + (q.id || "?") + ")", spec = inputSpec(q);
         q._input = spec;
-        if (!KEBAB.test(q.id || "")) problems.push(where + ": id ต้องเป็น kebab-case");
-        else if (seen["item::" + q.id]) problems.push(where + ": id ซ้ำ");
+        if (!KEBAB.test(q.id || "")) problems.push(where + ui(" — id must use kebab-case."));
+        else if (seen["item::" + q.id]) problems.push(where + ui(" — duplicate id."));
         seen["item::" + q.id] = true;
-        if (!q.ask || !q.use) problems.push(where + ": ต้องมี ask และ use");
-        if (!sections.some(function (s) { return s && s.id === q.section; })) problems.push(where + ": ไม่พบหัวข้อ " + q.section);
-        if (!spec || allowedTypes.indexOf(spec.type) < 0) { problems.push(where + ": input.type ไม่ถูกต้องหรือไม่มีคำตอบที่ render ได้"); return; }
-        if (["single", "multiple", "choice-other", "ordering"].indexOf(spec.type) >= 0 && (!Array.isArray(spec.options) || !spec.options.length)) problems.push(where + ": input.options ต้องมีอย่างน้อย 1 รายการ");
-        if (spec.type === "matrix" && (!Array.isArray(spec.rows) || !spec.rows.length || !Array.isArray(spec.options) || !spec.options.length)) problems.push(where + ": matrix ต้องมี rows และ options");
+        if (!q.ask || !q.use) problems.push(where + ui(" — ask and use are required."));
+        if (!sections.some(function (s) { return s && s.id === q.section; })) problems.push(where + ui(" — unknown section ") + q.section);
+        if (!spec || allowedTypes.indexOf(spec.type) < 0) { problems.push(where + ui(" — input.type is invalid or has no renderable answer.")); return; }
+        if (["single", "multiple", "choice-other", "ordering"].indexOf(spec.type) >= 0 && (!Array.isArray(spec.options) || !spec.options.length)) problems.push(where + ui(" — input.options needs at least one option."));
+        if (spec.type === "matrix" && (!Array.isArray(spec.rows) || !spec.rows.length || !Array.isArray(spec.options) || !spec.options.length)) problems.push(where + ui(" — matrix requires rows and options."));
         (Array.isArray(spec.options) ? spec.options : []).forEach(function (o, n) {
-          if (!o || typeof o !== "object") { problems.push(where + ": options[" + n + "] ต้องเป็น object"); return; }
-          if (o.value == null || !o.label) problems.push(where + ": options[" + n + "] ต้องมี value และ label");
-          if ((spec.options || []).slice(0, n).some(function (prev) { return String(prev.value) === String(o.value); })) problems.push(where + ": option value ซ้ำ " + o.value);
+          if (!o || typeof o !== "object") { problems.push(where + ": options[" + n + ui("] must be an object.")); return; }
+          if (o.value == null || !o.label) problems.push(where + ": options[" + n + ui("] requires value and label."));
+          if ((spec.options || []).slice(0, n).some(function (prev) { return String(prev.value) === String(o.value); })) problems.push(where + ui(" — duplicate option value ") + o.value);
         });
         (Array.isArray(spec.rows) ? spec.rows : []).forEach(function (r) {
-          if (!r || typeof r !== "object") { problems.push(where + ": matrix row ต้องเป็น object"); return; }
-          if (!KEBAB.test(r.id || "") || !r.label) problems.push(where + ": matrix row ต้องมี id แบบ kebab-case และ label");
-          else if (seen[q.id + "::" + r.id]) problems.push(where + ": row id ซ้ำ " + r.id);
+          if (!r || typeof r !== "object") { problems.push(where + ui(" — each matrix row must be an object.")); return; }
+          if (!KEBAB.test(r.id || "") || !r.label) problems.push(where + ui(" — matrix rows need a kebab-case id and a label."));
+          else if (seen[q.id + "::" + r.id]) problems.push(where + ui(" — duplicate row id ") + r.id);
           seen[q.id + "::" + r.id] = true;
         });
         if (spec.type === "multiple") {
           var optionCount = Array.isArray(spec.options) ? spec.options.length : 0;
-          if (spec.min != null && (Number(spec.min) < 0 || Number(spec.min) > optionCount)) problems.push(where + ": min ต้องอยู่ระหว่าง 0 กับจำนวนตัวเลือก");
-          if (spec.max != null && (Number(spec.max) < 0 || Number(spec.max) > optionCount)) problems.push(where + ": max ต้องอยู่ระหว่าง 0 กับจำนวนตัวเลือก");
-          if (spec.min != null && spec.max != null && Number(spec.min) > Number(spec.max)) problems.push(where + ": min ต้องไม่มากกว่า max");
+          if (spec.min != null && (Number(spec.min) < 0 || Number(spec.min) > optionCount)) problems.push(where + ui(" — min must be between 0 and the number of options."));
+          if (spec.max != null && (Number(spec.max) < 0 || Number(spec.max) > optionCount)) problems.push(where + ui(" — max must be between 0 and the number of options."));
+          if (spec.min != null && spec.max != null && Number(spec.min) > Number(spec.max)) problems.push(where + ui(" — min must be at most max."));
         }
-        if (spec.type === "scale" && (!(Number(spec.max) >= Number(spec.min)) || Number(spec.step || 1) <= 0)) problems.push(where + ": scale ต้องมี min, max และ step ที่ถูกต้อง");
-        if (spec.type === "number" && Number(spec.step || 1) <= 0) problems.push(where + ": number step ต้องมากกว่า 0");
-        if (spec.followUps != null && !Array.isArray(spec.followUps)) problems.push(where + ": followUps ต้องเป็น array");
+        if (spec.type === "scale" && (!(Number(spec.max) >= Number(spec.min)) || Number(spec.step || 1) <= 0)) problems.push(where + ui(" — scale requires valid min, max, and step values."));
+        if (spec.type === "number" && Number(spec.step || 1) <= 0) problems.push(where + ui(" — number step must be greater than 0."));
+        if (spec.followUps != null && !Array.isArray(spec.followUps)) problems.push(where + ui(" — followUps must be an array."));
         (Array.isArray(spec.followUps) ? spec.followUps : []).forEach(function (f) {
-          if (!f || typeof f !== "object") { problems.push(where + ": follow-up ต้องเป็น object"); return; }
-          if (!KEBAB.test(f.id || "") || !f.label || ["text-short", "text-long"].indexOf(f.type || "text-long") < 0) problems.push(where + ": follow-up ต้องมี id, label และ type text-short หรือ text-long");
-          if (choiceValues(spec).indexOf(String(f.when)) < 0 && f.when !== "__other__") problems.push(where + ": follow-up when ไม่ตรงกับ option ใด");
+          if (!f || typeof f !== "object") { problems.push(where + ui(" — each follow-up must be an object.")); return; }
+          if (!KEBAB.test(f.id || "") || !f.label || ["text-short", "text-long"].indexOf(f.type || "text-long") < 0) problems.push(where + ui(" — a follow-up needs an id, label, and a text-short or text-long type."));
+          if (choiceValues(spec).indexOf(String(f.when)) < 0 && f.when !== "__other__") problems.push(where + ui(" — follow-up when must match an option."));
         });
-        if (q.recommendation && (q.recommendation.answer === undefined || !q.recommendation.label || !q.recommendation.reason || !q.recommendation.selfCritique)) problems.push(where + ": recommendation ต้องมี answer, label, reason และ selfCritique");
+        if (q.recommendation && (q.recommendation.answer === undefined || !q.recommendation.label || !q.recommendation.reason || !q.recommendation.selfCritique)) problems.push(where + ui(" — recommendation requires answer, label, reason, and selfCritique."));
       });
       if (problems.length) { showErrors(problems); return; }
       // ---- figures ----
       var svgNodes = Object.create(null);
       function stepsProblem(st, where) {
-        if (!Array.isArray(st) || !st.length || st.some(function (x) { return typeof x !== "string" || !x; })) return where + ": steps ต้องเป็นรายการข้อความอย่างน้อย 1 ช่อง";
+        if (!Array.isArray(st) || !st.length || st.some(function (x) { return typeof x !== "string" || !x; })) return where + ui(" — steps must contain at least one text entry.");
         return "";
       }
       function indexProblem(f, where) {
         var n = (f.steps || []).length;
-        if (f.focus != null && !(Number.isInteger(f.focus) && f.focus >= 0 && f.focus < n)) return where + ": focus ต้องเป็นลำดับ 0-" + (n - 1);
-        if (f.changed != null && !(Array.isArray(f.changed) && f.changed.every(function (i) { return Number.isInteger(i) && i >= 0 && i < n; }))) return where + ": changed ต้องเป็นรายการลำดับ 0-" + (n - 1);
+        if (f.focus != null && !(Number.isInteger(f.focus) && f.focus >= 0 && f.focus < n)) return where + ui(" — focus must be an index from 0 to ") + (n - 1);
+        if (f.changed != null && !(Array.isArray(f.changed) && f.changed.every(function (i) { return Number.isInteger(i) && i >= 0 && i < n; }))) return where + ui(" — changed must be a list of indexes from 0 to ") + (n - 1);
         return "";
       }
       function flowProblem(f, where) { return stepsProblem(f.steps, where) || indexProblem(f, where); }
-      // Strip active content from a pre-rendered SVG string. Returns an element or null when it is not valid SVG.
+      // Render sanitized SVG as an image so its styles and DOM stay inside the figure.
       function cleanSvg(src) {
         var doc = new DOMParser().parseFromString(String(src), "image/svg+xml");
         var root = doc.documentElement;
@@ -585,22 +758,25 @@
           if (el.localName.toLowerCase() === "style") el.textContent = cleanCss(el.textContent);
           cleanAttrs(el);
         });
-        return document.importNode(root, true);
+        var image = document.createElement("img");
+        image.alt = "";
+        image.src = "data:image/svg+xml," + encodeURIComponent(new XMLSerializer().serializeToString(root));
+        return image;
       }
       items.forEach(function (q, i) {
-        var where = "ข้อ " + (i + 1) + " (" + q.id + ") figure", f = q.figure, m;
+        var where = ui("Item ") + (i + 1) + " (" + q.id + ") figure", f = q.figure, m;
         if (f) {
           if (f.type === "flow") m = flowProblem(f, where);
           else if (f.type === "compare") {
-            m = ["before", "after"].map(function (k) { return f[k] ? flowProblem(f[k], where + "." + k) : where + ": ต้องมี " + k; }).filter(Boolean)[0];
+            m = ["before", "after"].map(function (k) { return f[k] ? flowProblem(f[k], where + "." + k) : where + ui(" — missing ") + k; }).filter(Boolean)[0];
           } else if (f.type === "svg") {
-            if (typeof f.svg !== "string" || !f.svg) m = where + ": ต้องมี svg เป็นข้อความ";
-            else if (!(svgNodes[q.id] = cleanSvg(f.svg))) m = where + ": svg อ่านไม่ได้ (ต้องเป็น <svg> ที่ถูกต้อง)";
-          } else m = where + ": type ต้องเป็น flow, compare หรือ svg";
+            if (typeof f.svg !== "string" || !f.svg) m = where + ui(" — svg must be text.");
+            else if (!(svgNodes[q.id] = cleanSvg(f.svg))) m = where + ui(" — provide a valid <svg> element.");
+          } else m = where + ui(" — type must be flow, compare, or svg.");
           if (m) problems.push(m);
         }
         (q._input && Array.isArray(q._input.options) ? q._input.options : []).forEach(function (o) {
-          if (o.figure && (m = flowProblem(o.figure, "ข้อ " + (i + 1) + " ตัวเลือก " + o.value + " figure"))) problems.push(m);
+          if (o.figure && (m = flowProblem(o.figure, ui("Item ") + (i + 1) + ui(" choice ") + o.value + " figure"))) problems.push(m);
         });
       });
       if (problems.length) { showErrors(problems); return; }
@@ -636,15 +812,15 @@
       }).join("");
       document.getElementById("sum-rows").innerHTML = sections.map(function (s) {
         var sid = esc(s.id);
-        return '<tr><td><a href="#sec-' + sid + '">' + sid + ". " + esc(s.title) + "</a></td><td>" + bySection[s.id].length + ' ข้อ</td><td><span class="badge wait" data-sec-badge="' + sid + '">0/' + bySection[s.id].length + "</span></td></tr>";
+        return '<tr><td><a href="#sec-' + sid + '">' + sid + ". " + esc(s.title) + "</a></td><td>" + bySection[s.id].length + (ui(" items") + '</td><td><span class="badge wait" data-sec-badge="') + sid + '">0/' + bySection[s.id].length + "</span></td></tr>";
       }).join("");
 
       function facts(q) {
         var rows = [];
-        if (q.field) rows.push([esc(meta.fieldLabel || "ฟิลด์ / ระบบที่เกี่ยวข้อง"), q.field]);
-        if (q.now) rows.push(["สิ่งที่ระบบส่งตอนนี้", q.now]);
-        if (q.source) rows.push(["ที่มาของค่า", q.source]);
-        if (q.key) rows.push(["ชื่อค่าตั้งในระบบ", "`" + q.key + "`"]);
+        if (q.field) rows.push([esc(meta.fieldLabel || ui("Field or system")), q.field]);
+        if (q.now) rows.push([ui("Current output"), q.now]);
+        if (q.source) rows.push([ui("Source"), q.source]);
+        if (q.key) rows.push([ui("Setting name"), "`" + q.key + "`"]);
         if (!rows.length) return "";
         return '<dl class="facts">' + rows.map(function (r) { return "<dt>" + r[0] + "</dt><dd>" + fmt(r[1]) + "</dd>"; }).join("") + "</dl>";
       }
@@ -658,13 +834,13 @@
       function tech(q) {
         var f = facts(q);
         if (!f) return "";
-        return '<details class="evidence tech"><summary>' + esc(meta.techTitle || "รายละเอียดทางเทคนิค") + '</summary><div class="detail-body">' + f + "</div></details>";
+        return '<details class="evidence tech"><summary>' + esc(meta.techTitle || ui("Technical details")) + '</summary><div class="detail-body">' + f + "</div></details>";
       }
       function flowHtml(f, extra) {
         var changed = f.changed || [];
         return '<div class="flow' + (extra ? " " + extra : "") + '">' + (f.steps || []).map(function (st, i) {
           var focus = f.focus === i, ch = changed.indexOf(i) >= 0;
-          return (i ? '<span class="a" aria-hidden="true">→</span>' : "") + '<span class="n' + (focus ? " focus" : "") + (ch ? " changed" : "") + '"' + (focus ? ' aria-current="step"' : "") + ">" + fmt(st) + (ch ? '<span class="sr-only"> (เปลี่ยน)</span>' : "") + "</span>";
+          return (i ? '<span class="a" aria-hidden="true">→</span>' : "") + '<span class="n' + (focus ? " focus" : "") + (ch ? " changed" : "") + '"' + (focus ? ' aria-current="step"' : "") + ">" + fmt(st) + (ch ? ('<span class="sr-only">' + ui(" (changed)") + '</span>') : "") + "</span>";
         }).join("") + "</div>";
       }
       function figureHtml(q) {
@@ -673,7 +849,7 @@
         var body = "";
         if (f.type === "flow") body = flowHtml(f);
         else if (f.type === "compare") {
-          body = '<div class="compare">' + [["before", "ตอนนี้"], ["after", "ถ้าเลือกข้อนี้"]].map(function (k) {
+          body = '<div class="compare">' + [["before", ui("Current")], ["after", ui("With this option")]].map(function (k) {
             var side = f[k[0]];
             return "<div><h4>" + esc(side.title || k[1]) + "</h4>" + flowHtml(side) + "</div>";
           }).join("") + "</div>";
@@ -682,28 +858,28 @@
       }
       function optionDetails(o) {
         var parts = [];
-        if (o.detail) parts.push("รายละเอียด: " + fmt(o.detail));
-        if (o.pros) parts.push("ข้อดี: " + fmt(o.pros));
-        if (o.cons) parts.push("ข้อจำกัด: " + fmt(o.cons));
-        if (o.consequence) parts.push("ผลที่จะตามมา: " + fmt(o.consequence));
+        if (o.detail) parts.push(ui("Details ") + fmt(o.detail));
+        if (o.pros) parts.push(ui("Pros ") + fmt(o.pros));
+        if (o.cons) parts.push(ui("Limitations ") + fmt(o.cons));
+        if (o.consequence) parts.push(ui("What changes ") + fmt(o.consequence));
         return parts.length ? '<span class="opt-detail">' + parts.map(function (p) { return "<p>" + p + "</p>"; }).join("") + "</span>" : "";
       }
       function renderChoice(q, spec, type) {
         var choices = spec.type === "yes-no-depends" ? [
-          { value: "yes", label: spec.labels && spec.labels.yes || "ใช่" },
-          { value: "no", label: spec.labels && spec.labels.no || "ไม่ใช่" },
-          { value: "depends", label: spec.labels && spec.labels.depends || "ขึ้นอยู่กับเงื่อนไข" }
+          { value: "yes", label: spec.labels && spec.labels.yes || ui("Yes") },
+          { value: "no", label: spec.labels && spec.labels.no || ui("No") },
+          { value: "depends", label: spec.labels && spec.labels.depends || ui("Depends") }
         ] : spec.options.slice();
         var other = spec.type === "choice-other" ? (typeof spec.other === "object" ? spec.other : {}) : null;
-        if (other) choices.push({ value: "__other__", label: other.label || spec.otherLabel || "อื่น ๆ" });
+        if (other) choices.push({ value: "__other__", label: other.label || spec.otherLabel || ui("Other") });
         var isMulti = type === "checkbox", hasFig = choices.some(function (o) { return o.figure; });
-        var html = '<fieldset class="options' + (hasFig ? " has-fig" : "") + '"><legend class="sr-only">ตัวเลือก</legend>' + choices.map(function (o) {
+        var html = '<fieldset class="options' + (hasFig ? " has-fig" : "") + ('"><legend class="sr-only">' + ui("Options") + '</legend>') + choices.map(function (o) {
           var kind = isMulti ? "checkbox" : "radio";
           return '<label class="option"><input type="' + kind + '" name="answer-' + esc(q.id) + '" value="' + esc(o.value) + '" data-main-choice' + (isMulti ? "" : (requiredFlag(q) ? " required" : "")) + '>' +
-            '<span class="opt-head">' + fmt(o.label) + (o.current ? '<span class="cur">ระบบทำแบบนี้อยู่</span>' : "") + "</span>" + optionDetails(o) +
+            '<span class="opt-head">' + fmt(o.label) + (o.current ? ('<span class="cur">' + ui("Current behavior") + '</span>') : "") + "</span>" + optionDetails(o) +
             (o.figure ? '<span class="opt-fig">' + flowHtml(o.figure) + "</span>" : "") + "</label>";
         }).join("") + "</fieldset>";
-        if (other) html += '<div class="choice-other" data-other-wrap hidden><label class="note-label">' + esc(other.prompt || "ระบุคำตอบอื่น") + '</label><input class="answer-input" type="text" data-other-text' + (other.required ? " required" : "") + ' placeholder="' + esc(other.placeholder || "") + '"></div>';
+        if (other) html += '<div class="choice-other" data-other-wrap hidden><label class="note-label">' + esc(other.prompt || ui("Enter another answer")) + '</label><input class="answer-input" type="text" data-other-text' + (other.required ? " required" : "") + ' placeholder="' + esc(other.placeholder || "") + '"></div>';
         return html;
       }
       function renderFollowUps(spec) {
@@ -711,18 +887,18 @@
           var type = f.type || "text-long", id = "fu-" + f.id, control = type === "text-short"
             ? '<input class="answer-input" id="' + esc(id) + '" type="text" data-followup-answer="' + esc(f.id) + '"' + (f.required === false ? "" : " required") + ' placeholder="' + esc(f.placeholder || "") + '">'
             : '<textarea class="answer-input" id="' + esc(id) + '" rows="3" data-followup-answer="' + esc(f.id) + '"' + (f.required === false ? "" : " required") + ' placeholder="' + esc(f.placeholder || "") + '"></textarea>';
-          return '<div class="conditional-answer" data-followup="' + esc(f.id) + '" data-when="' + esc(f.when) + '" hidden><label class="note-label" for="' + esc(id) + '">' + fmt(f.label) + (f.required === false ? ' <span class="answer-meta">(ไม่บังคับ)</span>' : ' <span class="required-mark">จำเป็นต้องตอบ</span>') + '</label>' + control + '</div>';
+          return '<div class="conditional-answer" data-followup="' + esc(f.id) + '" data-when="' + esc(f.when) + '" hidden><label class="note-label" for="' + esc(id) + '">' + fmt(f.label) + (f.required === false ? (' <span class="answer-meta">' + ui("(optional)") + '</span>') : (' <span class="required-mark">' + ui("Required") + '</span>')) + '</label>' + control + '</div>';
         }).join("");
       }
       function renderMatrix(q, spec) {
-        var head = spec.rowHead || q.rowHead || ["รายการ", "ข้อมูลประกอบ"], rowNote = spec.rowNote || q.rowNote;
+        var head = spec.rowHead || q.rowHead || [ui("Item"), ui("Context")], rowNote = spec.rowNote || q.rowNote;
         return '<div class="table-wrap"><div class="table-scroll"><table class="rows"><caption class="sr-only">' + esc(plain(q.title)) + "</caption>" +
-          '<thead><tr><th>#</th><th>' + fmt(head[0]) + '</th><th>' + fmt(head[1]) + '</th>' + spec.options.map(function (c) { return '<th>' + fmt(c.label) + optionDetails(c) + '</th>'; }).join("") + (rowNote ? '<th>หมายเหตุรายรายการ</th>' : "") + "</tr></thead><tbody>" +
+          '<thead><tr><th>#</th><th>' + fmt(head[0]) + '</th><th>' + fmt(head[1]) + '</th>' + spec.options.map(function (c) { return '<th>' + fmt(c.label) + optionDetails(c) + '</th>'; }).join("") + (rowNote ? ('<th>' + ui("Notes") + '</th>') : "") + "</tr></thead><tbody>" +
           spec.rows.map(function (r, n) {
             var nid = "mn-" + q.id + "-" + r.id;
             return '<tr data-matrix-row="' + esc(r.id) + '"><td class="row-num">' + (n + 1) + '</td><td class="row-label">' + fmt(r.label) + '</td><td class="row-detail">' + fmt(r.detail || "") + '</td>' +
               spec.options.map(function (c) { return '<td><label><input type="radio" name="matrix-' + esc(q.id) + "-" + esc(r.id) + '" value="' + esc(c.value) + '" data-matrix-choice="' + esc(r.id) + '" data-label="' + esc(plain(c.label)) + '"' + (requiredFlag(q) ? " required" : "") + '> ' + fmt(c.label) + '</label></td>'; }).join("") +
-              (rowNote ? '<td><label class="sr-only" for="' + esc(nid) + '">หมายเหตุของ ' + esc(plain(r.label)) + '</label><textarea class="row-note" id="' + esc(nid) + '" rows="1" data-matrix-note="' + esc(r.id) + '"></textarea></td>' : "") + '</tr>';
+              (rowNote ? '<td><label class="sr-only" for="' + esc(nid) + ('">' + ui("Note for ")) + esc(plain(r.label)) + '</label><textarea class="row-note" id="' + esc(nid) + '" rows="1" data-matrix-note="' + esc(r.id) + '"></textarea></td>' : "") + '</tr>';
           }).join("") + '</tbody></table></div></div>';
       }
       function renderInput(q) {
@@ -735,38 +911,38 @@
         if (type === "date") return '<input class="answer-input" type="date" data-main-value' + (requiredFlag(q) ? " required" : "") + (spec.min ? ' min="' + esc(spec.min) + '"' : "") + (spec.max ? ' max="' + esc(spec.max) + '"' : "") + '>';
         if (type === "scale") {
           var min = Number(spec.min), max = Number(spec.max), step = Number(spec.step || 1), count = Math.floor((max - min) / step) + 1;
-          if (count <= 15) return '<fieldset class="scale-options"><legend class="sr-only">เลือกระดับ ' + min + " ถึง " + max + "</legend>" + Array.from({ length: count }, function (_, i) { var value = min + i * step, label = spec.labels && spec.labels[String(value)]; return '<label><input type="radio" name="answer-' + esc(q.id) + '" value="' + value + '" data-main-choice' + (requiredFlag(q) ? " required" : "") + '> ' + value + (label ? '<span class="answer-meta">' + fmt(label) + '</span>' : "") + '</label>'; }).join("") + '</fieldset>';
+          if (count <= 15) return ('<fieldset class="scale-options"><legend class="sr-only">' + ui("Choose a level from ")) + min + ui(" to ") + max + "</legend>" + Array.from({ length: count }, function (_, i) { var value = min + i * step, label = spec.labels && spec.labels[String(value)]; return '<label><input type="radio" name="answer-' + esc(q.id) + '" value="' + value + '" data-main-choice' + (requiredFlag(q) ? " required" : "") + '> ' + value + (label ? '<span class="answer-meta">' + fmt(label) + '</span>' : "") + '</label>'; }).join("") + '</fieldset>';
           return '<input class="answer-input" type="number" data-main-value' + (requiredFlag(q) ? " required" : "") + ' min="' + min + '" max="' + max + '" step="' + step + '">';
         }
-        if (type === "ordering") return '<p class="answer-help">ใช้ปุ่มขึ้นและลงเพื่อจัดลำดับรายการ</p><div class="ordering-list">' + spec.options.map(function (o) { return '<div class="ordering-row" data-order-row><span>' + fmt(o.label) + '</span><input type="hidden" data-rank-id="' + esc(o.value) + '" value=""><span class="ordering-actions"><button type="button" data-move="up" aria-label="เลื่อน ' + esc(plain(o.label)) + ' ขึ้น">↑</button><button type="button" data-move="down" aria-label="เลื่อน ' + esc(plain(o.label)) + ' ลง">↓</button></span></div>'; }).join("") + '</div><p class="rank-status" data-rank-status></p>';
+        if (type === "ordering") return ('<p class="answer-help">' + ui("Use the arrows to reorder the items.") + '</p><div class="ordering-list">') + spec.options.map(function (o) { return '<div class="ordering-row" data-order-row><span>' + fmt(o.label) + '</span><input type="hidden" data-rank-id="' + esc(o.value) + ('" value=""><span class="ordering-actions"><button type="button" data-move="up" aria-label="' + ui("Move ")) + esc(plain(o.label)) + (ui(" up") + '">↑</button><button type="button" data-move="down" aria-label="' + ui("Move ")) + esc(plain(o.label)) + (ui(" down") + '">↓</button></span></div>'); }).join("") + '</div><p class="rank-status" data-rank-status></p>';
         return "";
       }
       function requiredFlag(q) { return q.required != null ? q.required !== false : q._input.required !== false; }
       function renderRecommendation(q) {
         var r = q.recommendation;
         if (!r) return "";
-        return '<aside class="recommendation"><p class="recommendation-title">คำแนะนำ: ' + fmt(r.label) + '</p><p>' + fmt(r.reason) + '</p><p class="recommendation-critique"><strong>ทบทวนคำแนะนำ:</strong> ' + fmt(r.selfCritique) + '</p><button type="button" data-use-recommendation>ใช้คำแนะนำนี้</button></aside>';
+        return ('<aside class="recommendation"><p class="recommendation-title">' + ui("Recommendation ")) + fmt(r.label) + '</p><p>' + fmt(r.reason) + ('</p><p class="recommendation-critique"><strong>' + ui("Review the recommendation") + '</strong> ') + fmt(r.selfCritique) + ('</p><button type="button" data-use-recommendation>' + ui("Use this recommendation") + '</button></aside>');
       }
       function renderNote(q) {
         if (q.note === false) return "";
         var conf = typeof q.note === "object" ? q.note : {};
         var id = "note-" + q.id;
-        return '<label class="note-label" for="' + esc(id) + '">' + esc(conf.label || "หมายเหตุเพิ่มเติม") + (conf.required ? ' <span class="required-mark">จำเป็นต้องตอบ</span>' : ' <span class="answer-meta">(ไม่บังคับ)</span>') + '</label><textarea class="note" id="' + esc(id) + '" rows="3" data-question-note' + (conf.required ? " required" : "") + ' placeholder="' + esc(conf.placeholder || "") + '"></textarea>';
+        return '<label class="note-label" for="' + esc(id) + '">' + esc(conf.label || ui("Additional notes")) + (conf.required ? (' <span class="required-mark">' + ui("Required") + '</span>') : (' <span class="answer-meta">' + ui("(optional)") + '</span>')) + '</label><textarea class="note" id="' + esc(id) + '" rows="3" data-question-note' + (conf.required ? " required" : "") + ' placeholder="' + esc(conf.placeholder || "") + '"></textarea>';
       }
 
       document.getElementById("sections").innerHTML = sections.map(function (s) {
         var sid = esc(s.id);
-        return '<section aria-labelledby="sec-' + sid + '-title"><div class="sec-head" id="sec-' + sid + '"><h2 id="sec-' + sid + '-title"><span class="sec-letter">' + sid + "</span>" + esc(s.title) + '</h2><p class="sec-intro">' + fmt(s.intro) + "</p>" + (s.audience ? '<p class="sec-who">ผู้ตอบหลัก: ' + esc(s.audience) + "</p>" : "") + "</div>" +
+        return '<section aria-labelledby="sec-' + sid + '-title"><div class="sec-head" id="sec-' + sid + '"><h2 id="sec-' + sid + '-title"><span class="sec-letter">' + sid + "</span>" + esc(s.title) + '</h2><p class="sec-intro">' + fmt(s.intro) + "</p>" + (s.audience ? ('<p class="sec-who">' + ui("Primary respondent ")) + esc(s.audience) + "</p>" : "") + "</div>" +
           bySection[s.id].map(function (q) {
             return '<article class="panel q-card" id="q-' + esc(q.id) + '">' +
-              '<div class="q-meta"><span class="q-num">' + numberOf[q.id] + '</span><span class="badge id">' + esc(q.id) + '</span><span class="badge wait" data-progress-for="' + esc(q.id) + '">ยังไม่ตอบ</span><span class="required-mark">' + (requiredFlag(q) ? "จำเป็นต้องตอบ" : "ไม่บังคับ") + '</span></div>' +
+              '<div class="q-meta"><span class="q-num">' + numberOf[q.id] + '</span><span class="badge id">' + esc(q.id) + '</span><span class="badge wait" data-progress-for="' + esc(q.id) + ('">' + ui("Unanswered") + '</span><span class="required-mark">') + (requiredFlag(q) ? ui("Required") : ui("Optional")) + '</span></div>' +
               "<h3>" + fmt(q.title) + "</h3>" + story(q) + figureHtml(q) +
               '<div class="answer-question" data-answer-question data-question-id="' + esc(q.id) + '" data-row-id="' + esc(q.id) + '">' +
-              '<p class="ask" data-question-text>' + fmt(q.ask) + (requiredFlag(q) ? ' <span class="required-mark">จำเป็นต้องตอบ</span>' : ' <span class="answer-meta">(ไม่บังคับ)</span>') + "</p>" +
+              '<p class="ask" data-question-text>' + fmt(q.ask) + (requiredFlag(q) ? (' <span class="required-mark">' + ui("Required") + '</span>') : (' <span class="answer-meta">' + ui("(optional)") + '</span>')) + "</p>" +
               renderInput(q) + renderFollowUps(q._input) + renderRecommendation(q) +
-              '<p class="use"><strong>เมื่อได้คำตอบ:</strong> ' + fmt(q.use) + "</p>" +
+              ('<p class="use"><strong>' + ui("How the answer is used") + '</strong> ') + fmt(q.use) + "</p>" +
               renderNote(q) + "</div>" + tech(q) +
-              (q.evidence && q.evidence.length ? '<details class="evidence"><summary>ข้อมูลประกอบ</summary><div class="detail-body"><ul>' + q.evidence.map(function (e) { return "<li>" + fmt(e) + "</li>"; }).join("") + "</ul></div></details>" : "") +
+              (q.evidence && q.evidence.length ? ('<details class="evidence"><summary>' + ui("Supporting information") + '</summary><div class="detail-body"><ul>') + q.evidence.map(function (e) { return "<li>" + fmt(e) + "</li>"; }).join("") + "</ul></div></details>" : "") +
               "</article>";
           }).join("") + "</section>";
       }).join("");
@@ -784,7 +960,7 @@
       }
 
       document.getElementById("foot").textContent = "Page ID " + pageId + " · revision " + revision + " · " + items.length +
-        " ข้อ · คำตอบในหน้านี้เป็นร่างในเครื่องของผู้อ่าน หน้านี้ไม่ส่งข้อมูลไปที่ใดเอง";
+        ui(" items · Drafts stay in this browser.");
 
       // ---- TOC highlight ----
       var tocLinks = Array.from(document.querySelectorAll("#toc a"));
@@ -801,7 +977,7 @@
       var entries = Array.from(page.querySelectorAll("[data-answer-question]"));
       var entryById = Object.create(null);
       items.forEach(function (q) { entryById[q.id] = page.querySelector('[data-question-id="' + q.id + '"]'); });
-      if (!toolbar || items.some(function (q) { return !entryById[q.id]; })) { showErrors(["ไม่พบแถบคำตอบหรือช่องคำตอบที่ render ได้"]); return; }
+      if (!toolbar || items.some(function (q) { return !entryById[q.id]; })) { showErrors([ui("The answer toolbar or inputs could not be displayed.")]); return; }
       var status = toolbar.querySelector("[data-answer-status]");
       var storageNote = toolbar.querySelector("[data-answer-storage-note]");
       var copyButton = toolbar.querySelector("[data-answer-copy]");
@@ -815,8 +991,8 @@
       function say(message) { status.textContent = message; }
       function describeStorage() {
         storageNote.textContent = memoryOnly
-          ? "เบราว์เซอร์นี้เก็บร่างไม่ได้: คำตอบอยู่ในหน่วยความจำของแท็บนี้และจะหายเมื่อปิดหรือโหลดหน้าใหม่ คัดลอกหรือดาวน์โหลดก่อนปิด"
-          : "เก็บร่างไว้ใน localStorage ของอุปกรณ์นี้ · " + pageId + " · " + revision + " · ยังไม่ได้ส่ง";
+          ? ui("Draft storage is unavailable. Copy or download your answers before closing or reloading this tab.")
+          : ui("Draft saved in this browser · ") + pageId + " · " + revision + ui(" · Unsent");
       }
       function readAnswer(q, entry) {
         var spec = q._input, answer = { value: "", note: "", followUps: {} };
@@ -899,7 +1075,7 @@
         var ranks = Array.from(entry.querySelectorAll("[data-rank-id]")).map(function (s) { return s.value; }).filter(Boolean);
         var duplicate = ranks.some(function (r, i) { return ranks.indexOf(r) !== i; });
         var rankStatus = entry.querySelector("[data-rank-status]");
-        if (rankStatus) rankStatus.textContent = duplicate ? "อันดับแต่ละข้อไม่ซ้ำกัน กรุณาแก้ไข" : "";
+        if (rankStatus) rankStatus.textContent = duplicate ? ui("Assign a unique rank to each item.") : "";
       }
       function currentQuestions() {
         var result = {};
@@ -951,7 +1127,7 @@
             else { optTotal += 1; if (hasAnyAnswer(q, a)) optDone += 1; }
             if (complete) done += 1;
             var chip = document.querySelector('[data-progress-for="' + q.id + '"]');
-            chip.textContent = complete ? (required ? "ตอบครบ · ร่าง" : "ตอบแล้ว · ไม่บังคับ") : required ? "ยังไม่ครบ" : "ไม่บังคับ";
+            chip.textContent = complete ? (required ? ui("Complete · Draft") : ui("Answered · Optional")) : required ? ui("Incomplete") : ui("Optional");
             chip.className = "badge " + (complete ? "done" : required ? "wait" : "");
           });
           var badge = document.querySelector('[data-sec-badge="' + s.id + '"]');
@@ -961,18 +1137,18 @@
           var map = document.querySelector('[data-map-sec="' + s.id + '"]');
           if (map) { map.className = "n" + (total && done === total ? " m-done" : done ? " m-part" : ""); map.querySelector(".map-c").textContent = (total && done === total ? "✓ " : "") + done + "/" + total; }
         });
-        document.getElementById("overall-progress").innerHTML = "<strong>ข้อบังคับที่ตอบครบ " + reqDone + " / " + reqTotal + "</strong>" + (optTotal ? " · ข้อไม่บังคับที่ตอบแล้ว " + optDone + " / " + optTotal : "") + " (ร่างในอุปกรณ์นี้ — ยังไม่ได้ส่ง)";
+        document.getElementById("overall-progress").innerHTML = ("<strong>" + ui("Required complete ")) + reqDone + " / " + reqTotal + "</strong>" + (optTotal ? ui(" · Optional answered ") + optDone + " / " + optTotal : "") + ui(" (local draft)");
       }
       function saveDraft() {
         items.forEach(function (q) { updateConditional(q, entryById[q.id]); });
         var draft = { pageId: pageId, revision: revision, savedAt: new Date().toISOString(), questions: currentQuestions() };
         if (storage && !memoryOnly) {
           try { storage.setItem(storageKey, JSON.stringify(draft)); }
-          catch (error) { storage = null; memoryOnly = true; describeStorage(); say("localStorage บันทึกไม่ได้; คำตอบอยู่ในหน่วยความจำของแท็บนี้เท่านั้นและจะหายเมื่อปิดหรือโหลดหน้าใหม่"); }
-        } else say("บันทึกร่างในหน่วยความจำของแท็บนี้เท่านั้น; ยังไม่ได้ส่งและจะหายเมื่อปิดหรือโหลดหน้าใหม่");
+          catch (error) { storage = null; memoryOnly = true; describeStorage(); say(ui("Local storage could not save the draft. It will be lost if you close or reload this tab.")); }
+        } else say(ui("The draft is stored in this tab and will be lost if you close or reload it."));
         updateProgress();
       }
-      function flagsText(flags) { return flags.length ? " ตรวจพบ: " + flags.slice(0, 6).join("; ") + (flags.length > 6 ? "; และอีก " + (flags.length - 6) + " รายการ" : "") : ""; }
+      function flagsText(flags) { return flags.length ? ui(" Found: ") + flags.slice(0, 6).join("; ") + (flags.length > 6 ? ui(" and ") + (flags.length - 6) + ui(" more") : "") : ""; }
       function restoreRecords(records, source) {
         var restored = 0, flags = [];
         items.forEach(function (q) {
@@ -985,14 +1161,14 @@
             });
             if (Object.keys(oldRows).length) record = { question: plain(q.ask), answer: { rows: oldRows } };
           }
-          if (!record) { if (source === "import") flags.push("ไฟล์ไม่มี question ID " + q.id + " (คงคำตอบเดิมไว้)"); return; }
-          if (record.question !== plain(q.ask)) { flags.push("ข้อความคำถามเปลี่ยนหรือไม่ตรงกัน: " + q.id + " (ข้ามคำตอบนี้)"); return; }
+          if (!record) { if (source === "import") flags.push(ui("The file has no answer for question ") + q.id + ui(" (existing answer kept)")); return; }
+          if (record.question !== plain(q.ask)) { flags.push(ui("Question text changed for ") + q.id + ui(" (answer skipped)")); return; }
           applyAnswer(q, entryById[q.id], normalizeAnswer(q, record));
           restored += 1;
         });
         Object.keys(records).forEach(function (id) {
           var qid = id.split("::")[0];
-          if (!items.some(function (q) { return q.id === qid; }) && id.indexOf("::") < 0) flags.push("ไม่พบ question ID ปัจจุบันของ " + id + " (ไม่ได้ผูกคำตอบเก่า)");
+          if (!items.some(function (q) { return q.id === qid; }) && id.indexOf("::") < 0) flags.push(ui("The current page has no question ") + id + ui(" (unmatched answer skipped)"));
         });
         return { restored: restored, flags: flags };
       }
@@ -1004,9 +1180,9 @@
           var saved = JSON.parse(savedText);
           if (saved.pageId === pageId && saved.revision === revision && saved.questions && typeof saved.questions === "object") {
             var local = restoreRecords(saved.questions, "local");
-            if (local.restored || local.flags.length) say("กู้คืนร่าง " + local.restored + " ข้อจากอุปกรณ์นี้" + flagsText(local.flags));
-          } else say("ร่างเดิมมี page ID หรือ revision ไม่ตรง จึงไม่กู้คืนคำตอบเดิม");
-        } catch (error) { say("อ่านร่างเดิมไม่ได้; พิมพ์คำตอบใหม่หรือนำเข้าไฟล์ JSON ที่ส่งออกไว้"); }
+            if (local.restored || local.flags.length) say(ui("Restored ") + local.restored + ui(" answers from this device") + flagsText(local.flags));
+          } else say(ui("The saved draft belongs to another page or revision."));
+        } catch (error) { say(ui("Could not read the saved draft. Answer again or import an exported JSON file.")); }
       } else if (storage) {
         var previous = null;
         try {
@@ -1019,7 +1195,7 @@
         } catch (error) { previous = null; }
         if (previous) {
           var carried = restoreRecords(previous.questions, "carry");
-          if (carried.restored) { saveDraft(); say("ย้ายร่าง " + carried.restored + " ข้อจาก revision " + previous.revision + " เฉพาะ question ID และข้อความที่ตรงกัน" + flagsText(carried.flags)); }
+          if (carried.restored) { saveDraft(); say(ui("Carried over ") + carried.restored + ui(" answers from revision ") + previous.revision + ui(" with matching IDs and question text") + flagsText(carried.flags)); }
         }
       }
       items.forEach(function (q) {
@@ -1041,7 +1217,7 @@
         if (recommend) recommend.addEventListener("click", function () {
           applyAnswer(q, entry, q.recommendation.answer);
           saveDraft();
-          say("ใช้คำแนะนำแล้ว; โปรดตรวจคำตอบอีกครั้ง คำตอบยังเป็นร่างในอุปกรณ์นี้และยังไม่ได้ส่ง");
+          say(ui("Recommendation applied. Review the draft before sharing it."));
         });
         updateConditional(q, entry);
       });
@@ -1058,17 +1234,17 @@
         else console.log("PAP_SELFTEST ok " + tested + "/" + items.length);
       }
       function optionLabels(spec) {
-        if (spec.type === "yes-no-depends") return { yes: spec.labels && spec.labels.yes || "ใช่", no: spec.labels && spec.labels.no || "ไม่ใช่", depends: spec.labels && spec.labels.depends || "ขึ้นอยู่กับเงื่อนไข" };
+        if (spec.type === "yes-no-depends") return { yes: spec.labels && spec.labels.yes || ui("Yes"), no: spec.labels && spec.labels.no || ui("No"), depends: spec.labels && spec.labels.depends || ui("Depends") };
         var labels = {};
         (spec.options || []).forEach(function (o) { labels[String(o.value)] = plain(o.label); });
-        if (spec.type === "choice-other") labels.__other__ = (typeof spec.other === "object" && spec.other.label) || spec.otherLabel || "อื่น ๆ";
+        if (spec.type === "choice-other") labels.__other__ = (typeof spec.other === "object" && spec.other.label) || spec.otherLabel || ui("Other");
         return labels;
       }
       function formatAnswer(q, a) {
         var spec = q._input, labels = optionLabels(spec), lines = [];
         if (spec.type === "matrix") spec.rows.forEach(function (row) {
           var rec = a.rows && a.rows[row.id] || {};
-          if (rec.value || rec.note) lines.push("- " + plain(row.label) + ": " + (labels[String(rec.value)] || "ยังไม่เลือก") + (rec.note ? " — " + String(rec.note).trim().replace(/\n+/g, " ") : ""));
+          if (rec.value || rec.note) lines.push("- " + plain(row.label) + ": " + (labels[String(rec.value)] || ui("Unselected")) + (rec.note ? " — " + String(rec.note).trim().replace(/\n+/g, " ") : ""));
         });
         else if (spec.type === "ordering") {
           var ranks = a.value || {};
@@ -1076,27 +1252,27 @@
         } else if (spec.type === "multiple") lines.push((Array.isArray(a.value) ? a.value : []).map(function (v) { return labels[String(v)] || v; }).join(", "));
         else if (a.value) {
           lines.push(labels[String(a.value)] || String(a.value));
-          if (a.value === "__other__" && a.other) lines.push("ระบุ: " + a.other);
+          if (a.value === "__other__" && a.other) lines.push(ui("Other answer: ") + a.other);
         } else if (a.value !== "") lines.push(String(a.value));
         (spec.followUps || []).forEach(function (f) {
           var active = Array.isArray(a.value) ? a.value.indexOf(String(f.when)) >= 0 : String(a.value) === String(f.when);
           if (active && a.followUps && a.followUps[f.id]) lines.push(f.label + ": " + a.followUps[f.id]);
         });
-        if (a.note && a.note.trim()) lines.push("หมายเหตุ: " + a.note.trim());
+        if (a.note && a.note.trim()) lines.push(ui("Note: ") + a.note.trim());
         return lines.join("\n");
       }
       function buildMarkdown() {
         var records = currentQuestions(), done = items.filter(function (q) { return hasAnyAnswer(q, records[q.id].answer); });
         if (!done.length) return "";
-        var lines = ["# คำตอบ: " + plain(meta.title), "", "Page ID: " + pageId, "Revision: " + revision, ""];
+        var lines = [ui("# Answers for ") + plain(meta.title), "", "Page ID: " + pageId, "Revision: " + revision, ""];
         done.forEach(function (q) {
           lines.push("## " + numberOf[q.id] + " · " + plain(q.title) + " (" + q.id + ")");
-          lines.push("คำถาม: " + plain(q.ask));
+          lines.push(ui("Question: ") + plain(q.ask));
           var answer = formatAnswer(q, records[q.id].answer);
-          if (answer) lines.push("คำตอบ:\n" + answer.split("\n").map(function (line) { return "  " + line; }).join("\n"));
+          if (answer) lines.push(ui("Answer:\n") + answer.split("\n").map(function (line) { return "  " + line; }).join("\n"));
           lines.push("");
         });
-        lines.push("สถานะ: ร่างในอุปกรณ์นี้ — ยังไม่ได้ส่งและไม่ได้อัปเดต Tracker ภายนอก");
+        lines.push(ui("Status: local draft. Share it when ready."));
         return lines.join("\n");
       }
       function legacyCopy(text) {
@@ -1115,50 +1291,50 @@
         manualCopy.value = markdown;
         manualCopy.hidden = false;
         manualCopy.focus(); manualCopy.select(); manualCopy.setSelectionRange(0, manualCopy.value.length);
-        say(message || "คัดลอกอัตโนมัติไม่ได้; ข้อความถูกเลือกไว้ในช่องแล้ว กด Ctrl+C หรือ ⌘C คำตอบยังไม่ได้ส่ง");
+        say(message || ui("Automatic copying is unavailable. Press Ctrl+C or ⌘C to copy the selected answers."));
       }
       copyButton.addEventListener("click", function () {
         var markdown = buildMarkdown();
-        if (!markdown) { say("ยังไม่มีคำตอบให้คัดลอก"); return; }
+        if (!markdown) { say(ui("Answer a question before copying.")); return; }
         manualCopy.hidden = true;
         if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
-          try { navigator.clipboard.writeText(markdown).then(function () { say("คัดลอก Markdown แล้ว — คำตอบยังไม่ได้ส่งและไม่ได้อัปเดต Tracker ภายนอก"); }).catch(function () { showManualCopy(markdown); }); }
+          try { navigator.clipboard.writeText(markdown).then(function () { say(ui("Markdown copied. Share it when ready.")); }).catch(function () { showManualCopy(markdown); }); }
           catch (error) { showManualCopy(markdown); }
-        } else if (legacyCopy(markdown)) showManualCopy(markdown, "ถ้าวางไม่ได้ ให้คัดลอกจากกล่องนี้");
+        } else if (legacyCopy(markdown)) showManualCopy(markdown, ui("If pasting fails, copy the answers from this box."));
         else showManualCopy(markdown);
       });
       downloadButton.addEventListener("click", function () {
         var records = currentQuestions();
-        var payload = { format: "plan-review-answers/v1", pageId: pageId, revision: revision, exportedAt: new Date().toISOString(), note: "ร่างในอุปกรณ์นี้ — ยังไม่ได้ส่ง",
+        var payload = { format: "plan-review-answers/v1", pageId: pageId, revision: revision, exportedAt: new Date().toISOString(), note: ui("Local draft"),
           questions: Object.keys(records).map(function (id) { return records[id]; }) };
         var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
         var url = URL.createObjectURL(blob), link = document.createElement("a");
         link.href = url; link.download = (pageId + "-" + revision).replace(/[^a-z0-9._-]+/gi, "-") + "-answers.json";
         document.body.appendChild(link); link.click(); link.remove();
         setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-        say("ดาวน์โหลด JSON แล้ว — ไฟล์นี้เป็นร่างในอุปกรณ์นี้และยังไม่ได้ส่ง");
+        say(ui("JSON downloaded. Share it when ready."));
       });
       importInput.addEventListener("change", function () {
         var file = importInput.files && importInput.files[0];
         if (!file) return;
         file.text().then(function (text) {
           var imported = JSON.parse(text);
-          if (imported.format !== "plan-review-answers/v1" || !Array.isArray(imported.questions)) throw new Error("รูปแบบไฟล์ไม่ถูกต้อง");
+          if (imported.format !== "plan-review-answers/v1" || !Array.isArray(imported.questions)) throw new Error(ui("Unsupported answer file format."));
           if (imported.pageId !== pageId || imported.revision !== revision) {
-            say("นำเข้าไม่ได้: page ID/revision ในไฟล์ (" + imported.pageId + " · " + imported.revision + ") ไม่ตรงกับหน้านี้ (" + pageId + " · " + revision + ") จึงไม่เปลี่ยนคำตอบเดิม");
+            say(ui("The file belongs to ") + imported.pageId + " · " + imported.revision + ui(". This page is ") + pageId + " · " + revision + ui(". Existing answers were kept."));
             return;
           }
           var records = Object.create(null), flags = [];
           imported.questions.forEach(function (record) {
-            if (!record || typeof record.questionId !== "string") { flags.push("มีรายการที่ไม่มี question ID"); return; }
+            if (!record || typeof record.questionId !== "string") { flags.push(ui("A record has no question ID")); return; }
             var key = record.rowId && record.rowId !== record.questionId ? record.questionId + "::" + record.rowId : record.questionId;
-            if (records[key]) { flags.push("question ID ซ้ำ: " + key); return; }
+            if (records[key]) { flags.push(ui("Duplicate question ID: ") + key); return; }
             records[key] = record;
           });
           var result = restoreRecords(records, "import");
           saveDraft();
-          say("นำเข้าคำตอบที่ตรงกัน " + result.restored + " ข้อ" + flagsText(flags.concat(result.flags)) + " · คำตอบยังเป็นร่างในอุปกรณ์นี้และยังไม่ได้ส่ง");
-        }).catch(function (error) { say("อ่านไฟล์ JSON ไม่ได้: " + error.message); }).then(function () { importInput.value = ""; });
+          say(ui("Imported ") + result.restored + ui(" answers") + flagsText(flags.concat(result.flags)) + ui(" · Local draft"));
+        }).catch(function (error) { say(ui("Could not read the JSON file: ") + error.message); }).then(function () { importInput.value = ""; });
       });
     })();
   </script>

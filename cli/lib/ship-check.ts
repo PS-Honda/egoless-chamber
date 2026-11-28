@@ -1,7 +1,8 @@
 import { copyFileSync, existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { basename, extname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
-import { defaultWorkspaceRoot, repoRoot } from './persona';
-import { renderReport, type Classification, type EvidenceRow } from './report';
+import { extname, isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
+import { loadPersona, repoRoot } from './persona';
+import { renderReport, type Classification, type EvidenceArtifact, type EvidenceRow } from './report';
+import { findItem, type WorkspaceOptions } from './workspace';
 
 const classifications: Classification[] = [
   'REAL-PROVEN',
@@ -13,6 +14,15 @@ const classifications: Classification[] = [
 ];
 
 const textEvidenceExtensions = new Set(['.txt', '.log', '.md', '.json', '.jsonl', '.csv', '.xml', '.html', '.yaml', '.yml']);
+const linkedEvidenceExtensions = new Set([
+  '.txt', '.log', '.md', '.json', '.jsonl', '.csv', '.tsv', '.yaml', '.yml',
+  '.png', '.jpg', '.jpeg', '.webp', '.gif', '.pdf',
+]);
+const proofEnvironments = {
+  'REAL-PROVEN': ['staging', 'real', 'custom'],
+  'LOCAL-CONTAINER-PROVEN': ['local', 'local-container'],
+  'LOCAL-DEVICE-PROVEN': ['local-device'],
+};
 const verificationSource = 'self-declared';
 
 function record(value: unknown): Record<string, unknown> {
@@ -21,26 +31,32 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
-function evidenceProblem(evidencePath: string, itemDir: string): string | undefined {
+function inspectArtifact(evidencePath: string, itemDir: string): EvidenceArtifact {
+  const invalid = (problem: string) => ({ path: evidencePath, problem });
   if (!evidencePath.trim() || isAbsolute(evidencePath) || win32.parse(evidencePath).root) {
-    return 'Evidence path must be relative to the item directory.';
+    return invalid('Evidence path must be relative to the item directory.');
   }
   const candidate = resolve(itemDir, evidencePath);
   try {
-    if (!existsSync(candidate)) return 'Evidence file missing.';
+    if (!existsSync(candidate)) return invalid('Evidence file missing.');
     const candidateReal = realpathSync(candidate);
     const inside = relative(realpathSync(itemDir), candidateReal);
     if (inside === '..' || inside.startsWith('..' + sep) || isAbsolute(inside)) {
-      return 'Evidence path escapes the item directory.';
+      return invalid('Evidence path escapes the item directory.');
     }
     const stat = statSync(candidateReal);
-    if (!stat.isFile()) return 'Evidence path must be a regular file.';
+    if (!stat.isFile()) return invalid('Evidence path must be a regular file.');
     if (stat.size === 0 || (
       stat.size <= 65_536 && textEvidenceExtensions.has(extname(candidate).toLowerCase()) &&
       !readFileSync(candidateReal, 'utf8').trim()
-    )) return 'Evidence file is empty.';
+    )) return invalid('Evidence file is empty.');
+    return {
+      path: evidencePath,
+      href: './' + inside.split(sep).map(encodeURIComponent).join('/'),
+      openInBrowser: linkedEvidenceExtensions.has(extname(candidateReal).toLowerCase()),
+    };
   } catch {
-    return 'Evidence file could not be checked.';
+    return invalid('Evidence file could not be checked.');
   }
 }
 
@@ -57,10 +73,7 @@ export function classify(
 
   if (classification === 'REAL-PROVEN') {
     const usesStubs = ac.authMode === 'local-stub' || (Array.isArray(ac.stubbedServices) && ac.stubbedServices.length > 0);
-    if (!options.env) {
-      classification = 'INCOMPLETE';
-      reason = 'REAL-PROVEN requires an explicit --env.';
-    } else if (options.env === 'local-device') {
+    if (options.env === 'local-device') {
       classification = 'LOCAL-DEVICE-PROVEN';
       reason = 'Downgraded: --env local-device limits the claim to local-device proof.';
     } else if (options.env === 'local' || options.env === 'local-container') {
@@ -69,19 +82,27 @@ export function classify(
     } else if (usesStubs) {
       classification = 'INCOMPLETE';
       reason = 'Stubbed services require a local proof classification and environment.';
-    } else if (!options.revision) {
+    }
+  }
+  if (classification === 'REAL-PROVEN' || classification === 'LOCAL-CONTAINER-PROVEN' || classification === 'LOCAL-DEVICE-PROVEN') {
+    const allowed = proofEnvironments[classification];
+    if (!options.env) {
+      reason = classification + ' requires an explicit --env.';
       classification = 'INCOMPLETE';
-      reason = 'REAL-PROVEN requires a revision in proof-report.json.';
+    } else if (!allowed.includes(options.env)) {
+      reason = classification + ' requires an environment of ' + allowed.join(' or ') + '.';
+      classification = 'INCOMPLETE';
+    } else if (!options.revision?.trim() || /^(?:unspecified|unknown|n\/a|pending|-)$/i.test(options.revision.trim())) {
+      reason = classification + ' requires a revision or build ID in proof-report.json.';
+      classification = 'INCOMPLETE';
     }
   }
 
-  for (const path of evidence) {
-    const problem = evidenceProblem(path, itemDir);
-    if (problem) {
-      if (classification !== 'FAILED') classification = 'INCOMPLETE';
-      reason = [reason, problem].filter(Boolean).join(' ');
-      break;
-    }
+  const artifacts = evidence.map(path => inspectArtifact(path, itemDir));
+  const problems = [...new Set(artifacts.flatMap(artifact => 'problem' in artifact ? [artifact.problem] : []))];
+  if (problems.length) {
+    if (classification !== 'FAILED') classification = 'INCOMPLETE';
+    reason = [reason, ...problems].filter(Boolean).join(' ');
   }
 
   if (
@@ -92,14 +113,14 @@ export function classify(
     reason = 'Evidence file not cited.';
   }
 
-  return { title, classification, evidence, reason, verificationSource };
+  return { title, classification, evidence, artifacts, reason, verificationSource };
 }
 
 const normalizeTitle = (title: string) => title.trim().replace(/\s+/g, ' ');
 
 function specCriteria(text: string): { id?: string; title: string }[] {
   const lines = text.split(/\r?\n/);
-  const heading = lines.findIndex(line => /^##[ \t]+Acceptance criteria[ \t]*$/i.test(line));
+  const heading = lines.findIndex(line => /^##[ \t]+(?:Acceptance criteria|เกณฑ์การยอมรับ)[ \t]*$/i.test(line));
   if (heading === -1) return [];
   const parsed: { id?: string; title: string }[] = [];
   for (const line of lines.slice(heading + 1)) {
@@ -145,25 +166,12 @@ function reconcile(criteria: Record<string, unknown>[], locked: ReturnType<typeo
 
 export function shipCheck(
   slug: string,
-  options: { repo?: string; root?: string; env?: string; dryRun?: boolean } = {}
+  options: WorkspaceOptions & { env?: string; locale?: string; dryRun?: boolean } = {}
 ): EvidenceRow[] {
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(slug)) throw new Error('Invalid item slug.');
   if (options.env && !['local', 'local-container', 'local-device', 'staging', 'real', 'custom'].includes(options.env)) {
     throw new Error('Environment must be local, local-container, local-device, staging, real, or custom.');
   }
-  const repo = options.repo ?? basename(process.cwd());
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(repo)) throw new Error('Invalid repo.');
-
-  const workspace = join(options.root ?? defaultWorkspaceRoot(), repo);
-  const items = join(workspace, 'items');
-  const matches = readdirSync(items).filter(
-    name =>
-      name === slug ||
-      (/^(feat|bug|improve|spike)-/.test(name) && name.replace(/^(feat|bug|improve|spike)-/, '') === slug)
-  );
-  if (matches.length !== 1) throw new Error(`Expected one matching item for ${slug}, found ${matches.length}.`);
-
-  const dir = join(items, matches[0]);
+  const { dir, workspace, name } = findItem(slug, options);
   const reportPath = join(dir, 'proof-report.json');
   const configPath = existsSync(join(dir, 'proof.config.json'))
     ? join(dir, 'proof.config.json')
@@ -186,7 +194,13 @@ export function shipCheck(
     criteria = criteria.map(({ id, title, description }) => ({ id, title, description, reason: 'proof-report.json is missing.' }));
   }
   const spec = join(dir, 'SPEC.md');
-  if (existsSync(spec)) {
+  if (!existsSync(spec)) {
+    criteria = (criteria.length ? criteria : [{ title: 'Acceptance criteria not supplied' }]).map(ac => ({
+      ...ac,
+      classification: 'INCOMPLETE',
+      reason: 'SPEC.md is required to verify locked acceptance criteria.',
+    }));
+  } else {
     const locked = specCriteria(readFileSync(spec, 'utf8'));
     criteria = locked.length
       ? reconcile(criteria, locked)
@@ -213,13 +227,15 @@ export function shipCheck(
 
   if (!options.dryRun) {
     const rendered = renderReport(rows, {
-      item: matches[0],
+      item: name,
       env: options.env ?? 'unspecified',
       verificationSource,
       revision,
+      locale: options.locale ?? loadPersona().locale,
     });
     writeFileSync(join(dir, 'DELIVERY-REPORT.md'), rendered.markdown);
     writeFileSync(join(dir, 'DELIVERY-REPORT.html'), rendered.html);
+    writeFileSync(join(dir, 'EVIDENCE.html'), rendered.evidenceHtml);
     const themeSrc = join(repoRoot, 'templates', 'delivery-report', 'paper-theme.css');
     if (existsSync(themeSrc)) {
       copyFileSync(themeSrc, join(dir, 'paper-theme.css'));

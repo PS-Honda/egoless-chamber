@@ -1,11 +1,12 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { projectRoot } from './doctor';
+import { ITEM_TEMPLATES } from './workspace';
 
 const ALIASES: Array<{ alias: string; skill: string; summary: string }> = [
   { alias: 'amb', skill: 'ambient', summary: 'Research, frame, and design a scoped change' },
   { alias: 'gnd', skill: 'grounding', summary: 'Isolate, brief, and integrate bounded work' },
-  { alias: 'prs', skill: 'pressuring', summary: 'Independent zero-bias standards, spec, and security review' },
+  { alias: 'prs', skill: 'pressuring', summary: 'Independent blind review for standards, specification, and security' },
   { alias: 'crys', skill: 'crystallized', summary: 'Two-stage delivery proof and milestone report' },
   { alias: 'drl', skill: 'drilling', summary: 'Reproduce failures and repair root causes' },
   { alias: 'cnd', skill: 'condensed', summary: 'Reconcile living specifications and compact ledger' },
@@ -14,6 +15,16 @@ const ALIASES: Array<{ alias: string; skill: string; summary: string }> = [
 ];
 
 const HOOK_FILES = ['ward.ts', 'sweep.ts', 'seal.ts', 'bearing.ts'];
+const kernelFiles = ['PRINCIPLES.md', 'AGENTS.md', 'DELEGATION.md'];
+const bundleResources = [
+  ...kernelFiles.map(file => 'kernel/' + file),
+  ...ITEM_TEMPLATES.map(file => 'templates/item/' + file),
+  'templates/lane-brief.md',
+  'templates/delivery-report/report.template.html',
+  'templates/delivery-report/paper-theme.css',
+  'skills/pick-and-paste/templates/pick-and-paste.html',
+  'skills/pick-and-paste/references/mermaid-svg.md',
+];
 
 function writeJson(path: string, value: unknown): void {
   mkdirSync(join(path, '..'), { recursive: true });
@@ -94,6 +105,14 @@ export function verifyPluginBundle(root = projectRoot): string[] {
   }
   if (!existsSync(join(bundle, 'cli', 'lib', 'persona.ts'))) errors.push('Missing hook dependency: cli/lib/persona.ts');
   if (!existsSync(join(bundle, 'rules', 'AGENTS.md'))) errors.push('Missing rules/AGENTS.md');
+  for (const file of bundleResources) {
+    try {
+      if (readFileSync(join(bundle, file), 'utf8').trim()) continue;
+    } catch {
+      // Missing or unreadable resources fail together with empty ones.
+    }
+    errors.push('Missing, empty, or unreadable bundle resource: ' + file);
+  }
   if (existsSync(bundle)) {
     const symlink = hasSymlink(bundle);
     if (symlink) errors.push(`Symlink not allowed inside plugin bundle: ${symlink}`);
@@ -205,7 +224,9 @@ export function buildPlugin(options: { root?: string; check?: boolean } = {}): s
   cpSync(join(root, 'cli', 'lib', 'persona.ts'), join(bundle, 'cli', 'lib', 'persona.ts'));
 
   mkdirSync(join(bundle, 'rules'), { recursive: true });
-  const rulesText = ['PRINCIPLES.md', 'AGENTS.md', 'DELEGATION.md']
+  mkdirSync(join(bundle, 'kernel'), { recursive: true });
+  for (const file of kernelFiles) cpSync(join(root, 'kernel', file), join(bundle, 'kernel', file));
+  const rulesText = kernelFiles
     .map(file => readFileSync(join(root, 'kernel', file), 'utf8').trim())
     .join('\n\n---\n\n');
   writeFileSync(join(bundle, 'rules', 'AGENTS.md'), rulesText + '\n');
@@ -217,6 +238,7 @@ export function buildPlugin(options: { root?: string; check?: boolean } = {}): s
       cpSync(join(catDir, name), join(bundle, 'skills', name), { recursive: true, dereference: true });
     }
   }
+  cpSync(join(root, 'templates'), join(bundle, 'templates'), { recursive: true, dereference: true });
 
   mkdirSync(join(bundle, 'commands'), { recursive: true });
   for (const { alias, skill, summary } of ALIASES) {

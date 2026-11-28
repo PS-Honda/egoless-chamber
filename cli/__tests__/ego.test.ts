@@ -2,7 +2,7 @@ import { test, expect, afterAll } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defaultRoot, initWorkspace, newItem } from '../lib/workspace';
+import { defaultRoot, initWorkspace, newItem, scaffoldItem } from '../lib/workspace';
 import { sync } from '../lib/sync';
 import { doctor } from '../lib/doctor';
 import { shipCheck } from '../lib/ship-check';
@@ -38,6 +38,24 @@ test('compacts oldest completed status entries', () => {
   expect(readFileSync(join(dir, 'SUMMARY.md'), 'utf8')).toContain('done 0');
 });
 
+test('item templates scaffold new and existing items without overwriting authored files', () => {
+  const item = newItem('feat', 'templated-change', 'template-repo', root);
+  expect(readFileSync(join(item, 'DDD.md'), 'utf8')).toContain('bounded contexts');
+  expect(readFileSync(join(item, 'BIZ.md'), 'utf8')).toContain('Stories and business rules');
+  expect(readFileSync(join(item, 'QA.md'), 'utf8')).toContain('Verification cases');
+  expect(readFileSync(join(item, 'TASKS.md'), 'utf8')).toContain('Depends on');
+  const realSpec = '# Existing spec\n\n## Acceptance criteria\n- User sees the record.\n';
+  writeFileSync(join(item, 'SPEC.md'), realSpec);
+  rmSync(join(item, 'DDD.md'));
+  expect(scaffoldItem('templated-change', { repo: 'template-repo', root })).toEqual(['DDD.md']);
+  expect(scaffoldItem('templated-change', { repo: 'template-repo', root })).toEqual([]);
+  expect(readFileSync(join(item, 'SPEC.md'), 'utf8')).toBe(realSpec);
+  const small = newItem('bug', 'small-fix', 'template-repo', root);
+  expect(existsSync(join(small, 'BIZ.md'))).toBe(false);
+  expect(existsSync(join(small, 'QA.md'))).toBe(true);
+  expect(scaffoldItem('small-fix', { repo: 'template-repo', root })).toEqual(['BIZ.md', 'DDD.md']);
+});
+
 test('sync defaults to a no-write preview', () => {
   const home = join(root, 'home');
   mkdirSync(home);
@@ -48,7 +66,8 @@ test('sync defaults to a no-write preview', () => {
 test('doctor checks tools and missing configs', () => {
   const result = doctor(join(root, 'empty-home')).join('\n');
   expect(result).toContain('bun:');
-  expect(result).toContain('450000 OK');
+  expect(result).toContain('400000 OK');
+  expect(result).toContain('warn 350000, compact 380000, max 400000');
   expect(result).toContain('missing');
 });
 
@@ -90,12 +109,40 @@ test('ship-check downgrades stub, local env, out-of-item paths, and copies paper
   expect(md).toContain('Environment: local');
   expect(md).toContain('self-declared');
   expect(html).toContain('LOCAL-CONTAINER-PROVEN');
+  expect(html).toContain('<html lang="en">');
+  expect(html).toContain('href="EVIDENCE.html"');
   expect(existsSync(join(item, 'paper-theme.css'))).toBe(true);
 
   const deviceRows = shipCheck('proof', { repo: 'repo', root, env: 'local-device' });
   expect(deviceRows[1].classification).toBe('LOCAL-DEVICE-PROVEN');
   const customRows = shipCheck('proof', { repo: 'repo', root, env: 'custom', dryRun: true });
   expect(customRows[1].classification).toBe('REAL-PROVEN');
+});
+
+test('Thai evidence view links only validated files and preserves proof text safely', () => {
+  const item = newItem('feat', 'evidence-view', 'template-repo', root);
+  writeFileSync(join(item, 'SPEC.md'), '## เกณฑ์การยอมรับ\n\n- AC-1: เห็นยอดรวม <1>\n- AC-2: เปิดรายการได้\n');
+  writeFileSync(join(item, 'evidence', 'proof note.txt'), 'Observed output');
+  writeFileSync(join(item, 'evidence', 'transcript.html'), '<p>Observed output</p>');
+  writeFileSync(join(item, 'proof-report.json'), JSON.stringify({
+    revision: 'fixture',
+    acceptanceCriteria: [
+      { id: 'AC-1', classification: 'LOCAL-CONTAINER-PROVEN', evidence: ['evidence/proof note.txt', 'evidence/transcript.html'] },
+      { id: 'AC-2', classification: 'LOCAL-CONTAINER-PROVEN', evidence: ['https://example.com/file'] },
+    ],
+  }));
+  const rows = shipCheck('evidence-view', { repo: 'template-repo', root, env: 'local-container', locale: 'th-TH' });
+  expect(rows.map(row => row.classification)).toEqual(['LOCAL-CONTAINER-PROVEN', 'INCOMPLETE']);
+  const evidence = readFileSync(join(item, 'EVIDENCE.html'), 'utf8');
+  const report = readFileSync(join(item, 'DELIVERY-REPORT.html'), 'utf8');
+  expect(evidence).toContain('<html lang="th">');
+  expect(report).toContain('รายงานส่งมอบ');
+  expect(evidence).toContain('href="./evidence/proof%20note.txt" download');
+  expect(evidence).toContain('เห็นยอดรวม &lt;1&gt;');
+  expect(evidence).toContain('evidence/transcript.html');
+  expect(evidence).not.toContain('href="./evidence/transcript.html"');
+  expect(evidence).not.toContain('href="https://example.com/file"');
+  expect(evidence).not.toContain('{{content}}');
 });
 
 test('ship-check enforces locked criteria, explicit real provenance and CLI status', () => {
@@ -161,6 +208,40 @@ test('ship-check enforces locked criteria, explicit real provenance and CLI stat
   expect(run().status).toBe(0);
 });
 
+test('ship-check rejects missing specifications and inconsistent proof metadata', () => {
+  const repo = 'review-regressions';
+  const item = newItem('feat', 'validated-proof', repo, root);
+  const spec = join(item, 'SPEC.md');
+  const proof = join(item, 'proof-report.json');
+  writeFileSync(join(item, 'evidence', 'run.log'), 'Observed expected output');
+  function report(revision: string | undefined, classification: string) {
+    writeFileSync(proof, JSON.stringify({
+      revision, acceptanceCriteria: [{ id: 'AC-1', classification, evidence: ['evidence/run.log'] }],
+    }));
+  }
+  const check = (env?: string) => shipCheck('validated-proof', { repo, root, env, dryRun: true })[0];
+  rmSync(spec);
+  report('recorded-build', 'REAL-PROVEN');
+  expect(check('staging')).toMatchObject({ classification: 'INCOMPLETE', reason: expect.stringContaining('SPEC.md is required') });
+  const cli = spawnSync(process.execPath, [
+    'run', join(import.meta.dir, '..', 'ego.ts'), 'ship-check', 'validated-proof',
+    '--repo', repo, '--root', root, '--env', 'staging',
+  ], { encoding: 'utf8' });
+  expect(cli.status).toBe(1);
+  writeFileSync(spec, '## Acceptance criteria\n- AC-1: Shows the total.\n');
+  report('recorded-build', 'LOCAL-DEVICE-PROVEN');
+  expect(check('local-container').classification).toBe('INCOMPLETE');
+  expect(check().classification).toBe('INCOMPLETE');
+  expect(check('local-device').classification).toBe('LOCAL-DEVICE-PROVEN');
+  report(undefined, 'LOCAL-DEVICE-PROVEN');
+  expect(check('local-device').reason).toContain('revision or build ID');
+  report('unspecified', 'LOCAL-CONTAINER-PROVEN');
+  expect(check('local-container').classification).toBe('INCOMPLETE');
+  report('recorded-build', 'LOCAL-CONTAINER-PROVEN');
+  expect(check('local-device').classification).toBe('INCOMPLETE');
+  expect(check('local-container').classification).toBe('LOCAL-CONTAINER-PROVEN');
+});
+
 test('memory reports non repositories', () => {
   expect(() => syncMemory(root)).toThrow('Not a git repository');
 });
@@ -176,7 +257,8 @@ test('apply sync is isolated and preserves unrelated Codex configuration', () =>
   writeFileSync(join(home, '.agents', 'mcp.json'), '{"mcpServers":{"incoming":{"command":"new"}}}');
   sync({ home, target: 'codex', apply: true });
   const config = readFileSync(join(home, '.codex', 'config.toml'), 'utf8');
-  expect(config).toContain('model_context_window = 450000');
+  expect(config).toContain('model_context_window = 400000');
+  expect(config).toContain('model_auto_compact_token_limit = 380000');
   expect(config).toContain('[profiles.example]\nmodel_context_window = 123');
   expect(Bun.TOML.parse(config).mcp_servers).toEqual({ existing: { command: 'keep-me' } });
 });

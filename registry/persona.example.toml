@@ -8,9 +8,9 @@ interaction_mode = "grill"
 proof_env = "local-container"
 
 [context_policy]
-max_context_window = 450000
-auto_compact_tokens = 420000
-warn_tokens = 400000
+max_context_window = 400000
+auto_compact_tokens = 380000
+warn_tokens = 350000
 
 [hosts]
 primary = "claude"

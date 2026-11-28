@@ -11,7 +11,7 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
   try {
     const source = join(temp, 'build-source');
     mkdirSync(join(source, 'cli', 'lib'), { recursive: true });
-    for (const path of ['hooks', 'kernel', 'skills', 'package.json', 'cli/lib/persona.ts']) {
+    for (const path of ['hooks', 'kernel', 'skills', 'templates', 'package.json', 'cli/lib/persona.ts']) {
       cpSync(join(projectRoot, path), join(source, path), { recursive: true });
     }
     const summary = buildPlugin({ root: source });
@@ -21,6 +21,12 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
     expect(verifyPluginBundle(source)).toEqual([]);
     const bundle = join(temp, 'installed ego');
     cpSync(join(source, 'plugins', 'ego'), bundle, { recursive: true });
+    expect(readFileSync(join(bundle, 'kernel', 'DELEGATION.md'), 'utf8')).toContain('Risk tiers');
+    expect(readFileSync(join(bundle, 'templates', 'lane-brief.md'), 'utf8')).toContain('Locked acceptance criteria');
+    expect(readFileSync(join(bundle, 'templates', 'item', 'QA.md'), 'utf8')).toContain('Verification cases');
+    expect(readFileSync(join(bundle, 'templates', 'delivery-report', 'report.template.html'), 'utf8')).toContain('{{content}}');
+    rmSync(join(source, 'plugins', 'ego', 'kernel', 'DELEGATION.md'));
+    expect(verifyPluginBundle(source)).toContain('Missing, empty, or unreadable bundle resource: kernel/DELEGATION.md');
     const cwd = join(temp, 'product');
     mkdirSync(cwd);
     const run = (hook: string, payload: object, ...args: string[]) => spawnSync(process.execPath, [
@@ -66,5 +72,8 @@ test('pick-and-paste template validates section IDs, escapes s.id, and sanitizes
   expect(template).toContain('/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/');
   expect(template).toContain('var sid = esc(s.id);');
   expect(template).toContain('cleanAttrs(root)');
+  expect(template).toContain('image.src = "data:image/svg+xml,"');
+  expect(template).not.toContain('return document.importNode(root, true)');
+  expect(template).toContain('document.documentElement.lang = locale');
   expect(template).toContain("replace(/url\\(\\s*(?!['\"]?#)[^)]*\\)/gi, \"none\")");
 });

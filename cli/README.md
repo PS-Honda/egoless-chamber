@@ -8,7 +8,42 @@ Run `bun run cli/ego.ts --help` (or `ego --help`). `bun run doctor`, `bun run sy
 - `mcp sync [--home dir] [--mcp-file path] [--profile core|work] [--apply]` validates the incoming MCP config and adds absent server names. Existing entries take precedence. Changed files receive `.bak-ego` backups.
 - `tierlist [--abstract]` and `route <scope> [--json]` show the 14 work scopes and harness routing hints.
 - `workspace init <repo> [--root dir]` initializes an external ledger (default `~/.egoless-chamber/workspaces/`).
-- `item new <feat|bug|improve|spike> <slug> [--repo name] [--root dir]` creates an item and compacts completed status entries.
+- `item new <feat|bug|improve|spike> <slug> [--repo name] [--root dir]` creates an item and compacts completed status entries. Features get the full template set. Other types start with Spec, Tasks, and QA.
+- `item scaffold <slug> [--repo name] [--root dir]` creates missing templates in an existing item.
 - `memory list|audit|triage-html|apply|promote|sync` manages shared memory; `apply`, `promote`, and `sync` require `--apply` to mutate state.
-- `ship-check <item> [--repo name] [--root dir] [--env local|local-container|local-device|staging|real|custom] [--dry-run]` reconciles criteria against `SPEC.md` and validates cited evidence files. It produces `DELIVERY-REPORT.md`, `DELIVERY-REPORT.html`, and `paper-theme.css` with `self-declared` provenance. Expect exit 1 for failed or incomplete rows, exit 2 for errors, and no writes on a dry run.
+- `ship-check <item> [--repo name] [--root dir] [--env local|local-container|local-device|staging|real|custom] [--locale en|th] [--dry-run]` reconciles criteria against `SPEC.md` and validates cited evidence files. It produces `DELIVERY-REPORT.md`, `DELIVERY-REPORT.html`, and `EVIDENCE.html` with `self-declared` provenance. Expect exit 1 for failed or incomplete rows, exit 2 for errors, and no writes on a dry run.
 - `build-plugin [--check]` builds or validates the zero-symlink multi-harness plugin bundle under `plugins/ego/`.
+
+## Project trackers
+
+Each project stores its tracker setting in `tracker.json` beside its local `STATUS.md`. Existing workspaces default to local mode. Set `--root` as well as `--repo` when you use a non-default workspace location.
+
+### Local ledger
+
+```bash
+ego item new bug missing-total --repo solo
+ego tracker status missing-total --repo solo
+ego tracker comment missing-total --repo solo --note-file local-update.md --apply
+```
+
+Use the card's DDD, Spec, Biz, Tasks, and QA files for scope and handoff. A local update can carry check results, links to evidence, decisions, or follow-ups. The command appends it to `UPDATES.md` in the item.
+
+### Jira Cloud
+
+```bash
+ego tracker configure jira --repo team --site https://example.atlassian.net --project TEAM
+ego item new bug missing-total --repo team
+ego tracker create missing-total --repo team --type-id 10001 --title "Order total is blank" --details-file jira-issue.md
+ego tracker create missing-total --repo team --type-id 10001 --title "Order total is blank" --details-file jira-issue.md --apply
+ego tracker check missing-total --repo team
+ego tracker comment missing-total --repo team --note-file jira-update.txt
+ego tracker comment missing-total --repo team --note-file jira-update.txt --apply
+```
+
+You can bind an existing issue instead of creating one with `ego tracker link missing-total --repo team --issue TEAM-42`. Use a real issue type ID from the target Jira project. Issue creation supports projects whose create forms can be satisfied with project, type, title, and description. For projects with additional mandatory fields, create the issue in Jira and link it.
+
+Use Markdown headings in the issue details. For a bug, include the observed behavior, expected behavior, steps to reproduce, and impact. For a change, include the user outcome, scope, and acceptance criteria. Keep a Jira comment short and tied to the issue's current state. Include the outcome, the check a teammate can perform, and the next action if there is one. Keep internal logs and private evidence in the ledger unless they are deliberately included in a reviewed update.
+
+Keep `EGO_JIRA_EMAIL` and `EGO_JIRA_API_TOKEN` in the environment for `check` and `--apply`. For a scoped API token, supply `--cloud-id` during configuration. Jira calls use the project and issue permissions of that account. Preview, status, and link work offline. If issue creation loses its response, the local item records a pending attempt. Check Jira before retrying. Link the matching issue if it exists. Remove the item's `tracker-create.pending.json` only after confirming Jira did not create an issue.
+
+See [Jira Cloud issue creation](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/#api-rest-api-3-issue-post) and [issue comments](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/#api-rest-api-3-issue-issueidorkey-comment-post).

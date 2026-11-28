@@ -15,12 +15,14 @@ description: Isolate, brief, and integrate bounded work using an external contex
 - Isolate concurrent owners and lanes by work item.
 - Record locked scope and acceptance criteria before dispatch.
 - Link findings once rather than copying them into several documents.
+- Check the project mode with `ego tracker status <item>`. In local mode, keep the card and dated updates in the ledger. In Jira mode, link an existing issue or preview a separately written issue for the project.
+- For a Jira comment, write a short update with the outcome, what the team can verify, and any next action. Preview the exact text and destination before an authorized write.
 
 ## Prepare slices
 
 - Inspect code before making a claim in a lane brief.
 - Verify each named path, type, limit, and existing behavior.
-- Use `templates/lane-brief.md` for each bounded contract.
+- Use `templates/lane-brief.md` for each bounded contract. Resolve resource paths from the checkout or installed plugin root.
 - Lock acceptance criteria and required evidence up front.
 - Assign disjoint file ownership and identify forbidden paths.
 - Forbid unsolicited features, refactors, and other extras.
