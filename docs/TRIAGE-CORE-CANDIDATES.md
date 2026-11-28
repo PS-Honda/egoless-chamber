@@ -9,7 +9,7 @@ This note records the boundary between **Universal Core** (tracked in `egoless-c
 | `grounding` (`/ego:gnd`) | External context ledger, bounded lane briefs, worktree integration |
 | `pressuring` (`/ego:prs`) | Zero-bias pre/post standards, spec, and security review |
 | `crystallized` (`/ego:crys`) | Two-stage delivery (`Completed` vs `Proven`) and reports |
-| `drilling` (`/ego:drl`) | Deterministic failure reproduction and root-cause repair |
+| `coring` (`/ego:cor`) | Deterministic failure reproduction and root-cause repair |
 | `condensed` (`/ego:cnd`) | Living spec reconciliation, ledger compaction, memory triage |
 | `polishing` (`/ego:pol`) | Mode A (faithful UX brief) & Mode B (restrained UI draft) |
 | `echo-chamber` (`/ego:ech`) | `ego` CLI, `setup`, harness sync, memory & plugin management |

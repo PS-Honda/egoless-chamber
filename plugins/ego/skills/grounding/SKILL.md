@@ -13,6 +13,7 @@ description: Isolate, brief, and integrate bounded work using an external contex
 - Store AI tracking, handoffs, and proof outside shared product repositories.
 - Never add shared-repository agent tracking directories.
 - Isolate concurrent owners and lanes by work item.
+- From each worktree, run `ego item activate <slug> --repo <project>` to give the Stop hook the correct ledger report. Run `ego item deactivate` after the lane closes.
 - Record locked scope and acceptance criteria before dispatch.
 - Link findings once rather than copying them into several documents.
 - Check the project mode with `ego tracker status <item>`. In local mode, keep the card and dated updates in the ledger. In Jira mode, link an existing issue or preview a separately written issue for the project.

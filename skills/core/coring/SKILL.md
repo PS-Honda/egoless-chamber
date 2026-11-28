@@ -1,9 +1,9 @@
 ---
-name: drilling
+name: coring
 description: Reproduce a failure and establish its cause before applying and verifying a focused repair.
 ---
 
-# drilling
+# coring
 
 ## Establish the failure
 

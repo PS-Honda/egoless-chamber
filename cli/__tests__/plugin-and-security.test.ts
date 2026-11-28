@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -11,7 +11,7 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
   try {
     const source = join(temp, 'build-source');
     mkdirSync(join(source, 'cli', 'lib'), { recursive: true });
-    for (const path of ['hooks', 'kernel', 'skills', 'templates', 'package.json', 'cli/lib/persona.ts']) {
+    for (const path of ['hooks', 'kernel', 'skills', 'templates', 'package.json', 'cli/lib/persona.ts', 'cli/lib/active-item.ts']) {
       cpSync(join(projectRoot, path), join(source, path), { recursive: true });
     }
     const summary = buildPlugin({ root: source });
@@ -21,6 +21,10 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
     expect(verifyPluginBundle(source)).toEqual([]);
     const bundle = join(temp, 'installed ego');
     cpSync(join(source, 'plugins', 'ego'), bundle, { recursive: true });
+    expect(readFileSync(join(bundle, 'commands', 'cor.md'), 'utf8')).toContain('skills/coring/SKILL.md');
+    expect(readFileSync(join(bundle, 'skills', 'coring', 'SKILL.md'), 'utf8')).toContain('name: coring');
+    expect(existsSync(join(bundle, 'commands', 'drl.md'))).toBe(false);
+    expect(existsSync(join(bundle, 'skills', 'drilling'))).toBe(false);
     expect(readFileSync(join(bundle, 'kernel', 'DELEGATION.md'), 'utf8')).toContain('Risk tiers');
     expect(readFileSync(join(bundle, 'templates', 'lane-brief.md'), 'utf8')).toContain('Locked acceptance criteria');
     expect(readFileSync(join(bundle, 'templates', 'item', 'QA.md'), 'utf8')).toContain('Verification cases');
@@ -29,9 +33,10 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
     expect(verifyPluginBundle(source)).toContain('Missing, empty, or unreadable bundle resource: kernel/DELEGATION.md');
     const cwd = join(temp, 'product');
     mkdirSync(cwd);
+    const env = { ...process.env, EGO_HOME: join(temp, 'ego-home') };
     const run = (hook: string, payload: object, ...args: string[]) => spawnSync(process.execPath, [
       'run', join(bundle, 'hooks', 'core', hook + '.ts'), ...args,
-    ], { cwd, input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, EGO_HOME: join(temp, 'ego-home') } });
+    ], { cwd, input: JSON.stringify(payload), encoding: 'utf8', env });
     const bearing = run('bearing', { cwd });
     expect(bearing.status).toBe(0);
     expect(bearing.stdout).toContain(join('workspaces', 'product', 'STATUS.md'));
@@ -59,6 +64,40 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
     }, '--agy');
     expect(agyReject.status).toBe(0);
     expect(JSON.parse(agyReject.stdout).decision).toBe('deny');
+
+    const git = (...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+    const cli = (dir: string, ...args: string[]) => spawnSync(process.execPath, [
+      'run', join(projectRoot, 'cli', 'ego.ts'), ...args,
+    ], { cwd: dir, encoding: 'utf8', env });
+    const subdir = join(cwd, 'src');
+    const second = join(temp, 'second worktree');
+    const ledger = join(temp, 'external ledger');
+    mkdirSync(subdir);
+    expect(git('init', '-q').status).toBe(0);
+    expect(git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', '-c', 'commit.gpgsign=false',
+      'commit', '--allow-empty', '-qm', 'fixture').status).toBe(0);
+    expect(git('worktree', 'add', '--detach', second, 'HEAD').status).toBe(0);
+    const created = cli(cwd, 'item', 'new', 'bug', 'proof', '--root', ledger);
+    expect(created.status).toBe(0);
+    expect(cli(subdir, 'item', 'activate', 'proof', '--root', ledger).status).toBe(0);
+    const activeStop = run('seal', { cwd: subdir });
+    expect(activeStop.status).toBe(2);
+    expect(activeStop.stderr).toContain('REPORT.md needs a command');
+    expect(run('seal', { cwd: second }).status).toBe(0);
+    const linked = cli(second, 'item', 'new', 'bug', 'other', '--repo', 'product', '--root', ledger);
+    expect(linked.status).toBe(0);
+    expect(cli(second, 'item', 'activate', 'other', '--repo', 'product', '--root', ledger).status).toBe(0);
+    const report = join(created.stdout.trim(), 'REPORT.md');
+    writeFileSync(report, '- bun test PASS\n');
+    expect(run('seal', { cwd: subdir }).status).toBe(0);
+    expect(run('seal', { cwd: second }).status).toBe(2);
+    rmSync(report);
+    expect(run('seal', { cwd: subdir }).stderr).toContain('REPORT.md is missing');
+    expect(run('seal', { cwd }, join(cwd, 'REPORT.md')).status).toBe(0);
+    expect(cli(subdir, 'item', 'deactivate').status).toBe(0);
+    rmSync(join(cwd, 'REPORT.md'));
+    expect(run('seal', { cwd }).status).toBe(0);
+    expect(run('seal', { cwd: second }).status).toBe(2);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

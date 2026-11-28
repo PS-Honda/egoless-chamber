@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { activeReport } from '../../cli/lib/active-item';
 
 export function evaluateEvidence(path: string): string | null {
   const report = existsSync(path) && statSync(path).isDirectory() ? join(path, 'REPORT.md') : path;
@@ -40,6 +41,7 @@ if (import.meta.main) {
     const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
     const defaultReport = join(cwd, 'REPORT.md');
     const report = process.argv[2] ?? (typeof input.path === 'string' && input.path ? input.path : undefined)
+      ?? activeReport(cwd)
       ?? (existsSync(defaultReport) ? defaultReport : undefined);
     const reason = report ? evaluateEvidence(report) : null;
     if (reason) {

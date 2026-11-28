@@ -1,9 +1,11 @@
 #!/usr/bin/env bun
 import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import { doctor } from './lib/doctor';
 import { sync } from './lib/sync';
 import { mcpSync } from './lib/mcp-sync';
-import { initWorkspace, newItem, scaffoldItem } from './lib/workspace';
+import { findItem, initWorkspace, newItem, scaffoldItem } from './lib/workspace';
+import { clearActiveItem, setActiveItem, worktreeRoot } from './lib/active-item';
 import { syncMemory, listMemory, auditMemory } from './lib/memory';
 import { triageHtml, applyDecisions, promote } from './lib/triage';
 import { tierlist, route } from './lib/route';
@@ -28,7 +30,7 @@ try {
 
   if (!command || command === '--help' || command === '-h') {
     console.log(
-      'ego doctor | setup | sync | mcp sync | tierlist | route <scope> | workspace init <repo> | item new <type> <slug> | item scaffold <slug> | tracker configure|link|status|check|create|comment | memory list|audit|promote|triage-html|apply|sync | ship-check <item> | build-plugin [--check]'
+      'ego doctor | setup | sync | mcp sync | tierlist | route <scope> | workspace init <repo> | item new <type> <slug> | item scaffold|activate <slug> | item deactivate | tracker configure|link|status|check|create|comment | memory list|audit|promote|triage-html|apply|sync | ship-check <item> | build-plugin [--check]'
     );
   } else if (command === 'doctor') {
     console.log(doctor(option('--home')).join('\n'));
@@ -64,6 +66,18 @@ try {
   } else if (command === 'item' && sub === 'scaffold' && value && !value.startsWith('--')) {
     const files = scaffoldItem(value, workspace);
     console.log(files.length ? 'Created ' + files.join(', ') : 'All item templates are already present.');
+  } else if (command === 'item' && (sub === 'activate' || sub === 'deactivate')) {
+    const worktree = worktreeRoot(process.cwd());
+    if (!worktree) throw new Error('Run this command from the product Git worktree.');
+    if (sub === 'activate') {
+      if (!value || value.startsWith('--')) throw new Error('item activate requires an item slug.');
+      const item = findItem(value, { ...workspace, repo: workspace.repo ?? basename(worktree) });
+      setActiveItem(worktree, item.dir);
+      console.log('Active item: ' + item.name);
+    } else {
+      clearActiveItem(worktree);
+      console.log('Active item cleared.');
+    }
   } else if (command === 'tracker' && sub === 'configure' && value) {
     console.log(JSON.stringify(configureTracker({
       type: value,
@@ -120,6 +134,8 @@ try {
     );
     if (!dryRun && rows.some(row => row.classification === 'FAILED' || row.classification === 'INCOMPLETE')) {
       process.exitCode = 1;
+    } else if (!dryRun && rows.some(row => row.classification === 'TEST-ONLY (blocked by external credentials)')) {
+      process.exitCode = 3;
     }
   } else if (command === 'build-plugin') {
     console.log(buildPlugin({ root: option('--root'), check: args.includes('--check') }));
