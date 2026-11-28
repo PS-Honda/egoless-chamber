@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { projectRoot } from './doctor';
 import { entries, listMemory, stamp, indexMemory, type Entry } from './memory';
-import { memoryLayout } from './persona';
+import { loadPersona, memoryLayout } from './persona';
 
 const contentDigest = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 12);
 const id = (e: Entry) =>
@@ -19,17 +19,28 @@ function pendingRevision(pending: Entry[]): string {
   return `${day}-${hash}`;
 }
 
-export function triageHtml(root = homedir(), out = join(process.cwd(), 'memory-triage.html')): string {
+export function triageHtml(root = homedir(), out = join(process.cwd(), 'memory-triage.html'), locale = loadPersona(root).locale): string {
   const pending = listMemory(root, undefined, true).filter(e => e.scope !== 'standard');
   if (!pending.length) throw new Error('No untriaged memories.');
+  const thai = /^th(?:[-_]|$)/i.test(locale ?? '');
+  const title = thai ? 'จัดหมวดหมู่ความจำ' : 'Memory triage';
+  const choices = [
+    ['standard', 'Standard', 'มาตรฐาน'],
+    ['project', 'Project', 'โปรเจกต์'],
+    ['keep-inbox', 'Keep in inbox', 'เก็บในกล่องรับ'],
+    ['drop', 'Archive', 'เก็บเข้าคลัง'],
+  ];
   const pack = {
     meta: {
       pageId: 'memory-triage',
       revision: pendingRevision(pending),
-      title: 'Memory triage',
-      lead: 'Choose a destination for each memory. For standard, enter a topic in the note; for project, enter the project name when moving from inbox.',
+      locale: thai ? 'th' : 'en',
+      title,
+      lead: thai
+        ? 'เลือกที่เก็บของแต่ละรายการ ระบุหัวข้อเมื่อย้ายเข้ามาตรฐาน หรือระบุชื่อโปรเจกต์เมื่อย้ายจากกล่องรับเข้าโปรเจกต์'
+        : 'Choose where each memory belongs. Add a topic for standard memories or a project name when moving from the inbox to a project.',
     },
-    sections: [{ id: 'A', title: 'Memories' }],
+    sections: [{ id: 'A', title: thai ? 'ความจำ' : 'Memories' }],
     decided: [],
     informed: [],
     items: [
@@ -37,11 +48,11 @@ export function triageHtml(root = homedir(), out = join(process.cwd(), 'memory-t
         id: 'memory-decisions',
         section: 'A',
         status: 'open',
-        title: 'Triage memories',
-        ask: 'Where should each memory go?',
-        use: 'Apply the exported JSON with ego memory apply.',
-        rowHead: ['Memory', 'Scope and description'],
-        rowChoices: ['standard', 'project', 'keep-inbox', 'drop'].map(value => ({ value, label: value })),
+        title,
+        ask: thai ? 'เก็บความจำแต่ละรายการไว้ที่ไหน' : 'Where should each memory go?',
+        use: thai ? 'นำไฟล์ JSON ที่ส่งออกไปใช้กับ ego memory apply' : 'Apply the exported JSON with ego memory apply.',
+        rowHead: thai ? ['ความจำ', 'ขอบเขตและคำอธิบาย'] : ['Memory', 'Scope and description'],
+        rowChoices: choices.map(([value, en, th]) => ({ value, label: thai ? th : en })),
         rowNote: true,
         rows: pending.map(e => ({
           id: id(e),

@@ -24,6 +24,7 @@ export function doctor(home = homedir()): string[] {
   lines.push(`ego home: ${egoHome(home)}`);
   const policy = getContextPolicy(home);
   const limit = policy.max_context_window;
+  lines.push('context policy: warn ' + policy.warn_tokens + ', compact ' + policy.auto_compact_tokens + ', max ' + limit);
   lines.push(`registry max context: ${limit} ${typeof limit === 'number' && limit <= 450000 ? 'OK' : 'OVER LIMIT / INVALID'}`);
   for (const path of [
     join(home, '.codex', 'config.toml'),

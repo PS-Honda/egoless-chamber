@@ -14,7 +14,7 @@
 - Report lane scope and elapsed wall-clock time; assess outputs and proof against their contract.
 
 ## Context and ledger
-- Keep the context window at or below the configured policy limit (default 450k tokens; warn at 400k, auto-compact at 420k).
+- Keep context within the configured window policy. Warn at 350k, compact at 380k, and stay within 400k by default.
 - Keep work-item tracking outside shared repositories at `~/.egoless-chamber/workspaces/<repo>/` (or the `workspace_root` in `persona.toml`).
 - Never commit AI tracking, handoff, or proof artifacts to a shared product repository.
 - Keep active state short, link canonical evidence, and archive superseded state.

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{title}} · {{item}}</title>
+  <style>{{style}}</style>
+</head>
+<body>
+  <a class="skip" href="#content">{{skip}}</a>
+  <div class="layout">
+    <aside class="rail">
+      <span class="wordmark">EGOLESS<span>//</span>CHAMBER</span>
+      <div class="item-ref">{{item}}</div>
+      <nav aria-label="{{navigation}}">{{links}}</nav>
+    </aside>
+    <main id="content">
+      <header class="hero">
+        <div>
+          <h1>{{title}}</h1>
+          <p>{{intro}}</p>
+        </div>
+        <dl class="facts">{{facts}}</dl>
+      </header>
+      <section class="snapshot" aria-label="{{summary}}">{{metrics}}</section>
+      <section class="results" aria-labelledby="results-heading">
+        <h2 id="results-heading">{{heading}}</h2>
+        {{content}}
+      </section>
+    </main>
+  </div>
+</body>
+</html>

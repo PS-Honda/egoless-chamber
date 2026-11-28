@@ -18,7 +18,7 @@
 - **Pointer hook (`bearing.ts`):** Maps `cwd` → `~/.egoless-chamber/workspaces/<repo>/STATUS.md` and project memory automatically.
 - **Multi-user / concurrent safety:** Active work is isolated per work-item & owner/lane under `items/<type>-<slug>/` (`feat-`, `bug-`, `improve-`, `spike-`) instead of a single global `running` pointer.
 - **Rolling Compaction:** `STATUS.md` stays **< 100 lines** (active state + links to full specs). Completed items roll into `SUMMARY.md` when status reaches capacity.
-- **Optional Team Export `[Planned]`:** `ego export <item>` will publish clean stakeholder-ready docs (stripped of internal agent noise) to repo `docs/` or external trackers when needed.
+- **Project trackers:** The local ledger stores the item's specifications and proof in either mode. A workspace can stay local or bind its items to a Jira Cloud project. Jira issue descriptions and comments are separately prepared and previewed. Publishing stakeholder documentation remains a separate workflow.
 
 ---
 
@@ -67,4 +67,4 @@ Combines grilling, decision forms, research, DDD-Lite, and Tech Design into one 
 ## 4. HTML Forms & Reports Stack
 
 - **`pick-and-paste`** provides 11 input types (`single`, `multiple`, `choice-other`, `text-short`, `text-long`, `yes-no-depends`, `number`, `scale`, `date`, `ordering`, `matrix`), 1-click `recommendation` + `selfCritique`, and built-in `flow`, `compare`, and sanitized inline `svg`/Mermaid diagrams.
-- Read-only status/delivery reports use a clean light paper template (`paper-theme.css` style, zero CDN).
+- Delivery and Evidence pages use one read-only HTML template and the same paper palette as `pick-and-paste`. Both render offline with English or Thai interface labels.

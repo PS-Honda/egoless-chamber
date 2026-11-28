@@ -2,7 +2,7 @@
 
 > **Bun + TypeScript** · **8 Core Skills + 1 Standalone** · **4 Zero-Token Hooks** · **4 Harnesses (Claude Code, Codex, Agy, Grok)**
 
-**EGOLESS//CHAMBER (`ego`)** is a lean, harness-agnostic engineering workflow framework inspired by Gerald Weinberg's *Egoless Programming* (1971). It separates artifact quality from author identity by moving planning and tracking out of shared product repositories into an external Context Ledger, enforcing critical safety and evidence rules through zero-token deterministic hooks, and requiring zero-bias review plus independent runtime proof before declaring work shipped.
+**EGOLESS//CHAMBER (`ego`)** is a harness-agnostic engineering workflow inspired by Gerald Weinberg's *Egoless Programming* (1971). It keeps working notes in an external Context Ledger, checks common safety and evidence rules with local hooks, and separates independent review from runtime proof.
 
 ---
 
@@ -78,7 +78,7 @@ flowchart TD
     Pol --> Gnd
     Drl --> Gnd
 
-    Gnd -->|"ward.ts (PreToolUse)<br/>sweep.ts (PostToolUse)<br/>seal.ts (Stop)"| Prs["3. pressuring (/ego:prs)<br/>Zero-Bias Fresh Context Review<br/>Standards · Spec · Security"]
+    Gnd -->|"ward.ts (PreToolUse)<br/>sweep.ts (PostToolUse)<br/>seal.ts (Stop)"| Prs["3. pressuring (/ego:prs)<br/>Independent Blind Review<br/>Standards · Spec · Security"]
 
     Prs -->|"Findings"| Gnd
     Prs -->|"Stage 1: Completed"| Crys["4. crystallized (/ego:crys)<br/>ego ship-check · Independent Proof<br/>DELIVERY-REPORT.md / .html"]
@@ -121,7 +121,7 @@ flowchart LR
 |---|---|---|---|
 | `ambient` | `/ego:amb` | Research, adaptive framing, DDD-Lite, tech design | `SPEC.md`, Biz/AC/QA packs, `pick-and-paste` decision forms |
 | `grounding` | `/ego:gnd` | External ledger, bounded lane briefs, worktree integration | `STATUS.md` (<100 lines), `TASKS.md`, squashed commits |
-| `pressuring` | `/ego:prs` | Zero-bias pre-Tier-3 and post-batch review (standards, spec, security) | Evidence-backed findings without author/log bias |
+| `pressuring` | `/ego:prs` | Fresh-context review of standards, specification, and security | Evidence-backed findings |
 | `crystallized` | `/ego:crys` | Separate `Completed` from `Proven` via `ego ship-check` | `DELIVERY-REPORT.md`, `DELIVERY-REPORT.html` + `paper-theme.css` |
 | `drilling` | `/ego:drl` | Minimal reproduction, execution trace, root-cause repair | Fail-to-pass regression check and causal summary |
 | `condensed` | `/ego:cnd` | Living spec reconciliation, ledger compaction, memory triage | Updated specs, compacted `SUMMARY.md`, memory promotions |
@@ -146,13 +146,15 @@ All four hooks run with Bun and invoke no model directly. Hook coverage and outp
 
 | Command | Purpose |
 |---|---|
-| `ego doctor [--home dir]` | Inspect harness/tool availability, `EGO_HOME`, and `<= 450k` context limits |
+| `ego doctor [--home dir]` | Inspect harness and tool availability and the configured context thresholds |
 | `ego setup [--host h] [--available list] [--proof-env env] [--models json]` | Probe harnesses and model bindings, suggest a separate review harness, and write `~/.egoless-chamber/models.local.toml` |
 | `ego sync [--target all\|claude\|codex\|agy\|kiro\|grok\|opencode] [--apply]` | Preview or apply skill links and context window settings (dry-run by default) |
 | `ego mcp sync [--mcp-file path] [--profile core\|work] [--apply]` | Add missing MCP server names while preserving existing entries and backing up changed files |
 | `ego tierlist [--abstract]` / `ego route <scope> [--json]` | Inspect the 14 work scopes and get harness CLI invocation hints |
 | `ego workspace init <repo> [--root dir]` | Initialize external ledger (`STATUS.md`, `SUMMARY.md`, `proof.config.json`) |
-| `ego item new <feat\|bug\|improve\|spike> <slug>` | Create isolated work item (`SPEC.md`, `TASKS.md`, `REPORT.md`, `evidence/`) |
+| `ego item new <feat\|bug\|improve\|spike> <slug>` | Create an isolated work item with a spec, DDD, tasks, business brief, QA, and evidence folder |
+| `ego item scaffold <slug>` | Add missing DDD, Spec, Tasks, Biz, and QA templates to an existing item |
+| `ego tracker configure\|status\|link\|check\|create\|comment` | Use a local ledger or connect a project's work items to Jira Cloud |
 | `ego memory list\|audit\|triage-html\|apply\|promote\|sync` | Inspect, audit, generate HTML triage forms, and safely Git-sync memory (`--apply` required) |
 | `ego ship-check <item> [--env local\|local-container\|local-device\|staging\|real\|custom]` | Reconcile locked acceptance criteria, validate cited files, and emit delivery reports |
 | `ego build-plugin [--check]` | Build or validate the zero-symlink 4-harness plugin bundle (`plugins/ego/`) |
@@ -164,6 +166,8 @@ All four hooks run with Bun and invoke no model directly. Hook coverage and outp
 Universal Core (`registry/scopes.toml`) defines **5 capability tiers** (`apex`, `lead`, `mid`, `light`, `cheap`) across **14 scopes** (`raw_research`, `frame_grill`, `stakeholder_docs`, `tiny_spike`, `code_standard`, `code_complex`, `code_exhaustive`, `code_cheap`, `ui_surface`, `bug_trace`, `blind_review`, `live_proof`, `stuck_escalate`, `just_chatting`).
 
 User-specific preferences — `workspace_root`, `memory_root`, `locale`, `report_theme`, `interaction_mode`, and concrete model bindings — live strictly in `~/.egoless-chamber/persona.toml` and `models.local.toml`. Whether you use 1 harness or 4 harnesses, `ego setup` adapts all 14 scopes without touching Core.
+
+The default context policy warns at 350k tokens, compacts at 380k, and sets a 400k window. Each harness applies the thresholds it supports.
 
 With multiple harnesses, setup routes `blind_review` away from the primary `code_standard` harness, including Claude Code and OpenCode pairs. It prefers a bound, different model ID and excludes the implementation harness from review fallbacks. Confirm independence against the actual implementation run and check model families separately. When model IDs are missing or shared, the route reports the limitation.
 
@@ -193,7 +197,11 @@ Create an item with `ego item new feat sample-flow --repo sample-repo`. Under th
 }
 ```
 
-Run `ego ship-check sample-flow --repo sample-repo --env local-container` to generate the Markdown and HTML reports. The CLI matches one proof row per locked criterion, checks for nonempty regular files with resolved paths inside the item, and labels every JSON import `self-declared`. A `REAL-PROVEN` claim requires an explicit environment and a revision. `FAILED` and `INCOMPLETE` rows exit with status 1. `--dry-run` previews rows without writing the reports or enforcing that status. `proof_env` in `models.local.toml` is a planning hint. Pass the environment you actually exercised to `ship-check`.
+Run `ego ship-check sample-flow --repo sample-repo --env local-container` to generate `DELIVERY-REPORT.md`, `DELIVERY-REPORT.html`, and `EVIDENCE.html`. The reports use one offline HTML template. Delivery shows scope and results. Evidence lists referenced files by criterion and links validated text, image, and PDF files. Open other artifact types directly from the ledger.
+
+The CLI requires locked criteria in `SPEC.md`, matches one proof row per criterion, and verifies that cited files are nonempty and inside the item. Each `*-PROVEN` claim requires a matching environment and a tested revision or build ID. JSON imports remain `self-declared`. `FAILED` and `INCOMPLETE` rows exit with status 1. `--dry-run` previews rows without writing the reports or enforcing that status. `proof_env` in `models.local.toml` is a planning hint. Pass the environment you actually exercised to `ship-check`.
+
+Use `--locale th` for Thai report labels or `--locale en` for English. The default follows the persona locale and falls back to English. Markdown content and evidence retain their authored language. The `pick-and-paste` form uses the locale in its own `meta.locale` field and keeps the same answer JSON format.
 
 ### Evidence across the delivery loop
 
@@ -204,6 +212,26 @@ Run `ego ship-check sample-flow --repo sample-repo --env local-container` to gen
 | After deployment | Read-only smoke results for the deployed revision. For a regression or impact claim, record the baseline or control, metric, threshold, observation window, and observed result. |
 
 See the [NIST Secure Software Development Framework](https://csrc.nist.gov/pubs/sp/800/218/final) for review and executable tests, [SLSA build provenance](https://slsa.dev/spec/v1.2/build-provenance) for linking execution to an artifact, and [Google's SRE canary guidance](https://sre.google/workbook/canarying-releases/) for baseline comparisons in production.
+
+## Item templates and project trackers
+
+New feature items get DDD, Spec, Tasks, Biz, and QA templates. Bugs, improvements, and spikes start with Spec, Tasks, and QA. The criteria in `SPEC.md` connect the plans, checks, and proof. Use `ego item scaffold <slug>` to add missing templates to any item while keeping authored files intact.
+
+The workspace is the source for private planning and evidence in both tracker modes. A project starts in local mode. To switch explicitly, select the project with `--repo`.
+
+```bash
+ego tracker configure local --repo personal-project
+ego tracker configure jira --repo team-project --site https://example.atlassian.net --project TEAM
+ego tracker link sample-flow --repo team-project --issue TEAM-42
+ego tracker status sample-flow --repo team-project
+```
+
+| Operation | Local ledger | Jira Cloud |
+|---|---|---|
+| Open a card or issue | `ego item new` adds a card to `STATUS.md` and prepares the internal specifications, tasks, and QA. | Link an existing issue or run `ego tracker create` with a reviewed title, Jira issue type ID, and separate issue details. |
+| Record a comment | `ego tracker comment` records a dated Markdown update in `UPDATES.md`. Link relevant local evidence and follow-up work. | `ego tracker comment` posts a short update to the linked issue. State what changed, what a teammate can verify, and any next action. |
+
+See the [CLI tracker examples](cli/README.md#project-trackers) for preview and apply commands, including the different content for opening an issue and posting an update.
 
 ---
 

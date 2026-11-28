@@ -1,6 +1,6 @@
 ---
 name: pick-and-paste
-description: Pick-and-paste (pap) creates a self-contained Thai answer form with clear decision context, flexible controls, local drafts, Markdown copy and JSON import/export. Use for decisions or questions a reviewer must answer.
+description: Pick-and-paste (pap) creates an offline decision form with English or Thai controls, local drafts, Markdown copy, and JSON import and export.
 metadata:
   tags: [questions, decisions, html, form, diagrams]
 ---
@@ -20,13 +20,13 @@ Files:
 
 1. Copy the template to the output as `index.html`.
 2. Edit the one `<script type="application/json" id="pack">` block. Do not hand-write controls or edit the renderer.
-3. Give the page a stable `meta.pageId` and `meta.revision`. Bump the revision when a question's meaning changes.
+3. Give the page a stable `meta.pageId` and `meta.revision`. Bump the revision when a question's meaning changes. Set `meta.locale` to `th` for Thai controls or `en` for English. English is the default. Write the questions in the reader's language.
 4. For each decision, explain the situation and why it matters, compare real options, state consequences, and give a recommendation with a one-line self-critique. Use `story`, option `pros`/`cons`/`consequence`, `recommendation`, diagrams and collapsed `evidence`.
 5. Preview at desktop and 390px width. Confirm each configured control renders, conditional questions appear only when triggered, the required counter updates, and `#data-error` stays hidden.
 
 ## Pack shape
 
-`meta` requires `pageId`, `revision`, and `title`; optional fields include `eyebrow`, `lead`, `basis`, `docTypes`, `recipient`, `decided`, `informed`, and `map: true`. `sections` is an array of `{id,title,intro,audience?}`. `items` is an array of questions:
+`meta` requires `pageId`, `revision`, and `title`. Optional fields include `locale`, `eyebrow`, `lead`, `basis`, `docTypes`, `recipient`, and `map: true`. `sections` is an array of `{id,title,intro,audience?}`. `items` holds the questions.
 
 ```js
 {
@@ -74,12 +74,12 @@ Legacy `options[]` and `rows[] + rowChoices[]` data are still read as single cho
 
 - `figure: {type:"flow",steps:[...],focus:0,changed:[1],caption?}` draws the `.flow` boxes.
 - `figure: {type:"compare",before:{title?,steps,changed?},after:{title?,steps,changed?},caption?}` draws the `.compare` before/after view.
-- `figure: {type:"svg",svg:"<svg…>",caption?}` accepts a sanitized inline SVG; see the Mermaid reference.
+- `figure: {type:"svg",svg:"<svg…>",caption?}` embeds a sanitized SVG as an offline image so the figure's styles stay inside the figure.
 - `evidence[]` renders in a collapsed `details` block. Keep the main decision explanation visible without opening it.
 
 ## Answers, drafts and privacy
 
-The reader sees the Thai label `บันทึกร่างในเครื่องนี้ — ยังไม่ได้ส่ง`. Drafts use localStorage keyed by page ID and revision; if storage is unavailable, the page keeps the current values in memory and says they will be lost on close or reload. Nothing is sent by the page.
+The draft label follows the selected language. Drafts use localStorage keyed by page ID and revision. If storage is unavailable, answers stay in memory until the page closes or reloads.
 
 Copy answers produces Markdown through `legacyCopy()` (a hidden textarea and `execCommand("copy")`) on plain-HTTP LAN pages where `navigator.clipboard` is unavailable. After the plain-HTTP copy attempt, a visible textarea contains the selected Markdown so the reader can copy manually if pasting fails. The same fallback appears if copying fails.
 
