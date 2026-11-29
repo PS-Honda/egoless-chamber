@@ -29,6 +29,14 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
     expect(readFileSync(join(bundle, 'templates', 'lane-brief.md'), 'utf8')).toContain('Locked acceptance criteria');
     expect(readFileSync(join(bundle, 'templates', 'item', 'QA.md'), 'utf8')).toContain('Verification cases');
     expect(readFileSync(join(bundle, 'templates', 'delivery-report', 'report.template.html'), 'utf8')).toContain('{{content}}');
+    expect(readFileSync(join(bundle, 'skills', 'ambient', 'SKILL.md'), 'utf8')).toContain('Use divide and conquer when');
+    const pluginManifest = join(source, 'plugins', 'ego', '.codex-plugin', 'plugin.json');
+    const marketplace = join(source, '.grok-plugin', 'marketplace.json');
+    const { version } = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'));
+    writeFileSync(pluginManifest, JSON.stringify({ version: '0.0.0' }));
+    writeFileSync(marketplace, JSON.stringify({ plugins: [{ name: 'ego', version: '0.0.0' }] }));
+    expect(() => buildPlugin({ root: source, check: true })).toThrow(`Expected plugin version ${version} in ${pluginManifest}`);
+    expect(verifyPluginBundle(source)).toContain(`Expected plugin version ${version} in ${marketplace}`);
     rmSync(join(source, 'plugins', 'ego', 'kernel', 'DELEGATION.md'));
     expect(verifyPluginBundle(source)).toContain('Missing, empty, or unreadable bundle resource: kernel/DELEGATION.md');
     const cwd = join(temp, 'product');

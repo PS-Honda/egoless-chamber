@@ -71,15 +71,23 @@ function hasSymlink(dir: string): string | null {
 export function verifyPluginBundle(root = projectRoot): string[] {
   const errors: string[] = [];
   const bundle = join(root, 'plugins', 'ego');
-  const requiredJson = [
+  const version = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version?: string }).version;
+  if (!version) errors.push('Missing version in package.json');
+  const versionedMarketplaces = [
     join(root, '.claude-plugin', 'marketplace.json'),
     join(root, '.grok-plugin', 'marketplace.json'),
-    join(root, '.agents', 'plugins', 'marketplace.json'),
+  ];
+  const versionedManifests = [
     join(bundle, 'plugin.json'),
     join(bundle, '.antigravity-plugin', 'plugin.json'),
     join(bundle, '.claude-plugin', 'plugin.json'),
     join(bundle, '.codex-plugin', 'plugin.json'),
     join(bundle, '.grok-plugin', 'plugin.json'),
+  ];
+  const requiredJson = [
+    ...versionedMarketplaces,
+    ...versionedManifests,
+    join(root, '.agents', 'plugins', 'marketplace.json'),
     join(bundle, 'hooks.json'),
     join(bundle, 'hooks', 'hooks.json'),
     join(bundle, 'hooks', 'codex-hooks.json'),
@@ -88,7 +96,13 @@ export function verifyPluginBundle(root = projectRoot): string[] {
     if (!existsSync(path)) errors.push(`Missing manifest: ${path}`);
     else {
       try {
-        JSON.parse(readFileSync(path, 'utf8'));
+        const manifest = JSON.parse(readFileSync(path, 'utf8')) as { version?: string; plugins?: Array<{ name: string; version?: string }> };
+        if (versionedManifests.includes(path) && manifest?.version !== version) {
+          errors.push(`Expected plugin version ${version} in ${path}`);
+        }
+        if (versionedMarketplaces.includes(path) && manifest?.plugins?.find(plugin => plugin.name === 'ego')?.version !== version) {
+          errors.push(`Expected plugin version ${version} in ${path}`);
+        }
       } catch {
         errors.push(`Invalid JSON: ${path}`);
       }
@@ -132,7 +146,8 @@ export function buildPlugin(options: { root?: string; check?: boolean } = {}): s
   }
 
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version?: string; description?: string };
-  const version = pkg.version ?? '0.2.0';
+  const version = pkg.version;
+  if (!version) throw new Error('Missing version in package.json');
   const description = pkg.description ?? 'EGOLESS//CHAMBER multi-harness framework';
   const bundle = join(root, 'plugins', 'ego');
 

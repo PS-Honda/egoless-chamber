@@ -43,6 +43,7 @@ export type SetupOptions = {
   modelCatalog?: ModelCatalog;
   savedModelCatalog?: ModelCatalog;
   codeWorker?: string;
+  savedCodeWorker?: string;
   proofEnv?: string;
   home?: string;
   root?: string;
@@ -151,17 +152,20 @@ export function adaptTierlist(opts: SetupOptions): Adapted {
     throw new Error(`Invalid proof environment: ${proofEnv}. Choose: ${PROOF_ENVS.join(', ')}.`);
   }
   const discovered = discoverLocalModels(home);
-  const catalog: ModelCatalog = {};
+  const catalog: ModelCatalog = { ...opts.savedModelCatalog };
   for (const harness of available) {
     catalog[harness] = {
-      ...(opts.savedModelCatalog?.[harness] ?? {}),
       ...(discovered[harness] ?? {}),
+      ...(opts.savedModelCatalog?.[harness] ?? {}),
       ...(persona.model_catalog?.[harness] ?? {}),
       ...(opts.modelCatalog?.[harness] ?? {}),
     };
   }
-  const codeWorker = opts.codeWorker === 'auto' ? undefined : opts.codeWorker;
-  if (codeWorker && !available.includes(codeWorker)) throw new Error('The code worker must be an available harness.');
+  if (opts.codeWorker && opts.codeWorker !== 'auto' && !available.includes(opts.codeWorker)) {
+    throw new Error('The code worker must be an available harness.');
+  }
+  const preferredWorker = opts.codeWorker === 'auto' ? undefined : (opts.codeWorker ?? opts.savedCodeWorker);
+  const codeWorker = preferredWorker && available.includes(preferredWorker) ? preferredWorker : undefined;
   const workerModel = codeWorker ? catalog[codeWorker]?.mid : undefined;
   if (codeWorker && (typeof workerModel !== 'string' || !workerModel.trim())) {
     throw new Error('Bind a mid-tier model for the code worker with --models.');
@@ -250,7 +254,7 @@ export function adaptTierlist(opts: SetupOptions): Adapted {
   return {
     host: opts.host,
     ...(opts.secondaryHost ? { secondary_host: opts.secondaryHost } : {}),
-    ...(codeWorker ? { code_standard_harness: codeWorker } : {}),
+    ...(preferredWorker ? { code_standard_harness: preferredWorker } : {}),
     host_mode: hostMode,
     proof_env: proofEnv,
     available_harnesses: available,
@@ -314,11 +318,12 @@ export async function setup(options: {
   let instructions = options.globalInstructions === undefined ? undefined : globalInstructionsMode(options.globalInstructions);
   const out = options.out || defaultModelsLocalPath(options.home);
   let codeWorker = options.codeWorker;
+  let savedCodeWorker: string | undefined;
   let savedModelCatalog: ModelCatalog | undefined;
   if (existsSync(out)) {
     try {
       const existing = Bun.TOML.parse(readFileSync(out, 'utf8')) as { code_standard_harness?: unknown; model_catalog?: ModelCatalog };
-      if (typeof existing.code_standard_harness === 'string') codeWorker ??= existing.code_standard_harness;
+      if (typeof existing.code_standard_harness === 'string') savedCodeWorker = existing.code_standard_harness;
       savedModelCatalog = existing.model_catalog;
     } catch {
       // Setup can replace an older or invalid generated routing file.
@@ -350,7 +355,7 @@ export async function setup(options: {
         if (choice) instructions = globalInstructionsMode(choice);
       }
       if (options.codeWorker === undefined) {
-        const choice = (await rl.question('Standard code worker [auto | harness] (' + (codeWorker || 'auto') + '): ')).trim();
+        const choice = (await rl.question('Standard code worker [auto | harness] (' + (savedCodeWorker || 'auto') + '): ')).trim();
         if (choice) codeWorker = choice;
       }
       if (laneAutoClean === undefined && inLaneRepository(cwd)) {
@@ -375,6 +380,7 @@ export async function setup(options: {
     modelCatalog,
     savedModelCatalog,
     codeWorker,
+    savedCodeWorker,
     proofEnv,
     home: options.home,
   });

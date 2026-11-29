@@ -28,6 +28,7 @@ description: Research, frame, and design a scoped change with traceable acceptan
 ## Research before questions
 
 - Think through the problem and inspect existing evidence first.
+- Use divide and conquer when several uncertainties could change the conclusion. Break the problem into smaller questions until you can answer each with evidence. Resolve dependencies first, then check that the combined findings answer the original question.
 - For unfamiliar domains, research authoritative sources and real examples.
 - Delegate small read-only research tasks when delegation is authorized and useful.
 - Record sources, constraints, and unresolved facts.
