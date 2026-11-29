@@ -270,10 +270,16 @@ test('ship-check counts a compound criterion only when all locked checks have pa
   const item = newItem('feat', 'compound-proof', 'repo', root);
   const spec = join(item, 'SPEC.md');
   const originalSpec = [
-    '```md',
+    '~~~md',
+    '    ~~~',
     '## Acceptance criteria',
     '- AC-0: Example before the locked section',
-    '```',
+    '~~~',
+    '',
+    '- Example list item',
+    '',
+    '  ## Acceptance criteria',
+    '  - AC-0: Example inside the list',
     '',
     '## Acceptance criteria',
     '- AC-1: Scheduled routines run',

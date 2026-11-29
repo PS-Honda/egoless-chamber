@@ -122,69 +122,58 @@ const normalizeTitle = (title: string) => title.trim().replace(/\s+/g, ' ');
 
 type SpecCriterion = { id?: string; title: string; checks: string[] };
 
+type MarkdownNode = string | { type: string | symbol; props: { children?: MarkdownNode | MarkdownNode[] } };
+
+function childrenOf(node: MarkdownNode): MarkdownNode[] {
+  if (typeof node === 'string') return [];
+  const children = node.props.children;
+  return children === undefined ? [] : Array.isArray(children) ? children : [children];
+}
+
+const tagOf = (node: MarkdownNode) => typeof node === 'string' ? '' : node.type;
+const isList = (node: MarkdownNode) => tagOf(node) === 'ul' || tagOf(node) === 'ol';
+
+function criterionText(node: MarkdownNode): string {
+  if (typeof node === 'string') return node;
+  if (node.type === 'br') return ' ';
+  if (isList(node) || node.type === 'pre' || node.type === 'blockquote' || node.type === 'html') return '';
+  const text = childrenOf(node).map(criterionText).join('');
+  return node.type === 'p' ? text + ' ' : text;
+}
+
+function listItems(list: MarkdownNode): MarkdownNode[] {
+  return childrenOf(list).filter(node => tagOf(node) === 'li');
+}
+
+function nestedCheckTitles(item: MarkdownNode): string[] {
+  return childrenOf(item).filter(isList).flatMap(list => listItems(list).flatMap(child => [
+    normalizeTitle(criterionText(child)),
+    ...nestedCheckTitles(child),
+  ]));
+}
+
 function specCriteria(text: string): SpecCriterion[] {
+  if (!Bun.markdown?.react) throw new Error('ship-check requires Bun 1.3.8 or newer to read SPEC.md.');
+  const document = Bun.markdown.react(text) as MarkdownNode;
+  const blocks = childrenOf(document);
+  const heading = blocks.findIndex(node => tagOf(node) === 'h2' &&
+    /^(?:Acceptance criteria|เกณฑ์การยอมรับ)$/i.test(normalizeTitle(criterionText(node))));
+  if (heading === -1) return [];
+
   const parsed: SpecCriterion[] = [];
-  let inCriteria = false;
-  let criterionContentIndent = 0;
-  let checkContentIndent = 0;
-  let checkIndex = -1;
-  let fence = '';
-  let comment = false;
-  let continuation = false;
-  for (const line of text.split(/\r?\n/)) {
-    const marker = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
-    if (fence) {
-      if (marker?.[1].startsWith(fence) && !marker[2].trim()) fence = '';
-      continue;
+  for (const block of blocks.slice(heading + 1)) {
+    if (tagOf(block) === 'h1' || tagOf(block) === 'h2') break;
+    if (!isList(block)) continue;
+    for (const item of listItems(block)) {
+      const title = normalizeTitle(criterionText(item));
+      if (!title) continue;
+      const tagged = title.match(/^(AC[-_][\w.-]+)\s*:\s*(.+)$/i);
+      parsed.push({
+        id: tagged?.[1],
+        title: tagged?.[2] ?? title,
+        checks: nestedCheckTitles(item),
+      });
     }
-    if (comment || /^\s*<!--/.test(line)) {
-      comment = !line.includes('-->');
-      continuation = false;
-      continue;
-    }
-    if (marker) {
-      fence = marker[1];
-      continuation = false;
-      continue;
-    }
-    if (!inCriteria) {
-      inCriteria = /^ {0,3}##[ \t]+(?:Acceptance criteria|เกณฑ์การยอมรับ)[ \t]*$/i.test(line);
-      continue;
-    }
-    if (/^ {0,3}#{1,2}[ \t]/.test(line)) break;
-    const bullet = line.match(/^([ \t]*)((?:[-*+]|\d+[.)])[ \t]+)(?:\[[ xX]\][ \t]+)?(\S.*)$/);
-    const current = parsed.at(-1);
-    const indent = (line.match(/^[ \t]*/)?.[0] ?? '').replace(/\t/g, '    ').length;
-    if (!bullet) {
-      const content = line.trim();
-      const paragraph = !!content && !/^(?:#{1,6}\s|>|(?:[-*_]\s*){3,}$)/.test(content);
-      if (current && paragraph && (continuation || indent >= criterionContentIndent)) {
-        if (checkIndex >= 0 && (continuation || indent >= checkContentIndent)) current.checks[checkIndex] += ' ' + content;
-        else {
-          current.title += ' ' + content;
-          checkIndex = -1;
-        }
-        continuation = true;
-      } else {
-        continuation = false;
-      }
-      continue;
-    }
-    const title = bullet[3].trim();
-    const contentIndent = indent + bullet[2].replace(/\t/g, '    ').length;
-    if (current && indent >= criterionContentIndent) {
-      current.checks.push(title);
-      checkIndex = current.checks.length - 1;
-      checkContentIndent = contentIndent;
-      continuation = true;
-      continue;
-    }
-    if (indent > 3) continue;
-    const tagged = title.match(/^(AC[-_][\w.-]+)\s*:\s*(.+)$/i);
-    parsed.push(tagged ? { id: tagged[1], title: tagged[2], checks: [] } : { title, checks: [] });
-    criterionContentIndent = contentIndent;
-    checkIndex = -1;
-    continuation = true;
   }
   return parsed;
 }
@@ -219,6 +208,7 @@ function checkCoverage(row: Record<string, unknown>, ac: SpecCriterion): Record<
   if (new Set(required.map(normalizeTitle)).size !== required.length) {
     issues.push('Required checks in SPEC.md must have distinct titles.');
   }
+  if (required.some(title => !title)) issues.push('Required checks in SPEC.md must have observable text.');
 
   const classification = row.classification ?? row.status;
   if (failed || (isProven(classification) && issues.length)) {
