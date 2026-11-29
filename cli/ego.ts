@@ -5,7 +5,7 @@ import { doctor } from './lib/doctor';
 import { sync } from './lib/sync';
 import { mcpSync } from './lib/mcp-sync';
 import { findItem, initWorkspace, newItem, scaffoldItem } from './lib/workspace';
-import { clearActiveItem, setActiveItem, worktreeRoot } from './lib/active-item';
+import { clearActiveItem, setActiveItem, worktreeContext } from './lib/active-item';
 import { syncMemory, listMemory, auditMemory } from './lib/memory';
 import { triageHtml, applyDecisions, promote } from './lib/triage';
 import { tierlist, route } from './lib/route';
@@ -67,11 +67,11 @@ try {
     const files = scaffoldItem(value, workspace);
     console.log(files.length ? 'Created ' + files.join(', ') : 'All item templates are already present.');
   } else if (command === 'item' && (sub === 'activate' || sub === 'deactivate')) {
-    const worktree = worktreeRoot(process.cwd());
+    const worktree = worktreeContext(process.cwd());
     if (!worktree) throw new Error('Run this command from the product Git worktree.');
     if (sub === 'activate') {
       if (!value || value.startsWith('--')) throw new Error('item activate requires an item slug.');
-      const item = findItem(value, { ...workspace, repo: workspace.repo ?? basename(worktree) });
+      const item = findItem(value, { ...workspace, repo: workspace.repo ?? basename(worktree.root) });
       setActiveItem(worktree, item.dir);
       console.log('Active item: ' + item.name);
     } else {

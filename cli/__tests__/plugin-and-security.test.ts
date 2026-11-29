@@ -98,6 +98,19 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
     rmSync(join(cwd, 'REPORT.md'));
     expect(run('seal', { cwd }).status).toBe(0);
     expect(run('seal', { cwd: second }).status).toBe(2);
+
+    // A new checkout at the same path must not inherit the previous item's passing report.
+    writeFileSync(join(linked.stdout.trim(), 'REPORT.md'), '- bun test PASS\n');
+    expect(run('seal', { cwd: second }).status).toBe(0);
+    const previousGitDir = git('-C', second, 'rev-parse', '--absolute-git-dir').stdout.trim();
+    expect(previousGitDir).not.toBe('');
+    expect(git('worktree', 'remove', second).status).toBe(0);
+    expect(git('worktree', 'add', '--detach', second, 'HEAD').status).toBe(0);
+    expect(git('-C', second, 'rev-parse', '--absolute-git-dir').stdout.trim()).toBe(previousGitDir);
+    writeFileSync(join(second, 'REPORT.md'), '# New worktree evidence pending');
+    const recreatedStop = run('seal', { cwd: second });
+    expect(recreatedStop.status).toBe(2);
+    expect(recreatedStop.stderr).toContain('REPORT.md needs a command');
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

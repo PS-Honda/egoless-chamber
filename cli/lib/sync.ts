@@ -1,9 +1,23 @@
 import { existsSync, lstatSync, readlinkSync, unlinkSync, symlinkSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve, toNamespacedPath } from 'node:path';
 import { homedir } from 'node:os';
 import { getContextPolicy, projectRoot } from './doctor';
 
 const targets = ['claude', 'codex', 'agy', 'kiro', 'grok', 'opencode'];
+
+function isObsoleteDrillingLink(path: string): boolean {
+  try {
+    if (!lstatSync(path).isSymbolicLink()) return false;
+    const destination = resolve(dirname(path), readlinkSync(path));
+    const oldSource = join(projectRoot, 'skills', 'core', 'drilling');
+    return process.platform === 'win32'
+      ? toNamespacedPath(destination).toLowerCase() === toNamespacedPath(oldSource).toLowerCase()
+      : destination === oldSource;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return false;
+  }
+}
 
 export function sync(options: { target?: string; apply?: boolean; home?: string } = {}): string[] {
   const home = options.home ?? homedir();
@@ -17,13 +31,14 @@ export function sync(options: { target?: string; apply?: boolean; home?: string 
 
   for (const target of targets.filter(name => selected === 'all' || selected === name)) {
     const base = target === 'opencode' ? join(home, '.config', 'opencode') : target === 'agy' ? join(home, '.agents') : join(home, `.${target}`);
+    const skills = join(base, 'skills');
     for (const category of ['core', 'standalone']) {
       for (const name of readdirSync(join(projectRoot, 'skills', category))) {
         const source = join(projectRoot, 'skills', category, name);
-        const dest = join(base, 'skills', name);
+        const dest = join(skills, name);
         lines.push(`${target}: ${source} -> ${dest}`);
         if (options.apply) {
-          mkdirSync(join(base, 'skills'), { recursive: true });
+          mkdirSync(skills, { recursive: true });
           try {
             const existing = lstatSync(dest).isSymbolicLink();
             if (existing && readlinkSync(dest) === source) continue;
@@ -38,6 +53,11 @@ export function sync(options: { target?: string; apply?: boolean; home?: string 
           symlinkSync(source, dest, process.platform === 'win32' ? 'junction' : 'dir');
         }
       }
+    }
+    const obsolete = join(skills, 'drilling');
+    if (isObsoleteDrillingLink(obsolete)) {
+      lines.push(`${target}: remove obsolete skill link ${obsolete}`);
+      if (options.apply) unlinkSync(obsolete);
     }
     if (target === 'codex') {
       const config = join(base, 'config.toml');
