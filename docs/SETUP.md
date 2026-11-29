@@ -128,4 +128,4 @@ ego sync --target opencode
 ego sync --target opencode --apply
 ```
 
-The CLI is also available without `bun link`. Use `bun run cli/ego.ts <command>` from the checkout.
+On Linux and macOS, Git preserves the executable mode of the `ego` entry point across pulls. The CLI is also available without `bun link`. Use `bun run cli/ego.ts <command>` from the checkout.
