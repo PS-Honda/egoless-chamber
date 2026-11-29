@@ -90,7 +90,9 @@ test('ship-check downgrades stub, local env, out-of-item paths, and copies paper
         { title: 'abs-path', classification: 'REAL-PROVEN', evidence: [outside] },
         { title: 'traversal', classification: 'REAL-PROVEN', evidence: ['../../outside.txt'] },
         { title: 'dir-only', classification: 'REAL-PROVEN', evidence: ['proof'] },
-      ],
+      ].map(({ evidence, ...criterion }) => ({
+        ...criterion, checks: [{ title: criterion.title, result: 'PASS', evidence }],
+      })),
     })
   );
 
@@ -127,8 +129,12 @@ test('Thai evidence view links only validated files and preserves proof text saf
   writeFileSync(join(item, 'proof-report.json'), JSON.stringify({
     revision: 'fixture',
     acceptanceCriteria: [
-      { id: 'AC-1', classification: 'LOCAL-CONTAINER-PROVEN', evidence: ['evidence/proof note.txt', 'evidence/transcript.html'] },
-      { id: 'AC-2', classification: 'LOCAL-CONTAINER-PROVEN', evidence: ['https://example.com/file'] },
+      { id: 'AC-1', classification: 'LOCAL-CONTAINER-PROVEN', checks: [
+        { title: 'เห็นยอดรวม <1>', result: 'PASS', evidence: ['evidence/proof note.txt', 'evidence/transcript.html'] },
+      ] },
+      { id: 'AC-2', classification: 'LOCAL-CONTAINER-PROVEN', checks: [
+        { title: 'เปิดรายการได้', result: 'PASS', evidence: ['https://example.com/file'] },
+      ] },
     ],
   }));
   const rows = shipCheck('evidence-view', { repo: 'template-repo', root, env: 'local-container', locale: 'th-TH' });
@@ -157,7 +163,8 @@ test('ship-check enforces locked criteria, explicit real provenance and CLI stat
     revision: 'fixture-revision',
     verificationSource: 'cli-executed',
     acceptanceCriteria: [
-      { id: 'AC-1', classification: 'REAL-PROVEN', evidence, verificationSource: 'cli-executed' },
+      { id: 'AC-1', classification: 'REAL-PROVEN', verificationSource: 'cli-executed',
+        checks: [{ title: 'Shows the result', result: 'PASS', evidence }] },
       { title: 'Keeps access scoped', classification: 'FAILED', reason: 'Observed unexpected access.' },
     ],
   };
@@ -180,7 +187,9 @@ test('ship-check enforces locked criteria, explicit real provenance and CLI stat
   writeFileSync(proofPath, JSON.stringify({
     ...report,
     acceptanceCriteria: [
-      { ...report.acceptanceCriteria[0], evidence: ['evidence/empty.log'] },
+      { ...report.acceptanceCriteria[0], checks: [
+        { title: 'Shows the result', result: 'PASS', evidence: ['evidence/empty.log'] },
+      ] },
       report.acceptanceCriteria[1],
     ],
   }));
@@ -203,7 +212,8 @@ test('ship-check enforces locked criteria, explicit real provenance and CLI stat
   expect(readFileSync(join(item, 'DELIVERY-REPORT.md'), 'utf8')).toContain('Revision: fixture-revision');
   writeFileSync(proofPath, JSON.stringify({
     ...report,
-    acceptanceCriteria: [report.acceptanceCriteria[0], { title: 'Keeps access scoped', classification: 'REAL-PROVEN', evidence }],
+    acceptanceCriteria: [report.acceptanceCriteria[0], { title: 'Keeps access scoped', classification: 'REAL-PROVEN',
+      checks: [{ title: 'Keeps access scoped', result: 'PASS', evidence }] }],
   }));
   expect(run().status).toBe(0);
   const testOnly = { title: 'Keeps access scoped', classification: 'TEST-ONLY (blocked by external credentials)', evidence };
@@ -228,7 +238,9 @@ test('ship-check rejects missing specifications and inconsistent proof metadata'
   writeFileSync(join(item, 'evidence', 'run.log'), 'Observed expected output');
   function report(revision: string | undefined, classification: string) {
     writeFileSync(proof, JSON.stringify({
-      revision, acceptanceCriteria: [{ id: 'AC-1', classification, evidence: ['evidence/run.log'] }],
+      revision, acceptanceCriteria: [{ id: 'AC-1', classification, checks: [
+        { title: 'Shows the total.', result: 'PASS', evidence: ['evidence/run.log'] },
+      ] }],
     }));
   }
   const check = (env?: string) => shipCheck('validated-proof', { repo, root, env, dryRun: true })[0];
@@ -252,6 +264,78 @@ test('ship-check rejects missing specifications and inconsistent proof metadata'
   report('recorded-build', 'LOCAL-CONTAINER-PROVEN');
   expect(check('local-device').classification).toBe('INCOMPLETE');
   expect(check('local-container').classification).toBe('LOCAL-CONTAINER-PROVEN');
+});
+
+test('ship-check counts a compound criterion only when all locked checks have passing evidence', () => {
+  const item = newItem('feat', 'compound-proof', 'repo', root);
+  const spec = join(item, 'SPEC.md');
+  const originalSpec = [
+    '~~~md',
+    '    ~~~',
+    '## Acceptance criteria',
+    '- AC-0: Example before the locked section',
+    '~~~',
+    '',
+    '- Example list item',
+    '',
+    '  ## Acceptance criteria',
+    '  - AC-0: Example inside the list',
+    '',
+    '## Acceptance criteria',
+    '- AC-1: Scheduled routines run',
+    '  - Scout runs through the scheduler',
+    '  - Queue preparation runs through the scheduler',
+    '  - Board sweep runs',
+    '    through the scheduler',
+    '- AC-2: Shows the stock count',
+    '',
+    '```md',
+    '- Example only',
+    '```',
+  ].join('\n');
+  writeFileSync(spec, originalSpec);
+  writeFileSync(join(item, 'evidence', 'run.log'), 'Raw fixture output');
+  const evidence = ['evidence/run.log'];
+  const pass = (title: string) => ({ title, result: 'PASS', evidence });
+  const scout = pass('Scout runs through the scheduler');
+  const queue = pass('Queue preparation runs through the scheduler');
+  const sweep = pass('Board sweep runs through the scheduler');
+  function writeReport(checks?: unknown[], title: string | null = 'Scheduled routines run') {
+    writeFileSync(join(item, 'proof-report.json'), JSON.stringify({
+      revision: 'fixture-revision',
+      acceptanceCriteria: [
+        { id: 'AC-1', title, classification: 'LOCAL-DEVICE-PROVEN', evidence, checks },
+        { id: 'AC-2', classification: 'LOCAL-DEVICE-PROVEN', checks: [pass('Shows the stock count')] },
+      ],
+    }));
+  }
+  const check = () => shipCheck('compound-proof', { repo: 'repo', root, env: 'local-device', dryRun: true });
+  writeReport();
+  expect(check()[0]).toMatchObject({ classification: 'INCOMPLETE', evidence });
+  writeReport([scout]);
+  expect(check()[0]).toMatchObject({
+    classification: 'INCOMPLETE', reason: expect.stringContaining('Queue preparation runs through the scheduler'),
+  });
+  shipCheck('compound-proof', { repo: 'repo', root, env: 'local-device' });
+  expect(readFileSync(join(item, 'DELIVERY-REPORT.html'), 'utf8')).toContain('<strong>1</strong><span>Proof claims</span>');
+  writeReport([scout, queue, { ...sweep, result: 'BLOCKED' }]);
+  expect(check()[0]).toMatchObject({ classification: 'INCOMPLETE', reason: expect.stringContaining('did not pass') });
+  writeReport([scout, queue, { ...sweep, result: 'FAIL' }]);
+  expect(check()[0].classification).toBe('FAILED');
+  writeReport([scout, queue, sweep, sweep]);
+  expect(check()[0]).toMatchObject({ classification: 'INCOMPLETE', reason: expect.stringContaining('Multiple results') });
+  writeReport([scout, queue, { ...sweep, evidence: [] }]);
+  expect(check()[0]).toMatchObject({ classification: 'INCOMPLETE', reason: expect.stringContaining('Evidence is required') });
+  writeReport([scout, queue, { ...sweep, evidence: ['evidence/absent.log'] }]);
+  expect(check()[0]).toMatchObject({ classification: 'INCOMPLETE', reason: expect.stringContaining('file missing') });
+  writeReport([scout, queue, sweep], null);
+  expect(check()[0]).toMatchObject({ classification: 'INCOMPLETE', reason: expect.stringContaining('Proof title is required') });
+  writeReport([scout, queue, sweep]);
+  expect(check().map(row => row.classification)).toEqual(['LOCAL-DEVICE-PROVEN', 'LOCAL-DEVICE-PROVEN']);
+  writeFileSync(spec, originalSpec.replace('Board sweep runs', 'Board sweep and archive run'));
+  expect(check()[0]).toMatchObject({ classification: 'INCOMPLETE', reason: expect.stringContaining('Board sweep and archive run') });
+  writeFileSync(spec, originalSpec.replace('    through the scheduler', 'through the scheduler with a saved board'));
+  expect(check()[0]).toMatchObject({ classification: 'INCOMPLETE', reason: expect.stringContaining('with a saved board') });
 });
 
 test('memory reports non repositories', () => {

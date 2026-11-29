@@ -23,6 +23,8 @@ const proofEnvironments = {
   'LOCAL-CONTAINER-PROVEN': ['local', 'local-container'],
   'LOCAL-DEVICE-PROVEN': ['local-device'],
 };
+const isProven = (classification: unknown) =>
+  typeof classification === 'string' && Object.hasOwn(proofEnvironments, classification);
 const verificationSource = 'self-declared';
 
 function record(value: unknown): Record<string, unknown> {
@@ -118,22 +120,108 @@ export function classify(
 
 const normalizeTitle = (title: string) => title.trim().replace(/\s+/g, ' ');
 
-function specCriteria(text: string): { id?: string; title: string }[] {
-  const lines = text.split(/\r?\n/);
-  const heading = lines.findIndex(line => /^##[ \t]+(?:Acceptance criteria|เกณฑ์การยอมรับ)[ \t]*$/i.test(line));
+type SpecCriterion = { id?: string; title: string; checks: string[] };
+
+type MarkdownNode = string | { type: string | symbol; props: { children?: MarkdownNode | MarkdownNode[] } };
+
+function childrenOf(node: MarkdownNode): MarkdownNode[] {
+  if (typeof node === 'string') return [];
+  const children = node.props.children;
+  return children === undefined ? [] : Array.isArray(children) ? children : [children];
+}
+
+const tagOf = (node: MarkdownNode) => typeof node === 'string' ? '' : node.type;
+const isList = (node: MarkdownNode) => tagOf(node) === 'ul' || tagOf(node) === 'ol';
+
+function criterionText(node: MarkdownNode): string {
+  if (typeof node === 'string') return node;
+  if (node.type === 'br') return ' ';
+  if (isList(node) || node.type === 'pre' || node.type === 'blockquote' || node.type === 'html') return '';
+  const text = childrenOf(node).map(criterionText).join('');
+  return node.type === 'p' ? text + ' ' : text;
+}
+
+function listItems(list: MarkdownNode): MarkdownNode[] {
+  return childrenOf(list).filter(node => tagOf(node) === 'li');
+}
+
+function nestedCheckTitles(item: MarkdownNode): string[] {
+  return childrenOf(item).filter(isList).flatMap(list => listItems(list).flatMap(child => [
+    normalizeTitle(criterionText(child)),
+    ...nestedCheckTitles(child),
+  ]));
+}
+
+function specCriteria(text: string): SpecCriterion[] {
+  if (!Bun.markdown?.react) throw new Error('ship-check requires Bun 1.3.8 or newer to read SPEC.md.');
+  const document = Bun.markdown.react(text) as MarkdownNode;
+  const blocks = childrenOf(document);
+  const heading = blocks.findIndex(node => tagOf(node) === 'h2' &&
+    /^(?:Acceptance criteria|เกณฑ์การยอมรับ)$/i.test(normalizeTitle(criterionText(node))));
   if (heading === -1) return [];
-  const parsed: { id?: string; title: string }[] = [];
-  for (const line of lines.slice(heading + 1)) {
-    if (/^#{1,2}[ \t]/.test(line)) break;
-    const title = line.match(/^ {0,3}(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(\S.*)$/)?.[1]?.trim();
-    if (!title) continue;
-    const tagged = title.match(/^(AC[-_][\w.-]+)\s*:\s*(.+)$/i);
-    parsed.push(tagged ? { id: tagged[1], title: tagged[2] } : { title });
+
+  const parsed: SpecCriterion[] = [];
+  for (const block of blocks.slice(heading + 1)) {
+    if (tagOf(block) === 'h1' || tagOf(block) === 'h2') break;
+    if (!isList(block)) continue;
+    for (const item of listItems(block)) {
+      const title = normalizeTitle(criterionText(item));
+      if (!title) continue;
+      const tagged = title.match(/^(AC[-_][\w.-]+)\s*:\s*(.+)$/i);
+      parsed.push({
+        id: tagged?.[1],
+        title: tagged?.[2] ?? title,
+        checks: nestedCheckTitles(item),
+      });
+    }
   }
   return parsed;
 }
 
-function reconcile(criteria: Record<string, unknown>[], locked: ReturnType<typeof specCriteria>): Record<string, unknown>[] {
+function checkCoverage(row: Record<string, unknown>, ac: SpecCriterion): Record<string, unknown> {
+  const required = ac.checks.length ? ac.checks : [ac.title];
+  const results = Array.isArray(row.checks) ? row.checks.map(record) : [];
+  const evidence = new Set(Array.isArray(row.evidence) ? row.evidence : []);
+  const issues: string[] = [];
+  let failed = false;
+  for (const title of required) {
+    const matches = results.filter(result =>
+      typeof result.title === 'string' && normalizeTitle(result.title) === normalizeTitle(title)
+    );
+    for (const result of matches) {
+      if (Array.isArray(result.evidence)) {
+        for (const path of result.evidence) evidence.add(path);
+      }
+      if (result.result === 'FAIL') failed = true;
+    }
+    const result = matches[0];
+    if (!result) issues.push(`Missing check result for “${title}”.`);
+    else if (matches.length > 1) issues.push(`Multiple results for “${title}”.`);
+    else if (result.result !== 'PASS') issues.push(`Check “${title}” did not pass.`);
+    else if (!Array.isArray(result.evidence) || !result.evidence.length ||
+      !result.evidence.every(path => typeof path === 'string' && !!path.trim())
+    ) issues.push(`Evidence is required for “${title}”.`);
+  }
+  if (ac.checks.length && typeof (row.title ?? row.description) !== 'string') {
+    issues.push('Proof title is required for a criterion with nested checks.');
+  }
+  if (new Set(required.map(normalizeTitle)).size !== required.length) {
+    issues.push('Required checks in SPEC.md must have distinct titles.');
+  }
+  if (required.some(title => !title)) issues.push('Required checks in SPEC.md must have observable text.');
+
+  const classification = row.classification ?? row.status;
+  if (failed || (isProven(classification) && issues.length)) {
+    return {
+      classification: failed ? 'FAILED' : 'INCOMPLETE',
+      evidence: [...evidence],
+      reason: [row.reason, ...issues].filter(Boolean).join(' '),
+    };
+  }
+  return { evidence: [...evidence] };
+}
+
+function reconcile(criteria: Record<string, unknown>[], locked: SpecCriterion[]): Record<string, unknown>[] {
   const remaining = new Set(criteria);
   const consumed = new Set<Record<string, unknown>>();
   const reconciled = locked.map(ac => {
@@ -156,7 +244,7 @@ function reconcile(criteria: Record<string, unknown>[], locked: ReturnType<typeo
     if (typeof claimedTitle === 'string' && normalizeTitle(claimedTitle) !== normalizeTitle(ac.title)) {
       return { ...ac, reason: 'Proof title differs from the locked criterion in SPEC.md.' };
     }
-    return { ...matches[0], ...ac };
+    return { ...matches[0], ...checkCoverage(matches[0], ac), id: ac.id, title: ac.title };
   });
   return [...reconciled, ...Array.from(remaining, row => ({
     title: row.title ?? row.description ?? row.id,

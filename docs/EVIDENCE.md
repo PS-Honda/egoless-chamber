@@ -16,7 +16,13 @@ A useful report lets another engineer see what you checked, repeat the check, an
     {
       "id": "AC-1",
       "classification": "LOCAL-CONTAINER-PROVEN",
-      "evidence": ["evidence/order-reload.log"]
+      "checks": [
+        {
+          "title": "The order total remains visible after reload",
+          "result": "PASS",
+          "evidence": ["evidence/order-reload.log"]
+        }
+      ]
     }
   ]
 }
@@ -32,7 +38,9 @@ Open `DELIVERY-REPORT.md` or `DELIVERY-REPORT.html` for the outcome, and `EVIDEN
 
 ## How to read the result
 
-`ship-check` expects one proof row per locked criterion. It checks that cited files are nonempty and inside the item. A proven classification needs an environment that matches the claim and a tested revision or build ID. Imported claims are marked `self-declared`. Keep the evidence available for someone else to inspect.
+`ship-check` uses Bun 1.3.8 or newer to read the Markdown structure of `SPEC.md`. Place the acceptance criteria in a top-level section and supply one proof row per locked criterion. For a compound criterion, add a nested Markdown bullet for each required check and supply the parent criterion's plain text as the proof row's `title`. For a single criterion, use the criterion text as the check title. Supply one result per required check using its plain text and `PASS`, `FAIL`, or `BLOCKED`. A proven classification requires `PASS` and nonempty, item-relative evidence files for every required check in the declared environment and revision. A matching `FAIL` fails the criterion.
+
+Older reports with only a criterion-level file list remain readable and render as incomplete for proof until their check results are supplied. Imported claims are marked `self-declared`. Open the cited output and verify that it supports each claim for the tested revision.
 
 | Exit | Meaning |
 | --- | --- |

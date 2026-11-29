@@ -146,7 +146,9 @@ test('repo storage shares only handoff Markdown with a fresh clone and keeps ext
   writeFileSync(join(sharedItem, 'SPEC.md'), '## Acceptance criteria\n- AC-1: Shows the result\n');
   writeFileSync(join(sharedItem, 'proof-report.json'), JSON.stringify({
     revision: 'fixture-revision',
-    acceptanceCriteria: [{ id: 'AC-1', classification: 'LOCAL-CONTAINER-PROVEN', evidence: ['evidence/sample.log'] }],
+    acceptanceCriteria: [{ id: 'AC-1', classification: 'LOCAL-CONTAINER-PROVEN', checks: [
+      { title: 'Shows the result', result: 'PASS', evidence: ['evidence/sample.log'] },
+    ] }],
   }));
   expect(output(ego(linked, 'ship-check', 'shared-item', '--env', 'local-container'))).toContain('LOCAL-CONTAINER-PROVEN');
   for (const file of privateFiles) expect(existsSync(join(sharedItem, file))).toBe(true);

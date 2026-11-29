@@ -8,9 +8,7 @@ description: Review a proposed contract or delivered change in an independent co
 ## Independence
 
 - Start a fresh reviewer context with no implementation history.
-- Supply only the diff, artifact, or raw data needed for review.
-- Supply locked acceptance criteria and relevant standards as review inputs.
-- Never supply developer logs, handoffs, or author summaries.
+- Keep developer logs, handoffs, author summaries, and implementation transcripts out of the reviewer context.
 - Do not use the implementation author as the independent reviewer.
 - Choose a different model family when available. Use a different harness or fresh session when needed and record the available level of independence. Verify the actual pair used for implementation and review, including any fallbacks.
 - Keep identity and model preference out of the assessment.
@@ -32,6 +30,8 @@ description: Review a proposed contract or delivered change in an independent co
 ## Post-batch standards axis
 
 - Review the combined batch after integration and the required suite.
+- Brief the fresh reviewer with exactly three inputs: the combined diff identified by full base and head commit IDs, the locked `SPEC.md`, and raw outputs from the checks on that head. Give the reviewer access to inspect the pinned source and applicable repository standards.
+- Record the reviewed head with both verdicts. After a fix changes the head, recheck the affected scope using the updated pinned diff, locked spec, and raw evidence for the new head.
 - Check applicable engineering and repository standards.
 - Inspect boundaries, error handling, idempotence, and recovery.
 - Look for silent fallback, hidden failures, and symptom-only repairs.
