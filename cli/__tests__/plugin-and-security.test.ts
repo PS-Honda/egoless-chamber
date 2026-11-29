@@ -11,7 +11,7 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
   try {
     const source = join(temp, 'build-source');
     mkdirSync(join(source, 'cli', 'lib'), { recursive: true });
-    for (const path of ['hooks', 'kernel', 'skills', 'templates', 'package.json', 'cli/lib/persona.ts', 'cli/lib/active-item.ts']) {
+    for (const path of ['hooks', 'kernel', 'skills', 'templates', 'package.json', 'cli/lib/persona.ts', 'cli/lib/active-item.ts', 'cli/lib/workspace-resolver.ts']) {
       cpSync(join(projectRoot, path), join(source, path), { recursive: true });
     }
     const summary = buildPlugin({ root: source });

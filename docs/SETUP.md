@@ -75,6 +75,24 @@ Cleanup checks the live parent ref at the `origin` push destination and verifies
 
 An interrupted EGO process can leave a PID lock under `egoless-chamber/lanes` in the common Git directory. If the process has exited and no other lane operation is running, remove its `.lock` file before retrying the same command. Keep the adjacent JSON record and any Git worktree lock that EGO created so it can verify ownership during recovery.
 
+## Ledger workspaces
+
+The ledger stays under `~/.egoless-chamber/workspaces/` or the `workspace_root` in your persona. Commands and the `bearing` hook resolve the same workspace from a monorepo root, its subdirectories, or a linked worktree. They use the primary checkout's directory name unless you select a different workspace. From a folder outside Git, ledger commands default to the folder name.
+
+For work spanning independent repos, create one named workspace and opt in each participating repo. Repos in the same parent folder keep their own workspaces until selected.
+
+```bash
+ego workspace init service-team
+cd service-api
+ego workspace use service-team
+cd ../service-web
+ego workspace use service-team
+```
+
+The selection lives in local Git config and applies to all worktrees of the selected repo. `ego workspace clear` restores its default. From the non-Git parent, use `ego tracker status <slug> --repo service-team` to access a shared item. Keep one item for the cross-repo work and record each repo's revision, PR, and evidence plus the integrated check there. Activate the item separately in each worktree that needs its report checked at Stop.
+
+Existing ledgers keep their paths. If a ledger was created with a subdirectory or worktree name, use `--repo <old-name>` for one command or `ego workspace use <old-name>` to keep using it. The same override also distinguishes two checkouts with the same directory name.
+
 ## Install the plugin
 
 Build the distribution from the repository root. The same source generates package manifests for Claude Code, Codex, Antigravity, and Grok.

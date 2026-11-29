@@ -15,7 +15,7 @@ const ALIASES: Array<{ alias: string; skill: string; summary: string }> = [
 ];
 
 const HOOK_FILES = ['ward.ts', 'sweep.ts', 'seal.ts', 'bearing.ts'];
-const hookDependencies = ['persona.ts', 'active-item.ts'];
+const hookDependencies = ['persona.ts', 'active-item.ts', 'workspace-resolver.ts'];
 const kernelFiles = ['PRINCIPLES.md', 'AGENTS.md', 'DELEGATION.md'];
 const bundleResources = [
   ...kernelFiles.map(file => 'kernel/' + file),

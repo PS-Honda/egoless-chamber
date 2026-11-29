@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { defaultWorkspaceRoot, repoRoot } from './persona';
+import { resolveWorkspace, safeName } from './workspace-resolver';
 
 export const defaultRoot = defaultWorkspaceRoot();
 export const ITEM_TEMPLATES = ['BIZ.md', 'DDD.md', 'SPEC.md', 'TASKS.md', 'QA.md'];
@@ -9,15 +10,8 @@ const typePrefix = /^(feat|bug|improve|spike)-/;
 
 export type WorkspaceOptions = { repo?: string; root?: string };
 
-function safeName(value: string): string {
-  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(value) || value === '.' || value === '..') {
-    throw new Error(`Invalid name: ${value}`);
-  }
-  return value;
-}
-
-export function workspacePath({ repo = basename(resolve(process.cwd())), root = defaultWorkspaceRoot() }: WorkspaceOptions = {}): string {
-  return join(root, safeName(repo));
+export function workspacePath(options: WorkspaceOptions = {}): string {
+  return resolveWorkspace(options).path;
 }
 
 export function findItem(slug: string, options: WorkspaceOptions = {}) {
@@ -59,16 +53,16 @@ export function scaffoldItem(slug: string, options: WorkspaceOptions = {}): stri
   return scaffold(item.dir, item.name);
 }
 
-export function initWorkspace(repo: string, root = defaultWorkspaceRoot()): string {
-  const dir = workspacePath({ repo, root });
+export function initWorkspace(repo?: string, root?: string): string {
+  const { name, path: dir } = resolveWorkspace({ repo, root });
   mkdirSync(join(dir, 'items'), { recursive: true });
   mkdirSync(join(dir, 'archive'), { recursive: true });
-  for (const [name, content] of Object.entries({
-    'STATUS.md': `# ${repo} status\n\n## Items\n`,
-    'SUMMARY.md': `# ${repo} summary\n`,
+  for (const [file, content] of Object.entries({
+    'STATUS.md': `# ${name} status\n\n## Items\n`,
+    'SUMMARY.md': `# ${name} summary\n`,
     'proof.config.json': '{\n  "acceptanceCriteria": []\n}\n',
   })) {
-    const path = join(dir, name);
+    const path = join(dir, file);
     writeMissing(path, content);
   }
   return dir;
@@ -77,8 +71,8 @@ export function initWorkspace(repo: string, root = defaultWorkspaceRoot()): stri
 export function newItem(
   type: string,
   slug: string,
-  repo = basename(resolve(process.cwd())),
-  root = defaultWorkspaceRoot()
+  repo?: string,
+  root?: string
 ): string {
   if (!itemTypes.includes(type)) {
     throw new Error('Type must be feat, bug, improve, or spike.');

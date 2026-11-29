@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { findItem, initWorkspace, workspacePath, type WorkspaceOptions } from './workspace';
 
 type JiraConfig = { type: 'jira'; site: string; project: string; cloudId?: string };
@@ -61,8 +61,7 @@ function trackerConfig(workspace: string): TrackerConfig {
 
 export function configureTracker(value: unknown, options: WorkspaceOptions = {}): TrackerConfig {
   const config = parseConfig(value);
-  const workspace = workspacePath(options);
-  initWorkspace(basename(workspace), options.root);
+  const workspace = initWorkspace(options.repo, options.root);
   replaceJson(join(workspace, 'tracker.json'), config);
   return config;
 }
