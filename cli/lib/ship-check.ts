@@ -23,6 +23,8 @@ const proofEnvironments = {
   'LOCAL-CONTAINER-PROVEN': ['local', 'local-container'],
   'LOCAL-DEVICE-PROVEN': ['local-device'],
 };
+const isProven = (classification: unknown) =>
+  typeof classification === 'string' && Object.hasOwn(proofEnvironments, classification);
 const verificationSource = 'self-declared';
 
 function record(value: unknown): Record<string, unknown> {
@@ -118,22 +120,96 @@ export function classify(
 
 const normalizeTitle = (title: string) => title.trim().replace(/\s+/g, ' ');
 
-function specCriteria(text: string): { id?: string; title: string }[] {
+type SpecCriterion = { id?: string; title: string; checks: string[] };
+
+function specCriteria(text: string): SpecCriterion[] {
   const lines = text.split(/\r?\n/);
   const heading = lines.findIndex(line => /^##[ \t]+(?:Acceptance criteria|เกณฑ์การยอมรับ)[ \t]*$/i.test(line));
   if (heading === -1) return [];
-  const parsed: { id?: string; title: string }[] = [];
+  const parsed: SpecCriterion[] = [];
+  let criterionContentIndent = 0;
+  let checkContentIndent = 0;
+  let checkIndex = -1;
+  let fence = '';
   for (const line of lines.slice(heading + 1)) {
+    const marker = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
+    if (marker) {
+      if (!fence) fence = marker[1];
+      else if (marker[1].startsWith(fence) && !marker[2].trim()) fence = '';
+      continue;
+    }
+    if (fence) continue;
     if (/^#{1,2}[ \t]/.test(line)) break;
-    const title = line.match(/^ {0,3}(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(\S.*)$/)?.[1]?.trim();
-    if (!title) continue;
+    const bullet = line.match(/^([ \t]*)((?:[-*+]|\d+[.)])[ \t]+)(?:\[[ xX]\][ \t]+)?(\S.*)$/);
+    const current = parsed.at(-1);
+    const indent = (line.match(/^[ \t]*/)?.[0] ?? '').replace(/\t/g, '    ').length;
+    if (!bullet) {
+      if (current && line.trim() && indent >= criterionContentIndent) {
+        if (checkIndex >= 0 && indent >= checkContentIndent) current.checks[checkIndex] += ' ' + line.trim();
+        else current.title += ' ' + line.trim();
+      }
+      continue;
+    }
+    const title = bullet[3].trim();
+    const contentIndent = indent + bullet[2].replace(/\t/g, '    ').length;
+    if (current && indent >= criterionContentIndent) {
+      current.checks.push(title);
+      checkIndex = current.checks.length - 1;
+      checkContentIndent = contentIndent;
+      continue;
+    }
+    if (indent > 3) continue;
     const tagged = title.match(/^(AC[-_][\w.-]+)\s*:\s*(.+)$/i);
-    parsed.push(tagged ? { id: tagged[1], title: tagged[2] } : { title });
+    parsed.push(tagged ? { id: tagged[1], title: tagged[2], checks: [] } : { title, checks: [] });
+    criterionContentIndent = contentIndent;
+    checkIndex = -1;
   }
   return parsed;
 }
 
-function reconcile(criteria: Record<string, unknown>[], locked: ReturnType<typeof specCriteria>): Record<string, unknown>[] {
+function checkCoverage(row: Record<string, unknown>, ac: SpecCriterion): Record<string, unknown> {
+  const required = ac.checks.length ? ac.checks : [ac.title];
+  const results = Array.isArray(row.checks) ? row.checks.map(record) : [];
+  const evidence = new Set(Array.isArray(row.evidence) ? row.evidence : []);
+  const issues: string[] = [];
+  let failed = false;
+  for (const title of required) {
+    const matches = results.filter(result =>
+      typeof result.title === 'string' && normalizeTitle(result.title) === normalizeTitle(title)
+    );
+    for (const result of matches) {
+      if (Array.isArray(result.evidence)) {
+        for (const path of result.evidence) evidence.add(path);
+      }
+      if (result.result === 'FAIL') failed = true;
+    }
+    const result = matches[0];
+    if (!result) issues.push(`Missing check result for “${title}”.`);
+    else if (matches.length > 1) issues.push(`Multiple results for “${title}”.`);
+    else if (result.result !== 'PASS') issues.push(`Check “${title}” did not pass.`);
+    else if (!Array.isArray(result.evidence) || !result.evidence.length ||
+      !result.evidence.every(path => typeof path === 'string' && !!path.trim())
+    ) issues.push(`Evidence is required for “${title}”.`);
+  }
+  if (ac.checks.length && typeof (row.title ?? row.description) !== 'string') {
+    issues.push('Proof title is required for a criterion with nested checks.');
+  }
+  if (new Set(required.map(normalizeTitle)).size !== required.length) {
+    issues.push('Required checks in SPEC.md must have distinct titles.');
+  }
+
+  const classification = row.classification ?? row.status;
+  if (failed || (isProven(classification) && issues.length)) {
+    return {
+      classification: failed ? 'FAILED' : 'INCOMPLETE',
+      evidence: [...evidence],
+      reason: [row.reason, ...issues].filter(Boolean).join(' '),
+    };
+  }
+  return { evidence: [...evidence] };
+}
+
+function reconcile(criteria: Record<string, unknown>[], locked: SpecCriterion[]): Record<string, unknown>[] {
   const remaining = new Set(criteria);
   const consumed = new Set<Record<string, unknown>>();
   const reconciled = locked.map(ac => {
@@ -156,7 +232,7 @@ function reconcile(criteria: Record<string, unknown>[], locked: ReturnType<typeo
     if (typeof claimedTitle === 'string' && normalizeTitle(claimedTitle) !== normalizeTitle(ac.title)) {
       return { ...ac, reason: 'Proof title differs from the locked criterion in SPEC.md.' };
     }
-    return { ...matches[0], ...ac };
+    return { ...matches[0], ...checkCoverage(matches[0], ac), id: ac.id, title: ac.title };
   });
   return [...reconciled, ...Array.from(remaining, row => ({
     title: row.title ?? row.description ?? row.id,

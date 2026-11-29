@@ -10,7 +10,7 @@
 
 ## Acceptance criteria
 
-<!-- Add one list entry per locked criterion. Use a stable ID, for example AC-1, followed by a colon and the observable outcome. -->
+<!-- Add one list entry per locked criterion. Use a stable ID such as AC-1 followed by a colon and the observable outcome. For a compound criterion, add a nested bullet for each required check. -->
 
 ## Decisions and constraints
 

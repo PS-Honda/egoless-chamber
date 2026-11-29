@@ -36,6 +36,8 @@ description: Separate tested completion from independent system proof and produc
 - Exercise the actual flow using a local container, mobile emulator/simulator/physical device (`local-device`), headless browser, API smoke check, or real/staging environment as applicable.
 - Verify that helper or tool output works through the business flow that consumes it.
 - Use acceptance criteria to select observable assertions.
+- Lock compound criteria as a parent bullet with nested required check bullets in `SPEC.md`. A simple criterion is itself the required check.
+- Count a criterion as proven only when every required check passes at the claimed scope. Record each check in `proof-report.json` with its SPEC text, result, and raw evidence files from the tested revision. A blocked, missing, or unverified check leaves the criterion incomplete.
 - Capture raw outputs and screenshots when they provide relevant evidence.
 - Record per-item PASS, FAIL, or blocked with a reason.
 - After rollout arrange a separate read-only real app or API check. Record the deployed revision and per-criterion result.
