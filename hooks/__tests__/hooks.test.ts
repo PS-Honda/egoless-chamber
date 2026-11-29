@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { evaluateSafety } from '../core/ward';
+import { evaluateSafety, evaluateWard } from '../core/ward';
 import { findAuditDirs, inspectHygiene } from '../core/sweep';
 import { evaluateEvidence } from '../core/seal';
 import { workspacePointer } from '../core/bearing';
@@ -38,11 +38,50 @@ test('ward fails closed on non-object JSON payloads and interpreter writes to .a
   expect(command('ls .audit')).toBeNull();
 });
 
-test('ward blocks unapproved online MCP and audit writes', () => {
-  expect(evaluateSafety({ tool_name: 'mcp__claude_ai_test' }, {})).not.toBeNull();
-  expect(evaluateSafety({ tool_name: 'mcp__claude_ai_test' }, { EGO_ALLOW_ONLINE_MCP: '1' })).toBeNull();
+test('ward keeps audit writes blocked', () => {
   expect(evaluateSafety({ tool_name: 'Write', tool_input: { file_path: 'x/.audit/out' } })).not.toBeNull();
   expect(evaluateSafety({ tool_name: 'Read', tool_input: { file_path: 'x/.audit/out' } })).toBeNull();
+});
+
+test('ward MCP policy is opt-in and scoped, with explicit mode overriding legacy flags', () => {
+  const home = join(root, 'mcp-policy');
+  mkdirSync(home);
+  const env = { EGO_HOME: home };
+  const config = join(home, 'persona.toml');
+  const claude = { tool_name: 'mcp__claude_ai_test' };
+  const scoped = { tool_name: 'MCP__SHARED__List' };
+  expect(evaluateWard(claude, env)).toEqual({ decision: 'allow' });
+  expect(evaluateWard(scoped, { ...env, EGO_ONLINE_MCP_PREFIX: 'mcp__shared__' }).decision).toBe('deny');
+  expect(evaluateWard(scoped, { ...env, EGO_ONLINE_MCP_PREFIX: 'mcp__shared__', EGO_ALLOW_ONLINE_MCP: '1' }).decision).toBe('allow');
+  expect(evaluateWard(scoped, { ...env, EGO_ONLINE_MCP_PREFIX: 'mcp_', EGO_ALLOW_ONLINE_MCP: '1' }).decision).toBe('allow');
+
+  writeFileSync(config, '[policy]\nonline_mcp_prefixes = ["mcp__claude_ai_"]\n');
+  expect(evaluateWard(scoped, { ...env, EGO_ONLINE_MCP_PREFIX: 'mcp__shared__' }).decision).toBe('deny');
+  expect(evaluateWard(claude, { ...env, EGO_ONLINE_MCP_PREFIX: 'mcp__shared__' }).decision).toBe('allow');
+
+  writeFileSync(config, '[policy]\nonline_mcp_mode = "ask"\nonline_mcp_prefixes = ["mcp__shared__", "mcp_team_"]\n');
+  expect(evaluateWard(claude, env).decision).toBe('allow');
+  expect(evaluateWard(scoped, { ...env, EGO_ALLOW_ONLINE_MCP: '1' }).decision).toBe('ask');
+  expect(evaluateWard({ tool_name: 'mcp_team_list' }, env).decision).toBe('ask');
+
+  writeFileSync(config, '[policy]\nonline_mcp_mode = "blocker"\n');
+  expect(evaluateWard(scoped, env).decision).toBe('allow');
+  expect(evaluateWard(claude, { ...env, EGOLESS_ALLOW_ONLINE_MCP: '1' }).decision).toBe('deny');
+  expect(evaluateWard(claude, { ...env, EGO_ONLINE_MCP_PREFIX: 'mcp__shared__' }).decision).toBe('deny');
+
+  writeFileSync(config, '[policy]\nonline_mcp_mode = "allowed"\n');
+  expect(evaluateWard(claude, { ...env, EGO_ONLINE_MCP_PREFIX: 'mcp__claude_ai_' }).decision).toBe('allow');
+
+  for (const invalid of [
+    '[policy]\nonline_mcp_mode = [',
+    '[policy]\nonline_mcp_mode = "invalid"',
+    '[policy]\nonline_mcp_mode = "allowed"\nonline_mcp_prefixes = [""]',
+    '[policy]\nonline_mcp_mode = "ask"\nonline_mcp_prefixes = ["mcp__claude_ai_*"]',
+  ]) {
+    writeFileSync(config, invalid);
+    expect(evaluateWard(claude, env).decision).toBe('deny');
+    expect(evaluateWard({ tool_name: 'Read' }, env).decision).toBe('allow');
+  }
 });
 
 test('ward refuses forced removal of linked worktrees', () => {

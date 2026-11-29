@@ -18,6 +18,8 @@ secondary = "agy"
 
 [policy]
 protected_branches = ["main", "master", "develop", "release"]
+# Optional extra connector control: blocker | ask | allowed (use harness permissions).
+online_mcp_mode = "allowed"
 online_mcp_prefixes = ["mcp__claude_ai_"]
 
 # Optional per-harness model overrides discovered or customized during `ego setup`

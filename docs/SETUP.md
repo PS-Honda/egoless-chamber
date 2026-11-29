@@ -24,6 +24,8 @@ With multiple harnesses, setup can separate `blind_review` from `code_standard` 
 
 Optional personal settings live in `~/.egoless-chamber/persona.toml`. Start with the [example persona](../registry/persona.example.toml) to set the ledger or memory root, report locale, theme, or interaction mode. Use the [CLI reference](../cli/README.md) for sync and memory commands.
 
+For connectors that need additional approval controls, see the optional [Ward MCP policy](../hooks/README.md#ward-mcp-policy).
+
 The memory store has `standard/`, `inbox/`, `archive/`, and `projects/<repo>/memory/`. When neither a custom root nor the default store exists, the CLI can read the legacy split across `~/.agents/memory/` and `~/.agents/projects/`. To sync a legacy project separately, pass its scoped Git directory to `ego memory sync --dir`.
 
 ## Optional codebase search tools

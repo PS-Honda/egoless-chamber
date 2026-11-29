@@ -1,5 +1,6 @@
 import { lstatSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { loadPersona } from '../../cli/lib/persona';
 
 export function containsLinks(path: string): boolean {
   const stat = lstatSync(path);
@@ -18,7 +19,7 @@ const gitPush = new RegExp(gitCommand + String.raw`push(?=\s)([^\r\n;&|]*)`, 'gi
 const forceOption = /^(?:-f|--force|--force-with-lease)(?:=.*)?$/i;
 const protectedBranch = /^(?:refs\/heads\/)?(?:main|master|develop|release[^\s:]*)$/i;
 
-export function evaluateSafety(input: unknown, env: Record<string, string | undefined> = process.env): string | null {
+export function evaluateSafety(input: unknown): string | null {
   if (!isPlainObject(input)) return 'Invalid hook payload: expected a JSON object.';
   if (input.tool_input !== undefined && !isPlainObject(input.tool_input)) {
     return 'Invalid hook payload: tool_input must be a JSON object.';
@@ -26,14 +27,6 @@ export function evaluateSafety(input: unknown, env: Record<string, string | unde
   const tool = typeof input.tool_name === 'string' ? input.tool_name : '';
   const data = (input.tool_input as Record<string, unknown> | undefined) ?? {};
   const command = typeof data.command === 'string' ? data.command : '';
-
-  const customPrefix = env.EGO_ONLINE_MCP_PREFIX?.trim();
-  const onlineMcp = customPrefix
-    ? tool.toLowerCase().startsWith(customPrefix.toLowerCase())
-    : /^mcp__claude_ai_/i.test(tool);
-  if (onlineMcp && env.EGO_ALLOW_ONLINE_MCP !== '1' && env.EGOLESS_ALLOW_ONLINE_MCP !== '1') {
-    return 'Online MCP requires explicit approval.';
-  }
 
   if ((command.match(gitCheckout) ?? []).some(checkout => /\s--theirs(?=\s|$)/i.test(checkout))) {
     return 'git checkout --theirs can overwrite shared files.';
@@ -68,6 +61,42 @@ export function evaluateSafety(input: unknown, env: Record<string, string | unde
   return null;
 }
 
+type WardDecision = { decision: 'allow' } | { decision: 'ask' | 'deny'; reason: string };
+
+function isMcpPrefix(prefix: unknown): prefix is string {
+  return typeof prefix === 'string' && /^mcp_[a-z0-9_.-]*$/i.test(prefix);
+}
+
+export function evaluateWard(input: unknown, env: NodeJS.ProcessEnv = process.env): WardDecision {
+  const reason = evaluateSafety(input);
+  if (reason) return { decision: 'deny', reason };
+  if (!isPlainObject(input) || typeof input.tool_name !== 'string' || !/^mcp_/i.test(input.tool_name)) return { decision: 'allow' };
+  const tool = input.tool_name.toLowerCase();
+
+  try {
+    const policy = loadPersona(undefined, null, { env, strict: true }).policy;
+    if (policy !== undefined && !isPlainObject(policy)) throw new Error('Expected a policy table.');
+    const customPrefix = env.EGO_ONLINE_MCP_PREFIX?.trim();
+    const legacyMode = customPrefix && env.EGO_ALLOW_ONLINE_MCP !== '1' && env.EGOLESS_ALLOW_ONLINE_MCP !== '1' ? 'blocker' : 'allowed';
+    const configuredMode = policy?.online_mcp_mode;
+    const mode = configuredMode ?? legacyMode;
+    if (mode !== 'blocker' && mode !== 'ask' && mode !== 'allowed') throw new Error('Unknown MCP mode.');
+
+    const configuredPrefixes = policy?.online_mcp_prefixes;
+    if (configuredPrefixes !== undefined && (!Array.isArray(configuredPrefixes) || !configuredPrefixes.length || !configuredPrefixes.every(isMcpPrefix))) {
+      throw new Error('Expected a nonempty list of literal MCP prefixes.');
+    }
+    if (configuredMode === undefined && customPrefix && !isMcpPrefix(customPrefix)) throw new Error('Invalid legacy MCP prefix.');
+    const prefixes = configuredMode === undefined && customPrefix ? [customPrefix] : configuredPrefixes ?? ['mcp__claude_ai_'];
+    if (mode === 'allowed' || !prefixes.some(prefix => tool.startsWith(prefix.toLowerCase()))) return { decision: 'allow' };
+    return mode === 'blocker'
+      ? { decision: 'deny', reason: 'Online MCP is blocked by the configured Ward policy.' }
+      : { decision: 'ask', reason: 'Approve this online MCP call under the configured Ward policy.' };
+  } catch {
+    return { decision: 'deny', reason: 'Cannot verify the Ward MCP policy. Check [policy] in persona.toml.' };
+  }
+}
+
 if (import.meta.main) {
   const agy = process.argv.includes('--agy');
   try {
@@ -83,11 +112,17 @@ if (import.meta.main) {
     } else if (agy) {
       throw new Error('Expected an Antigravity toolCall.');
     }
-    const reason = evaluateSafety(input);
+    const result = evaluateWard(input);
     if (agy) {
-      console.log(JSON.stringify(reason ? { decision: 'deny', reason } : { decision: 'allow' }));
-    } else if (reason) {
-      console.error(reason);
+      console.log(JSON.stringify(result.decision === 'ask' ? { decision: 'force_ask', reason: result.reason } : result));
+    } else if (result.decision === 'ask' && process.argv.includes('--claude')) {
+      console.log(JSON.stringify({ hookSpecificOutput: {
+        hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: result.reason,
+      } }));
+    } else if (result.decision !== 'allow') {
+      console.error(result.decision === 'ask'
+        ? 'This hook cannot request MCP approval in this harness. Configure the harness to prompt for this connector and set Ward to allowed.'
+        : result.reason);
       process.exitCode = 2;
     }
   } catch (error) {

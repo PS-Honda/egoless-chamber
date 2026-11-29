@@ -47,7 +47,7 @@ function lifecycleHooks(harness: 'claude' | 'codex') {
       SessionStart: [
         { matcher: harness === 'codex' ? 'startup|resume|clear|compact|fork' : 'startup|resume|clear|compact', hooks: [command('bearing')] },
       ],
-      PreToolUse: [{ matcher: '.*', hooks: [command('ward')] }],
+      PreToolUse: [{ matcher: '.*', hooks: [command('ward', harness === 'claude' ? ' --claude' : '')] }],
       PostToolUse: [
         { matcher: 'Write|Edit|MultiEdit|Bash', hooks: [command('sweep', ' --hook')] },
       ],
