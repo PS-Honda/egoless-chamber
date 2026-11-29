@@ -12,6 +12,7 @@ import { tierlist, route } from './lib/route';
 import { shipCheck } from './lib/ship-check';
 import { setup } from './lib/setup';
 import { buildPlugin } from './lib/build-plugin';
+import { closeLane, openLane } from './lib/lane';
 import { configureTracker, linkIssue, trackerStatus, checkJira, createJiraIssue, commentOnItem } from './lib/tracker';
 
 const args = process.argv.slice(2);
@@ -33,6 +34,7 @@ try {
       'ego doctor | setup | sync | mcp sync | tierlist | route <scope> | workspace init <repo> | item new <type> <slug> | item scaffold|activate <slug> | item deactivate | tracker configure|link|status|check|create|comment | memory list|audit|promote|triage-html|apply|sync | ship-check <item> | build-plugin [--check]'
     );
     console.log('Optional setup tools: --codebase-search skip|guide|install (default: skip)');
+    console.log('Lane cleanup: setup --lane-auto-clean on|off | lane open <branch> --worktree <path> | lane close <branch> --landed <commit>');
   } else if (command === 'doctor') {
     console.log(doctor(option('--home')).join('\n'));
   } else if (command === 'setup') {
@@ -46,10 +48,19 @@ try {
         home: option('--home'),
         out: option('--out'),
         codebaseSearch: option('--codebase-search'),
+        laneAutoClean: option('--lane-auto-clean'),
         dryRun: args.includes('--dry-run'),
         json: args.includes('--json'),
       })
     );
+  } else if (command === 'lane' && sub === 'open' && value) {
+    const path = args[3] === '--worktree' && args.length === 5 ? option('--worktree') : undefined;
+    if (!path) throw new Error('Usage: ego lane open <branch> --worktree <path>.');
+    console.log(openLane(process.cwd(), value, path));
+  } else if (command === 'lane' && sub === 'close' && value) {
+    const landed = args[3] === '--landed' && args.length === 5 ? option('--landed') : undefined;
+    if (!landed) throw new Error('Usage: ego lane close <branch> --landed <commit>.');
+    console.log(closeLane(process.cwd(), value, landed));
   } else if (command === 'sync') {
     if (args.includes('--mcp-file') || args.includes('--profile')) {
       throw new Error('Use ego mcp sync for --mcp-file and --profile.');

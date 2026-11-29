@@ -101,7 +101,7 @@
 - Check each named path, type, limit, and claimed existing behavior against real code before writing the brief.
 - Lock acceptance criteria and evidence requirements before work begins; prohibit unrequested extras.
 - Use `templates/lane-brief.md`; give each lane disjoint ownership and targeted tests plus a build.
-- Use ephemeral worktrees. On Windows or when symlinks/junctions exist, remove linked directories safely without deleting their targets before `git worktree remove --force`.
+- Use ephemeral worktrees. Follow `grounding` for managed Tier 4 lanes and keep skipped worktrees for inspection.
 - Do not use `git stash` to establish a baseline; inspect state without changing it.
 - Close stdin when launching non-interactive background workers where the harness requires it.
 - Split long lists into lanes of approximately 12–16 items when practical.

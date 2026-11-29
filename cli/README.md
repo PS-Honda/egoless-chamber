@@ -4,6 +4,7 @@ Run `bun run cli/ego.ts --help` (or `ego --help`). `bun run doctor`, `bun run sy
 
 - `doctor` reports harness/tool availability, `EGO_HOME`, and local context policy checks.
 - `setup --codebase-search skip|guide|install` controls optional search tools during setup. The default is `skip`. Installer status goes to stderr so `--json` stays machine-readable. See [optional codebase search tools](../docs/SETUP.md#optional-codebase-search-tools).
+- `setup --lane-auto-clean on|off` sets the current repository's Tier 4 cleanup preference. `lane open <branch> --worktree <path>` creates a managed sub-lane. `lane close <branch> --landed <commit>` checks the landing on `origin` and applies enabled local cleanup. See [Tier 4 lane cleanup](../docs/SETUP.md#optional-tier-4-lane-cleanup).
 - `setup [--host <h>] [--available <h1,h2,...>] [--secondary <h>] [--proof-env local-container|local-device|staging|custom] [--models <json>] [--out <path>] [--dry-run] [--json]` discovers installed harnesses and local model configs, separates `blind_review` from `code_standard` across harnesses when possible, and writes `~/.egoless-chamber/models.local.toml`.
 - `sync [--target all|claude|codex|agy|kiro|grok|opencode] [--apply]` previews or applies skill links and context policy.
 - `mcp sync [--home dir] [--mcp-file path] [--profile core|work] [--apply]` validates the incoming MCP config and adds absent server names. Existing entries take precedence. Changed files receive `.bak-ego` backups.

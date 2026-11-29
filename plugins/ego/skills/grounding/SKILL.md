@@ -33,9 +33,9 @@ description: Isolate, brief, and integrate bounded work using an external contex
 
 ## Worktrees and delivery
 
-- Use an ephemeral worktree for an isolated lane when appropriate.
+- From its parent branch, create an ephemeral Tier 4 lane with `ego lane open <branch> --worktree <path>`.
 - Inspect the baseline without using `git stash`.
-- On Windows or when symlinks/junctions are present, identify linked directories and remove them safely without deleting their targets before running `git worktree remove --force`.
+- Leave managed worktrees containing symlinks or junctions for manual inspection when cleanup skips them.
 - Close stdin when launching non-interactive background workers when required by the harness.
 - Have the lane report commands, outcomes, evidence, and elapsed wall-clock time.
 - Evaluate the output against its contract rather than policing private steps.
@@ -47,6 +47,7 @@ description: Isolate, brief, and integrate bounded work using an external contex
 - Run the full suite once after batch integration.
 - Run combined `pressuring` and security review after the batch.
 - Ask before merging or pushing to `develop`, `release`, or `main`.
+- After the worker stops and its merged parent commit is pushed to `origin`, run `ego lane close <branch> --landed <commit>` from the parent checkout. Record the result and leave skipped lanes for inspection.
 - For an authorized release merge use `--no-ff` for affected services.
 - Never merge a release branch back into integration.
 
