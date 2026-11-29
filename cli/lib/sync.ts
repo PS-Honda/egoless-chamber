@@ -2,9 +2,11 @@ import { existsSync, lstatSync, readlinkSync, unlinkSync, symlinkSync, mkdirSync
 import { dirname, join, toNamespacedPath } from 'node:path';
 import { homedir } from 'node:os';
 import { getContextPolicy, projectRoot } from './doctor';
+import { skillAliases } from './skill-aliases';
 
 const targets = ['claude', 'codex', 'agy', 'kiro', 'grok', 'opencode'];
 const skillLinkTargets = new Set(['kiro', 'opencode']);
+const commandMarker = '---\n# Managed by ego sync\n';
 
 function isLink(path: string): boolean {
   try {
@@ -59,6 +61,41 @@ function syncSkills(target: string, skills: string, apply: boolean, lines: strin
   }
 }
 
+function syncOpenCodeCommands(base: string, apply: boolean, lines: string[]): void {
+  const commands = join(base, 'commands');
+  const folder = join(commands, 'ego');
+  if ([commands, folder].some(path => isLink(path) || (existsSync(path) && !lstatSync(path).isDirectory()))) {
+    lines.push('opencode: skipped /ego commands (commands directory is linked or occupied).');
+    return;
+  }
+  const aliases = [...skillAliases, { alias: 'pap', skill: 'pick-and-paste', summary: 'Build an offline decision form' }];
+  for (const { alias, skill, summary } of aliases) {
+    const dest = join(folder, `${alias}.md`);
+    const content = `${commandMarker}description: ${JSON.stringify(summary)}\n---\n\nLoad and follow the \`${skill}\` skill using the skill tool.\n\n$ARGUMENTS\n`;
+    if (isLink(dest)) {
+      lines.push(`opencode: kept unmanaged command ${dest}`);
+      continue;
+    }
+    if (existsSync(dest)) {
+      if (!lstatSync(dest).isFile()) {
+        lines.push(`opencode: kept unmanaged command ${dest}`);
+        continue;
+      }
+      const current = readFileSync(dest, 'utf8').replace(/\r\n/g, '\n');
+      if (current === content) continue;
+      if (!current.startsWith(commandMarker)) {
+        lines.push(`opencode: kept unmanaged command ${dest}`);
+        continue;
+      }
+    }
+    lines.push(`opencode: /ego/${alias} -> ${dest}`);
+    if (apply) {
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(dest, content);
+    }
+  }
+}
+
 export function sync(options: { target?: string; skills?: string; apply?: boolean; home?: string } = {}): string[] {
   const home = options.home ?? homedir();
   const selected = options.target ?? 'all';
@@ -82,6 +119,7 @@ export function sync(options: { target?: string; skills?: string; apply?: boolea
         ? [join(home, '.agents', 'skills'), ...(process.env.OPENCODE_DISABLE_CLAUDE_CODE === '1' ? [] : [join(home, '.claude', 'skills')])]
         : [];
       syncSkills(target, skills, options.apply ?? false, lines, inherited);
+      if (target === 'opencode') syncOpenCodeCommands(base, options.apply ?? false, lines);
     } else {
       lines.push(`${target}: skipped skill links (${skillMode === 'skip' ? 'explicit skip' : skillLinkTargets.has(target) ? 'linked skills directory' : 'use the plugin'}).`);
     }
