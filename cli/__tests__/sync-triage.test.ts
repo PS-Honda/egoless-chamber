@@ -1,6 +1,6 @@
 import { test, expect, afterAll } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, lstatSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, lstatSync, symlinkSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { mcpSync } from '../lib/mcp-sync';
@@ -8,6 +8,7 @@ import { sync } from '../lib/sync';
 import { listMemory, auditMemory, syncMemory } from '../lib/memory';
 import { triageHtml, applyDecisions } from '../lib/triage';
 import { routes, route } from '../lib/route';
+import { projectRoot } from '../lib/doctor';
 
 const root = mkdtempSync(join(tmpdir(), 'ego-full-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -105,6 +106,40 @@ test('skill sync makes links under isolated home using renamed echo-chamber skil
   sync({ home, apply: true });
   for (const path of ['.claude/skills', '.codex/skills', '.agents/skills', '.kiro/skills', '.grok/skills', '.config/opencode/skills']) {
     expect(lstatSync(join(home, path, 'echo-chamber')).isSymbolicLink()).toBe(true);
+  }
+});
+
+test('skill sync previews and removes only this checkout’s obsolete drilling link', () => {
+  const home = join(root, 'coring-migration');
+  const managed = join(home, '.config', 'opencode', 'skills', 'drilling');
+  const unmanaged = join(home, '.kiro', 'skills', 'drilling');
+  const ordinary = join(home, '.grok', 'skills', 'drilling', 'SKILL.md');
+  const otherCheckout = join(root, 'other-checkout', 'skills', 'core', 'drilling');
+  const oldSource = join(projectRoot, 'skills', 'core', 'drilling');
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  mkdirSync(join(managed, '..'), { recursive: true });
+  mkdirSync(join(unmanaged, '..'), { recursive: true });
+  symlinkSync(oldSource, managed, linkType);
+  symlinkSync(otherCheckout, unmanaged, linkType);
+  put(ordinary, 'A user skill');
+
+  expect(sync({ home, target: 'opencode' })).toContain('opencode: remove obsolete skill link ' + managed);
+  expect(lstatSync(managed).isSymbolicLink()).toBe(true);
+  expect(existsSync(join(managed, '..', 'coring'))).toBe(false);
+  sync({ home, target: 'opencode', apply: true });
+  expect(() => lstatSync(managed)).toThrow(/ENOENT/);
+  expect(existsSync(join(managed, '..', 'coring', 'SKILL.md'))).toBe(true);
+  expect(sync({ home, target: 'opencode', apply: true }).some(line => line.includes('obsolete skill link'))).toBe(false);
+  sync({ home, target: 'kiro', apply: true });
+  sync({ home, target: 'grok', apply: true });
+  expect(lstatSync(unmanaged).isSymbolicLink()).toBe(true);
+  expect(read(ordinary)).toBe('A user skill');
+
+  if (process.platform !== 'win32') {
+    const userLink = join(home, '.config', 'opencode', 'skills', 'drilling');
+    symlinkSync(relative(dirname(userLink), oldSource), userLink, 'dir');
+    sync({ home, target: 'opencode', apply: true });
+    expect(lstatSync(userLink).isSymbolicLink()).toBe(true);
   }
 });
 

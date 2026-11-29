@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { egoHome, loadPersona, repoRoot } from './persona';
+import { CODEBASE_SEARCH_TOOLS } from './codebase-search';
 
 export const projectRoot = repoRoot;
 
@@ -18,7 +19,7 @@ export function getContextPolicy(home = homedir(), root = projectRoot): Record<s
 }
 
 export function doctor(home = homedir()): string[] {
-  const names = ['claude', 'codex', 'agy', 'grok', 'kiro-cli', 'opencode', 'bun', 'tgrep', 'ast-grep', 'repomix', 'docker'];
+  const names = ['claude', 'codex', 'agy', 'grok', 'kiro-cli', 'opencode', 'bun', ...CODEBASE_SEARCH_TOOLS, 'docker'];
   const cmd = process.platform === 'win32' ? 'where' : 'which';
   const lines = names.map(name => `${name}: ${spawnSync(cmd, [name], { encoding: 'utf8' }).status === 0 ? 'available' : 'missing'}`);
   lines.push(`ego home: ${egoHome(home)}`);

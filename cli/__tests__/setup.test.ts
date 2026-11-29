@@ -1,9 +1,10 @@
 import { test, expect, afterAll } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { adaptTierlist, loadScopesRegistry, renderLocalModelsToml, SUPPORTED_HARNESSES } from '../lib/setup';
 import { routes, route, tierlist } from '../lib/route';
+import { codebaseSearchMode, configureCodebaseSearch } from '../lib/codebase-search';
 
 const root = mkdtempSync(join(tmpdir(), 'ego-setup-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -13,6 +14,110 @@ const adapt = (host: string, availableHarnesses: string[], modelCatalog?: Record
 
 const choices = (a: ReturnType<typeof adaptTierlist>) =>
   Object.values(a.task_routing).flatMap(r => [r.primary, ...r.fallbacks]);
+
+test('codebase search defaults to skip without probing or running any command', () => {
+  const unexpected = () => { throw new Error('Skip must leave tools alone'); };
+  configureCodebaseSearch(codebaseSearchMode(), false, unexpected, {
+    platform: 'win32', arch: 'x64', bun: '/bun', find: unexpected, findBunGlobal: unexpected, nodeMajor: unexpected, run: unexpected,
+  });
+});
+
+test('codebase search guide and dry-run report platform links and never run installers', () => {
+  const host = {
+    platform: 'win32' as const,
+    arch: 'arm64',
+    bun: '/bun',
+    find: (name: string) => name === 'repomix' ? '/repomix' : null,
+    findBunGlobal: () => null,
+    nodeMajor: () => { throw new Error('Preview must not spawn a runtime check'); },
+    run: () => { throw new Error('Preview must not spawn an installer'); },
+  };
+  const messages: string[] = [];
+  configureCodebaseSearch('guide', false, line => messages.push(line), host);
+  expect(messages).toHaveLength(3);
+  expect(messages[0]).toContain('github.com/microsoft/tgrep/releases for Windows (arm64)');
+  expect(messages[1]).toContain('install with bun add');
+  expect(messages[2]).toBe('repomix: already available');
+  messages.length = 0;
+  configureCodebaseSearch('install', true, line => messages.push(line), host);
+  expect(messages[1]).toContain('would run bun add');
+});
+
+test('codebase search installs only missing tools and reports installer or verification failures', () => {
+  const messages: string[] = [];
+  const commands: string[][] = [];
+  let tgrepInstalled = false;
+  const host = {
+    platform: 'darwin' as const,
+    arch: 'arm64',
+    bun: '/bun',
+    findBunGlobal: () => null,
+    nodeMajor: () => 22,
+    find(name: string) {
+      const tools: Record<string, string | null> = { brew: '/brew', repomix: '/repomix', tgrep: tgrepInstalled ? '/tgrep' : null };
+      return tools[name] ?? null;
+    },
+    run(executable: string, args: string[]) {
+      commands.push([executable, ...args]);
+      if (executable === '/brew') tgrepInstalled = true;
+      return executable !== '/bun';
+    },
+  };
+  configureCodebaseSearch('install', false, line => messages.push(line), host);
+  expect(commands).toEqual([
+    ['/brew', 'install', 'tgrep'],
+    ['/tgrep', '--version'],
+    ['/bun', 'add', '-g', '--ignore-scripts', '--registry=https://registry.npmjs.org', '@ast-grep/cli'],
+  ]);
+  expect(messages).toContain('tgrep: installed and verified on PATH');
+  expect(messages).toContain('ast-grep: installation failed. See https://ast-grep.github.io/guide/quick-start.html#installation for macOS (arm64).');
+  expect(messages).toContain('repomix: already available');
+
+  messages.length = 0;
+  configureCodebaseSearch('install', false, line => messages.push(line), {
+    ...host, platform: 'linux', find: () => null, run: () => true,
+  });
+  expect(messages[0]).toContain('automatic installation unavailable');
+  expect(messages[2]).toContain('installer finished but the tool could not be verified on PATH');
+});
+
+test('codebase search skips an existing global install and unsupported Node.js', () => {
+  const messages: string[] = [];
+  configureCodebaseSearch('install', false, line => messages.push(line), {
+    platform: 'linux', arch: 'x64', bun: '/bun',
+    find: () => null,
+    findBunGlobal: (name, checkConfiguredBin) =>
+      name === 'ast-grep' && checkConfiguredBin ? '/home/user/custom-bun-bin/ast-grep' : null,
+    nodeMajor: () => 20,
+    run: () => { throw new Error('No tool should be installed'); },
+  });
+  expect(messages[1]).toContain('already installed at /home/user/custom-bun-bin/ast-grep. Add its bin directory to PATH');
+  expect(messages[2]).toContain('requires Node.js 22 or newer on PATH. See https://repomix.com/guide/installation for Linux');
+});
+
+test('setup CLI keeps optional tool messages off JSON stdout and validates the mode before writing', () => {
+  const out = join(root, 'search-setup', 'models.toml');
+  const run = (...args: string[]) => Bun.spawnSync([
+    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--host', 'codex', '--available', 'codex',
+    '--home', join(root, 'empty-home'), '--out', out, '--json', ...args,
+  ]);
+  const invalid = run('--codebase-search', 'invalid');
+  expect(invalid.exitCode).toBe(2);
+  expect(invalid.stderr.toString()).toContain('--codebase-search must be skip, guide, or install');
+  expect(existsSync(out)).toBe(false);
+  const jsonWithoutHost = Bun.spawnSync([process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--json']);
+  expect(jsonWithoutHost.exitCode).toBe(2);
+  expect(jsonWithoutHost.stdout.toString()).toBe('');
+  const preview = run('--dry-run', '--codebase-search', 'install');
+  expect(preview.exitCode).toBe(0);
+  expect(JSON.parse(preview.stdout.toString()).host).toBe('codex');
+  expect(preview.stderr.toString()).toContain('tgrep:');
+  expect(existsSync(out)).toBe(false);
+  const skipped = run();
+  expect(skipped.exitCode).toBe(0);
+  expect(skipped.stderr.toString()).toBe('');
+  expect(existsSync(out)).toBe(true);
+});
 
 test('core scopes.toml has 14 abstract scopes and zero hardcoded vendor models', () => {
   const reg = loadScopesRegistry();

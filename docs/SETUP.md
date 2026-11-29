@@ -26,6 +26,18 @@ Optional personal settings live in `~/.egoless-chamber/persona.toml`. Start with
 
 The memory store has `standard/`, `inbox/`, `archive/`, and `projects/<repo>/memory/`. When neither a custom root nor the default store exists, the CLI can read the legacy split across `~/.agents/memory/` and `~/.agents/projects/`. To sync a legacy project separately, pass its scoped Git directory to `ego memory sync --dir`.
 
+## Optional codebase search tools
+
+Interactive setup offers `skip`, `guide`, and `install`. The default is `skip`. Pass `--codebase-search` to choose a mode in scripts. The tools are machine-level CLIs shared by harnesses whose PATH includes them.
+
+- `guide` shows installation commands and upstream links for missing tools.
+- `install` installs missing `ast-grep` and `repomix` globally with Bun on supported Windows, macOS, and Linux hosts. Their packages require Node.js 20 and 22 or newer, respectively. On macOS and Linux, an existing Homebrew installation can install `tgrep`. If a tool cannot be installed or verified on PATH, setup prints its upstream link and continues.
+- `--dry-run` previews the commands and leaves both tools and setup files untouched. Run `ego doctor` to check tool availability from a harness's environment.
+
+```bash
+ego setup --host claude --available claude,codex,agy --codebase-search guide
+```
+
 ## Install the plugin
 
 Build the distribution from the repository root. The same source generates package manifests for Claude Code, Codex, Antigravity, and Grok.

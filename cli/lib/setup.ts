@@ -3,9 +3,9 @@ import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
-import { spawnSync } from 'node:child_process';
 import { projectRoot } from './doctor';
 import { defaultModelsLocalPath, loadPersona } from './persona';
+import { codebaseSearchMode, configureCodebaseSearch } from './codebase-search';
 
 export const SUPPORTED_HARNESSES = ['claude', 'codex', 'agy', 'grok', 'kiro-cli', 'opencode'] as const;
 export const PROOF_ENVS = ['local-container', 'local-device', 'staging', 'custom'] as const;
@@ -55,8 +55,7 @@ export type Adapted = {
 };
 
 export function discoverHarnesses(): string[] {
-  const cmd = process.platform === 'win32' ? 'where' : 'which';
-  return SUPPORTED_HARNESSES.filter(name => spawnSync(cmd, [name], { encoding: 'utf8' }).status === 0);
+  return SUPPORTED_HARNESSES.filter(name => Bun.which(name));
 }
 
 export function discoverLocalModels(home = homedir()): ModelCatalog {
@@ -286,12 +285,14 @@ export async function setup(options: {
   proofEnv?: string;
   home?: string;
   out?: string;
+  codebaseSearch?: string;
   dryRun?: boolean;
   json?: boolean;
 }): Promise<string> {
   let { host, available, secondary, proofEnv } = options;
+  let searchMode = codebaseSearchMode(options.codebaseSearch);
   if (!host || !available) {
-    if (!stdin.isTTY || !stdout.isTTY) throw new Error('Non-interactive setup requires --host and --available.');
+    if (options.json || !stdin.isTTY || !stdout.isTTY) throw new Error('Non-interactive setup requires --host and --available.');
     const detected = discoverHarnesses();
     const rl = createInterface({ input: stdin, output: stdout });
     try {
@@ -305,6 +306,10 @@ export async function setup(options: {
         proofEnv ||
         (await rl.question('Default proof env [local-container | local-device | staging | custom] (local-container): ')).trim() ||
         'local-container';
+      if (options.codebaseSearch === undefined) {
+        const choice = (await rl.question('Codebase Search [skip | guide | install] (skip): ')).trim();
+        searchMode = codebaseSearchMode(choice || undefined);
+      }
     } finally {
       rl.close();
     }
@@ -330,5 +335,6 @@ export async function setup(options: {
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, rendered);
   }
+  configureCodebaseSearch(searchMode, options.dryRun ?? false, message => console.error(message));
   return options.json ? JSON.stringify(adapted, null, 2) : options.dryRun ? rendered : `Wrote ${out}`;
 }
