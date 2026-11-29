@@ -270,6 +270,11 @@ test('ship-check counts a compound criterion only when all locked checks have pa
   const item = newItem('feat', 'compound-proof', 'repo', root);
   const spec = join(item, 'SPEC.md');
   const originalSpec = [
+    '```md',
+    '## Acceptance criteria',
+    '- AC-0: Example before the locked section',
+    '```',
+    '',
     '## Acceptance criteria',
     '- AC-1: Scheduled routines run',
     '  - Scout runs through the scheduler',
@@ -323,6 +328,8 @@ test('ship-check counts a compound criterion only when all locked checks have pa
   expect(check().map(row => row.classification)).toEqual(['LOCAL-DEVICE-PROVEN', 'LOCAL-DEVICE-PROVEN']);
   writeFileSync(spec, originalSpec.replace('Board sweep runs', 'Board sweep and archive run'));
   expect(check()[0]).toMatchObject({ classification: 'INCOMPLETE', reason: expect.stringContaining('Board sweep and archive run') });
+  writeFileSync(spec, originalSpec.replace('    through the scheduler', 'through the scheduler with a saved board'));
+  expect(check()[0]).toMatchObject({ classification: 'INCOMPLETE', reason: expect.stringContaining('with a saved board') });
 });
 
 test('memory reports non repositories', () => {

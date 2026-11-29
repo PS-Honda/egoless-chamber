@@ -123,30 +123,50 @@ const normalizeTitle = (title: string) => title.trim().replace(/\s+/g, ' ');
 type SpecCriterion = { id?: string; title: string; checks: string[] };
 
 function specCriteria(text: string): SpecCriterion[] {
-  const lines = text.split(/\r?\n/);
-  const heading = lines.findIndex(line => /^##[ \t]+(?:Acceptance criteria|เกณฑ์การยอมรับ)[ \t]*$/i.test(line));
-  if (heading === -1) return [];
   const parsed: SpecCriterion[] = [];
+  let inCriteria = false;
   let criterionContentIndent = 0;
   let checkContentIndent = 0;
   let checkIndex = -1;
   let fence = '';
-  for (const line of lines.slice(heading + 1)) {
+  let comment = false;
+  let continuation = false;
+  for (const line of text.split(/\r?\n/)) {
     const marker = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
-    if (marker) {
-      if (!fence) fence = marker[1];
-      else if (marker[1].startsWith(fence) && !marker[2].trim()) fence = '';
+    if (fence) {
+      if (marker?.[1].startsWith(fence) && !marker[2].trim()) fence = '';
       continue;
     }
-    if (fence) continue;
-    if (/^#{1,2}[ \t]/.test(line)) break;
+    if (comment || /^\s*<!--/.test(line)) {
+      comment = !line.includes('-->');
+      continuation = false;
+      continue;
+    }
+    if (marker) {
+      fence = marker[1];
+      continuation = false;
+      continue;
+    }
+    if (!inCriteria) {
+      inCriteria = /^ {0,3}##[ \t]+(?:Acceptance criteria|เกณฑ์การยอมรับ)[ \t]*$/i.test(line);
+      continue;
+    }
+    if (/^ {0,3}#{1,2}[ \t]/.test(line)) break;
     const bullet = line.match(/^([ \t]*)((?:[-*+]|\d+[.)])[ \t]+)(?:\[[ xX]\][ \t]+)?(\S.*)$/);
     const current = parsed.at(-1);
     const indent = (line.match(/^[ \t]*/)?.[0] ?? '').replace(/\t/g, '    ').length;
     if (!bullet) {
-      if (current && line.trim() && indent >= criterionContentIndent) {
-        if (checkIndex >= 0 && indent >= checkContentIndent) current.checks[checkIndex] += ' ' + line.trim();
-        else current.title += ' ' + line.trim();
+      const content = line.trim();
+      const paragraph = !!content && !/^(?:#{1,6}\s|>|(?:[-*_]\s*){3,}$)/.test(content);
+      if (current && paragraph && (continuation || indent >= criterionContentIndent)) {
+        if (checkIndex >= 0 && (continuation || indent >= checkContentIndent)) current.checks[checkIndex] += ' ' + content;
+        else {
+          current.title += ' ' + content;
+          checkIndex = -1;
+        }
+        continuation = true;
+      } else {
+        continuation = false;
       }
       continue;
     }
@@ -156,6 +176,7 @@ function specCriteria(text: string): SpecCriterion[] {
       current.checks.push(title);
       checkIndex = current.checks.length - 1;
       checkContentIndent = contentIndent;
+      continuation = true;
       continue;
     }
     if (indent > 3) continue;
@@ -163,6 +184,7 @@ function specCriteria(text: string): SpecCriterion[] {
     parsed.push(tagged ? { id: tagged[1], title: tagged[2], checks: [] } : { title, checks: [] });
     criterionContentIndent = contentIndent;
     checkIndex = -1;
+    continuation = true;
   }
   return parsed;
 }
