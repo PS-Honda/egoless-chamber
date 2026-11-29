@@ -7,6 +7,7 @@ import { projectRoot } from './doctor';
 import { defaultModelsLocalPath, loadPersona } from './persona';
 import { codebaseSearchMode, configureCodebaseSearch } from './codebase-search';
 import { inLaneRepository, laneAutoCleanMode, setLaneAutoClean } from './lane';
+import { applyGlobalInstructions, globalInstructionsMode, planGlobalInstructions } from './global-instructions';
 
 export const SUPPORTED_HARNESSES = ['claude', 'codex', 'agy', 'grok', 'kiro-cli', 'opencode'] as const;
 export const PROOF_ENVS = ['local-container', 'local-device', 'staging', 'custom'] as const;
@@ -40,6 +41,8 @@ export type SetupOptions = {
   secondaryHost?: string;
   availableHarnesses: string[];
   modelCatalog?: ModelCatalog;
+  savedModelCatalog?: ModelCatalog;
+  codeWorker?: string;
   proofEnv?: string;
   home?: string;
   root?: string;
@@ -47,6 +50,7 @@ export type SetupOptions = {
 export type Adapted = {
   host: string;
   secondary_host?: string;
+  code_standard_harness?: string;
   host_mode: string;
   proof_env: string;
   available_harnesses: string[];
@@ -150,10 +154,20 @@ export function adaptTierlist(opts: SetupOptions): Adapted {
   const catalog: ModelCatalog = {};
   for (const harness of available) {
     catalog[harness] = {
+      ...(opts.savedModelCatalog?.[harness] ?? {}),
       ...(discovered[harness] ?? {}),
       ...(persona.model_catalog?.[harness] ?? {}),
       ...(opts.modelCatalog?.[harness] ?? {}),
     };
+  }
+  const codeWorker = opts.codeWorker === 'auto' ? undefined : opts.codeWorker;
+  if (codeWorker && !available.includes(codeWorker)) throw new Error('The code worker must be an available harness.');
+  const workerModel = codeWorker ? catalog[codeWorker]?.mid : undefined;
+  if (codeWorker && (typeof workerModel !== 'string' || !workerModel.trim())) {
+    throw new Error('Bind a mid-tier model for the code worker with --models.');
+  }
+  if (codeWorker === 'opencode' && !/^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9._:/-]*$/i.test(workerModel ?? '')) {
+    throw new Error('Use the full provider/model ID for the OpenCode worker.');
   }
 
   const hostMode =
@@ -176,7 +190,7 @@ export function adaptTierlist(opts: SetupOptions): Adapted {
 
   const taskRouting: Record<string, Routing> = {};
   for (const [scopeName, scope] of Object.entries(registry.scopes)) {
-    const primaryHarness = pickHarness(scope.tier, scope.prefer_host);
+    const primaryHarness = (scopeName === 'code_standard' && codeWorker) || pickHarness(scope.tier, scope.prefer_host);
     const primary: Choice = {
       harness: primaryHarness,
       model: resolveModel(primaryHarness, scope.tier, catalog),
@@ -236,6 +250,7 @@ export function adaptTierlist(opts: SetupOptions): Adapted {
   return {
     host: opts.host,
     ...(opts.secondaryHost ? { secondary_host: opts.secondaryHost } : {}),
+    ...(codeWorker ? { code_standard_harness: codeWorker } : {}),
     host_mode: hostMode,
     proof_env: proofEnv,
     available_harnesses: available,
@@ -261,6 +276,7 @@ export function renderLocalModelsToml(adapted: Adapted): string {
   const lines = [
     `host = ${tomlValue(adapted.host)}`,
     ...(adapted.secondary_host ? [`secondary_host = ${tomlValue(adapted.secondary_host)}`] : []),
+    ...(adapted.code_standard_harness ? [`code_standard_harness = ${tomlValue(adapted.code_standard_harness)}`] : []),
     `host_mode = ${tomlValue(adapted.host_mode)}`,
     `proof_env = ${tomlValue(adapted.proof_env)}`,
     `available_harnesses = ${tomlValue(adapted.available_harnesses)}`,
@@ -287,12 +303,27 @@ export async function setup(options: {
   home?: string;
   out?: string;
   codebaseSearch?: string;
+  globalInstructions?: string;
+  codeWorker?: string;
   laneAutoClean?: string;
   dryRun?: boolean;
   json?: boolean;
 }): Promise<string> {
   let { host, available, secondary, proofEnv } = options;
   let searchMode = codebaseSearchMode(options.codebaseSearch);
+  let instructions = options.globalInstructions === undefined ? undefined : globalInstructionsMode(options.globalInstructions);
+  const out = options.out || defaultModelsLocalPath(options.home);
+  let codeWorker = options.codeWorker;
+  let savedModelCatalog: ModelCatalog | undefined;
+  if (existsSync(out)) {
+    try {
+      const existing = Bun.TOML.parse(readFileSync(out, 'utf8')) as { code_standard_harness?: unknown; model_catalog?: ModelCatalog };
+      if (typeof existing.code_standard_harness === 'string') codeWorker ??= existing.code_standard_harness;
+      savedModelCatalog = existing.model_catalog;
+    } catch {
+      // Setup can replace an older or invalid generated routing file.
+    }
+  }
   let laneAutoClean = options.laneAutoClean === undefined ? undefined : laneAutoCleanMode(options.laneAutoClean);
   const cwd = process.cwd();
   if (!host || !available) {
@@ -314,6 +345,14 @@ export async function setup(options: {
         const choice = (await rl.question('Codebase Search [skip | guide | install] (skip): ')).trim();
         searchMode = codebaseSearchMode(choice || undefined);
       }
+      if (options.globalInstructions === undefined) {
+        const choice = (await rl.question('Global EGO instructions [on | off] (keep current, initially off): ')).trim();
+        if (choice) instructions = globalInstructionsMode(choice);
+      }
+      if (options.codeWorker === undefined) {
+        const choice = (await rl.question('Standard code worker [auto | harness] (' + (codeWorker || 'auto') + '): ')).trim();
+        if (choice) codeWorker = choice;
+      }
       if (laneAutoClean === undefined && inLaneRepository(cwd)) {
         const choice = (await rl.question('Auto-clean local Tier 4 lanes after parent push [on | off] (keep current, initially off): ')).trim();
         if (choice) laneAutoClean = laneAutoCleanMode(choice);
@@ -334,11 +373,13 @@ export async function setup(options: {
     secondaryHost: secondary,
     availableHarnesses: available.split(','),
     modelCatalog,
+    savedModelCatalog,
+    codeWorker,
     proofEnv,
     home: options.home,
   });
   const rendered = renderLocalModelsToml(adapted);
-  const out = options.out || defaultModelsLocalPath(options.home);
+  const instructionChanges = instructions ? planGlobalInstructions(instructions, adapted.available_harnesses, projectRoot, options.home) : [];
   if (laneAutoClean !== undefined && !inLaneRepository(cwd)) throw new Error('Set lane auto-clean from inside the product Git checkout.');
   if (!options.dryRun) {
     mkdirSync(dirname(out), { recursive: true });
@@ -348,6 +389,7 @@ export async function setup(options: {
   if (laneAutoClean !== undefined) {
     console.error((options.dryRun ? 'Would set' : 'Set') + ' Tier 4 lane auto-clean ' + (laneAutoClean ? 'on' : 'off') + ' for this repository.');
   }
+  applyGlobalInstructions(instructionChanges, options.dryRun ?? false);
   configureCodebaseSearch(searchMode, options.dryRun ?? false, message => console.error(message));
   return options.json ? JSON.stringify(adapted, null, 2) : options.dryRun ? rendered : `Wrote ${out}`;
 }

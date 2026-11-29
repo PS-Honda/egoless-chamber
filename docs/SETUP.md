@@ -22,11 +22,34 @@ The repository defines [14 work scopes and five capability tiers](../registry/sc
 
 With multiple harnesses, setup can separate `blind_review` from `code_standard` and prefers a different bound model ID. Check the actual reviewer and implementer when independence matters. Route hints describe the configured choices. They do not attest to which agent ran.
 
+`--code-worker <harness>` selects the primary harness for `code_standard`. The harness must be in `--available` and have a `mid` model binding. For OpenCode, use the full `provider/model` ID reported by `opencode models`. Setup retains the choice on later runs. `--code-worker auto` restores automatic routing.
+
+For example, after connecting Alibaba Cloud directly in OpenCode, substitute your provider ID in this model catalog and run setup from the checkout.
+
+```json
+{
+  "codex": { "light": "gpt-6-sol" },
+  "opencode": { "mid": "bailian-token-plan/qwen4-max" }
+}
+```
+
+```bash
+ego setup --host codex --available codex,opencode --models models.json --code-worker opencode
+```
+
 Optional personal settings live in `~/.egoless-chamber/persona.toml`. Start with the [example persona](../registry/persona.example.toml) to set the ledger or memory root, report locale, theme, or interaction mode. Use the [CLI reference](../cli/README.md) for sync and memory commands.
 
 For connectors that need additional approval controls, see the optional [Ward MCP policy](../hooks/README.md#ward-mcp-policy).
 
 The memory store has `standard/`, `inbox/`, `archive/`, and `projects/<repo>/memory/`. When neither a custom root nor the default store exists, the CLI can read the legacy split across `~/.agents/memory/` and `~/.agents/projects/`. To sync a legacy project separately, pass its scoped Git directory to `ego memory sync --dir`.
+
+## Optional global instructions
+
+Choose `on` in interactive setup or pass `--global-instructions on` to add a short EGO pointer for the selected harnesses. Setup updates Claude Code's `CLAUDE.md`, Codex's active `AGENTS.md` or `AGENTS.override.md`, Kiro's global `steering/AGENTS.md`, and OpenCode's global `AGENTS.md` in their native config directories. Agy loads rules from its plugin.
+
+The pointer asks the harness to read `kernel/AGENTS.md` only when applying EGO. `--dry-run` lists the files that would change. `--global-instructions off` removes EGO's block from the selected harnesses and preserves user guidance. Setup keeps the current installation when the option is omitted. Rerun with `on` after moving the EGO checkout to refresh its path.
+
+OpenCode can inherit `~/.claude/CLAUDE.md` when its native instructions are absent. If that fallback contains guidance, select Claude alongside OpenCode to install one shared EGO pointer in Claude's default config directory. For an independent OpenCode setup, first migrate the existing rules to its native `AGENTS.md`. Select Claude again when removing the shared pointer.
 
 ## Optional codebase search tools
 
@@ -67,6 +90,10 @@ bun run build:plugin --check
 | Grok CLI | `grok plugin marketplace add .`, then review the source with `grok plugin install ego` before installing with `--trust` | Check `grok plugin list` |
 
 See [hook coverage](../hooks/README.md) for the events registered by each harness. OpenCode and Kiro CLI use `ego sync` for skill delivery. Preview changes before applying them.
+
+`ego sync` defaults to `--skills auto`. Claude, Codex, Agy, and Grok keep their plugin as the skill source. Kiro and OpenCode get local skill links when their config and skills directories are local. OpenCode skips an EGO skill that already links to this checkout from `~/.agents/skills` or `~/.claude/skills`. `--skills link` selects link-based installation explicitly, and `--skills skip` applies only supported config changes. These modes preserve existing skill files when skipping. Remove old duplicate links separately after checking their targets.
+
+For Claude, context sync writes `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and derives `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` from the configured token targets. The defaults write `400000` and `95`. Claude applies the percentage under its own compaction rules.
 
 For Grok's marketplace and trust behavior, see the [Grok Build plugin guide](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/09-plugins.md).
 

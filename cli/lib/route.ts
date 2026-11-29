@@ -50,18 +50,7 @@ export function route(name: string, json = false, options: RouteOptions = {}): s
   const item = routes(options)[normalized];
   if (!item) throw new Error(`Unknown scope: ${name}`);
 
-  const hints: Record<string, string> = {
-    codex: `codex --model ${item.primary.model} -c model_reasoning_effort=${item.primary.effort}`,
-    claude: `claude --model ${item.primary.model} --effort ${item.primary.effort}`,
-    grok: `grok --model ${item.primary.model}`,
-    agy: `agy --model ${item.primary.model}`,
-    'kiro-cli': `kiro-cli --model ${item.primary.model}`,
-    opencode: `opencode --model ${item.primary.model}`,
-    'setup-required': 'ego setup --host <harness> --available <h1,h2,...>',
-  };
-  const cliHint = isUnboundModel(item.primary)
-    ? 'Bind a model with ego setup --models before running this route.'
-    : hints[item.primary.harness] ?? `${item.primary.harness} --model ${item.primary.model}`;
+  const cliHint = routeHint(item.primary);
   const result = { scope: normalized, ...item, cli_hint: cliHint };
   if (json) return JSON.stringify(result, null, 2);
   return [
@@ -74,6 +63,31 @@ export function route(name: string, json = false, options: RouteOptions = {}): s
     ...(item.adapted_note ? [item.adapted_note] : []),
     `Hint: ${cliHint}`,
   ].join('\n');
+}
+
+function routeHint({ harness, model, effort }: Choice): string {
+  if (harness === 'setup-required') return 'Run ego setup to select the available harnesses for this route.';
+  if (isUnboundModel({ harness, model, effort })) {
+    return 'Bind a model with ego setup --models before running this route.';
+  }
+  const manual = 'Check the harness configuration and select the model in its native CLI.';
+  if (!/^[a-z0-9][a-z0-9._:/-]*(?:\[1m\])?$/i.test(model)) return manual;
+  const modelArg = model.endsWith('[1m]') ? `"${model}"` : model;
+  switch (harness) {
+    case 'codex':
+    case 'claude':
+      if (!/^[a-z0-9][a-z0-9_-]*$/i.test(effort)) return manual;
+      return harness === 'codex'
+        ? `codex --model ${modelArg} -c model_reasoning_effort=${effort}`
+        : `claude --model ${modelArg} --effort ${effort}`;
+    case 'grok':
+    case 'agy':
+    case 'kiro-cli':
+    case 'opencode':
+      return `${harness} --model ${modelArg}`;
+    default:
+      return manual;
+  }
 }
 
 export function tierlist(options: RouteOptions = {}): string {
