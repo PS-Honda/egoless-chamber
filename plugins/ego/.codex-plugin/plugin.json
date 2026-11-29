@@ -1,6 +1,6 @@
 {
   "name": "ego",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "EGOLESS//CHAMBER — Lean, harness-agnostic engineering workflow framework (8 core skills, 1 standalone skill, 4 deterministic hooks, unified ego CLI, and multi-harness plugin bundle).",
   "license": "MIT",
   "skills": "./skills/",

@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
 import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
 import { doctor } from './lib/doctor';
 import { sync } from './lib/sync';
 import { mcpSync } from './lib/mcp-sync';
 import { findItem, initWorkspace, newItem, scaffoldItem } from './lib/workspace';
-import { clearActiveItem, setActiveItem, worktreeGitDir, worktreeRoot } from './lib/active-item';
+import { clearActiveItem, setActiveItem, worktreeGitDir } from './lib/active-item';
+import { selectWorkspace } from './lib/workspace-resolver';
 import { syncMemory, listMemory, auditMemory } from './lib/memory';
 import { triageHtml, applyDecisions, promote } from './lib/triage';
 import { tierlist, route } from './lib/route';
@@ -31,7 +31,7 @@ try {
 
   if (!command || command === '--help' || command === '-h') {
     console.log(
-      'ego doctor | setup | sync | mcp sync | tierlist | route <scope> | workspace init <repo> | item new <type> <slug> | item scaffold|activate <slug> | item deactivate | tracker configure|link|status|check|create|comment | memory list|audit|promote|triage-html|apply|sync | ship-check <item> | build-plugin [--check]'
+      'ego doctor | setup | sync | mcp sync | tierlist | route <scope> | workspace init <name> | workspace use <name> | workspace clear | item new <type> <slug> | item scaffold|activate <slug> | item deactivate | tracker configure|link|status|check|create|comment | memory list|audit|promote|triage-html|apply|sync | ship-check <item> | build-plugin [--check]'
     );
     console.log('Optional setup tools: --codebase-search skip|guide|install (default: skip)');
     console.log('Optional setup rules and worker: --global-instructions on|off | --code-worker auto|<harness>');
@@ -78,6 +78,12 @@ try {
     console.log(route(sub, args.includes('--json'), { abstract: args.includes('--abstract') || args.includes('--preset'), home: option('--home'), configPath: option('--config') }));
   } else if (command === 'workspace' && sub === 'init' && value) {
     console.log(initWorkspace(value, option('--root')));
+  } else if (command === 'workspace' && sub === 'use' && value) {
+    selectWorkspace(process.cwd(), value);
+    console.log('Ledger workspace: ' + value);
+  } else if (command === 'workspace' && sub === 'clear') {
+    selectWorkspace(process.cwd());
+    console.log('Ledger workspace selection cleared.');
   } else if (command === 'item' && sub === 'new' && value && slug) {
     console.log(newItem(value, slug, workspace.repo, workspace.root));
   } else if (command === 'item' && sub === 'scaffold' && value && !value.startsWith('--')) {
@@ -89,9 +95,7 @@ try {
     if (!gitDir) throw new Error('Run this command from the product Git worktree.');
     if (sub === 'activate') {
       if (!value || value.startsWith('--')) throw new Error('item activate requires an item slug.');
-      const root = workspace.repo ? undefined : worktreeRoot(cwd);
-      if (!workspace.repo && !root) throw new Error('Could not resolve the product Git worktree root.');
-      const item = findItem(value, { ...workspace, repo: root ? basename(root) : workspace.repo });
+      const item = findItem(value, workspace);
       setActiveItem(gitDir, item.dir);
       console.log('Active item: ' + item.name);
     } else {

@@ -4,12 +4,6 @@ import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSyn
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { egoHome } from './persona';
 
-export function worktreeRoot(cwd: string): string | undefined {
-  const git = spawnSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' });
-  if (git.status !== 0) return undefined;
-  return realpathSync(git.stdout.replace(process.platform === 'win32' ? /\r?\n$/ : /\n$/, ''));
-}
-
 export function worktreeGitDir(cwd: string): string | undefined {
   const git = spawnSync('git', ['-C', cwd, 'rev-parse', '--is-inside-work-tree', '--absolute-git-dir'], { encoding: 'utf8' });
   if (git.status !== 0) return undefined;

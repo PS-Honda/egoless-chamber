@@ -15,7 +15,7 @@
 
 ### New Design: External Context Ledger
 - **Location:** Lives **outside** shared code repos at `~/.egoless-chamber/workspaces/<repo>/` (or `workspace_root` in `persona.toml`, never committed to shared product repos).
-- **Pointer hook (`bearing.ts`):** Maps `cwd` → `~/.egoless-chamber/workspaces/<repo>/STATUS.md` and project memory automatically.
+- **Pointer hook (`bearing.ts`):** Shares the CLI resolver for the external status and project memory. A repo and its worktrees share a default workspace. Independent repos can opt in to a named workspace.
 - **Multi-user / concurrent safety:** Active work is isolated per work-item & owner/lane under `items/<type>-<slug>/` (`feat-`, `bug-`, `improve-`, `spike-`) instead of a single global `running` pointer.
 - **Rolling Compaction:** `STATUS.md` stays **< 100 lines** (active state + links to full specs). Completed items roll into `SUMMARY.md` when status reaches capacity.
 - **Project trackers:** The local ledger stores the item's specifications and proof in either mode. A workspace can stay local or bind its items to a Jira Cloud project. Jira issue descriptions and comments are separately prepared and previewed. Publishing stakeholder documentation remains a separate workflow.

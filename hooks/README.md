@@ -5,7 +5,7 @@ Each hook runs with Bun, reads a JSON object from stdin, and invokes no model di
 - `core/ward.ts` checks intercepted tool calls. It blocks protected force pushes, `checkout --theirs`, `.audit` writes, and forced removal of worktrees containing symlinks or junctions. It also supports an optional MCP approval policy.
 - `core/sweep.ts [repo]`: warns about leftover `.audit` directories and previews merged branches and worktrees. It never deletes anything.
 - `core/seal.ts [lane-dir-or-report]` uses an explicit path first, then the active ledger item's `REPORT.md`, then a `REPORT.md` in the working directory. A bound report must exist and cite a command with `PASS`, `FAIL`, or `N/A`. Give a reason for `INCOMPLETE`. Sessions with no binding or report can stop.
-- `core/bearing.ts [--workspace-root path]`: prints the external `STATUS.md` path (default `~/.egoless-chamber/workspaces/<repo>/STATUS.md`) and an existing project `MEMORY.md` path.
+- `core/bearing.ts [--workspace-root path] [--repo name]` prints the selected external `STATUS.md` path and an existing project `MEMORY.md` path. It uses the same workspace resolver as the CLI and respects `ego workspace use`.
 
 | Harness | Registered events | Manifest |
 |---|---|---|

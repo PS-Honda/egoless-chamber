@@ -1,15 +1,13 @@
 import { existsSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { spawnSync } from 'node:child_process';
-import { memoryLayout, defaultWorkspaceRoot } from '../../cli/lib/persona';
+import { memoryLayout } from '../../cli/lib/persona';
+import { resolveWorkspace } from '../../cli/lib/workspace-resolver';
 
-export function workspacePointer(cwd: string, root?: string, home = homedir()): string {
-  const result = spawnSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' });
-  const repo = basename(resolve(result.status === 0 ? result.stdout.trim() : cwd));
-  const workspaceRoot = root ?? defaultWorkspaceRoot(home);
-  const status = join(workspaceRoot, repo, 'STATUS.md');
-  const memory = join(memoryLayout(home).projects, repo, 'memory', 'MEMORY.md');
+export function workspacePointer(cwd: string, root?: string, home = homedir(), repo?: string): string {
+  const workspace = resolveWorkspace({ cwd, root, home, repo });
+  const status = join(workspace.path, 'STATUS.md');
+  const memory = join(memoryLayout(home).projects, workspace.name, 'memory', 'MEMORY.md');
   return `STATUS: ${status}${existsSync(memory) ? ` | MEMORY: ${memory}` : ''}`;
 }
 
@@ -20,15 +18,22 @@ if (import.meta.main) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) {
       throw new Error('Expected JSON object.');
     }
-    const i = process.argv.indexOf('--workspace-root');
-    const rootArg = i >= 0 ? process.argv[i + 1] : undefined;
+    const option = (name: string) => {
+      const index = process.argv.indexOf(name);
+      if (index < 0) return undefined;
+      const value = process.argv[index + 1];
+      if (!value || value.startsWith('--')) throw new Error(`${name} needs a value`);
+      return value;
+    };
+    const rootArg = option('--workspace-root');
+    const repo = option('--repo');
     if (process.argv.includes('--agy')) {
       const cwd = Array.isArray(input.workspacePaths) ? input.workspacePaths.find((path: unknown) => typeof path === 'string' && path) : undefined;
-      const injectSteps = cwd ? [{ systemMessage: { systemMessage: workspacePointer(cwd, rootArg) } }] : [];
+      const injectSteps = cwd ? [{ systemMessage: { systemMessage: workspacePointer(cwd, rootArg, undefined, repo) } }] : [];
       console.log(JSON.stringify({ injectSteps }));
     } else {
       const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
-      console.log(workspacePointer(cwd, rootArg));
+      console.log(workspacePointer(cwd, rootArg, undefined, repo));
     }
   } catch (error) {
     console.error(`Pointer failed: ${error}`);
