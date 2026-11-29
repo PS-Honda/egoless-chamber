@@ -12,7 +12,7 @@ description: Research, frame, and design a scoped change with traceable acceptan
 - Frame scaled features before implementation.
 - A small bug can use a lightweight plan.
 - A spike can build first to answer a narrow feasibility question.
-- Keep working notes in the resolved private ledger.
+- Keep working notes in the resolved ledger. In repo storage, write the shared Markdown for teammates and keep private notes outside it.
 - Separate owner decisions from proposed recommendations.
 - A question alone never locks a decision.
 - Do not reopen an already settled policy.

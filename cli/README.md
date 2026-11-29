@@ -11,7 +11,7 @@ Run `bun run cli/ego.ts --help` (or `ego --help`). `bun run doctor`, `bun run sy
 - `mcp sync [--home dir] [--mcp-file path] [--profile core|work] [--apply]` validates the incoming MCP config and adds absent server names. Existing entries take precedence. Changed files receive `.bak-ego` backups.
 - `tierlist [--abstract]` and `route <scope> [--json]` show the 14 work scopes and harness routing hints.
 - `workspace init [name] [--root dir]` initializes the resolved ledger. Providing a name initializes an external ledger. `workspace use <name>` selects a named external ledger for the current Git repo and its worktrees. `workspace clear` clears that selection.
-- `workspace storage <external|local>` chooses the default ledger location for a Git repo and its worktrees. `external` is the default. `local` uses `.ego-ledger/` in the primary checkout and adds it to Git's local exclude file. Switching leaves both locations in place.
+- `workspace storage <external|repo>` chooses storage. `external` is the default. `repo` uses `.ego-ledger/` in the current checkout and an allowlist in `.ego-ledger/.gitignore` so teammates receive handoff Markdown through Git. Switching leaves existing files in place.
 - `item new <feat|bug|improve|spike> <slug> [--repo name] [--root dir]` creates an item and compacts completed status entries. Features get the full template set. Other types start with Spec, Tasks, and QA.
 - `item scaffold <slug> [--repo name] [--root dir]` creates missing templates in an existing item.
 - `item activate <slug> [--repo name] [--root dir]` binds the current Git worktree to the item's report. Run `item deactivate` from that worktree to clear it.

@@ -31,7 +31,7 @@ try {
 
   if (!command || command === '--help' || command === '-h') {
     console.log(
-      'ego doctor | setup | sync | mcp sync | tierlist | route <scope> | workspace init [name] | workspace use <name> | workspace clear | workspace storage <external|local> | item new <type> <slug> | item scaffold|activate <slug> | item deactivate | tracker configure|link|status|check|create|comment | memory list|audit|promote|triage-html|apply|sync | ship-check <item> | build-plugin [--check]'
+      'ego doctor | setup | sync | mcp sync | tierlist | route <scope> | workspace init [name] | workspace use <name> | workspace clear | workspace storage <external|repo> | item new <type> <slug> | item scaffold|activate <slug> | item deactivate | tracker configure|link|status|check|create|comment | memory list|audit|promote|triage-html|apply|sync | ship-check <item> | build-plugin [--check]'
     );
     console.log('Optional setup tools: --codebase-search skip|guide|install (default: skip)');
     console.log('Optional setup rules and worker: --global-instructions on|off | --code-worker auto|<harness>');

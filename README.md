@@ -1,6 +1,6 @@
 # EGOLESS//CHAMBER
 
-EGOLESS//CHAMBER is a workflow for engineers who use coding agents and want to show how a change was checked. It keeps working notes and evidence in a private ledger, gives reviewers a fresh context, and records what was exercised after implementation.
+EGOLESS//CHAMBER is a workflow for engineers who use coding agents and want to show how a change was checked. It keeps a ledger of decisions and evidence, gives reviewers a fresh context, and records what was exercised after implementation.
 
 ![An engineering workbench with a notebook, a metal test specimen, and a printed trace](docs/assets/evidence-workbench.webp)
 

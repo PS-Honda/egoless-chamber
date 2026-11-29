@@ -36,7 +36,7 @@ Run `ego memory sync --dir <path>` to preview Git sync; pass `--apply` to stage,
 
 ## Track, prove, and package
 
-Run `ego workspace init` to initialize the selected ledger. Select repo-local storage explicitly with `ego workspace storage local`. Use `ego workspace init <name> [--root <dir>]` to initialize a named external ledger.
+Run `ego workspace init` to initialize the selected ledger. Select Git-shared Markdown explicitly with `ego workspace storage repo`. Use `ego workspace init <name> [--root <dir>]` for a named external ledger.
 Run `ego item new <type> <slug> [--repo <repo>] [--root <dir>]` to create the item. Features get the full set of templates. Other work starts with Spec, Tasks, and QA. Run `ego item scaffold <slug>` to add missing templates later.
 Run `ego tracker status <item>` to see whether the project uses the local ledger or Jira. Use `ego tracker create` for an authorized Jira issue and `ego tracker comment` for a separate update. Preview the title and details or comment text before using `--apply`.
 Run `ego ship-check <item> [--repo <repo>] [--root <dir>] [--env local|local-container|local-device|staging|real|custom] [--locale en|th] [--dry-run]` to reconcile criteria, validate cited files, and generate the delivery and evidence pages.

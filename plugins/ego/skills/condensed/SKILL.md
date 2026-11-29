@@ -36,7 +36,7 @@ description: Reconcile living specifications and compact the external work ledge
 - Put current status, verdict, and key facts at the top.
 - Link active scope, owners, decisions, and evidence from the status.
 - Summarize completed material in `SUMMARY.md`.
-- Move superseded detailed records into `archive/<YYYY-MM>/`.
+- Move superseded private records into `archive/<YYYY-MM>/`. In repo storage, keep handoff history available through the shared summary and Git.
 - Preserve links or a mapping so evidence remains discoverable.
 - Do not discard unresolved decisions or audit evidence.
 - Consolidate stale copies so readers find one canonical account.

@@ -54,7 +54,7 @@ export function scaffoldItem(slug: string, options: WorkspaceOptions = {}): stri
 }
 
 export function initWorkspace(repo?: string, root?: string): string {
-  const { name, path: dir } = resolveWorkspace({ repo, root });
+  const { name, path: dir } = resolveWorkspace({ repo, root, initialize: true });
   mkdirSync(join(dir, 'items'), { recursive: true });
   mkdirSync(join(dir, 'archive'), { recursive: true });
   for (const [file, content] of Object.entries({

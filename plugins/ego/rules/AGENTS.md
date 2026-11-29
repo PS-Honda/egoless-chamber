@@ -26,7 +26,7 @@
 15. Choose the next action by the owner's goal, not by the agent's most recent output.
 16. Frame scaled features before implementation; a small bug can use a light plan, while a spike may build first.
 17. Use evidence-backed defaults for routine reversible choices within scope. Ask the owner about material decisions they have not delegated. Silence is not consent.
-18. Keep tracking, handoffs, and working proof in the resolved private ledger. Keep ledger contents out of Git history.
+18. Keep tracking, handoffs, and working proof in the resolved ledger. With repo storage, commit only the approved handoff Markdown and ledger ignore rules.
 19. Record findings once in their canonical location, link to them, and archive superseded material.
 20. A lane gets targeted tests and a build; merge the batch, run the full suite once, then review the combined change.
 21. Land each lane as one squashed conventional commit. Resolve conflicts per hunk; regenerate derived files and build.
@@ -62,8 +62,8 @@
 
 ## Context and ledger
 - Keep context within the configured window policy. Warn at 350k, compact at 380k, and stay within 400k by default.
-- Keep work-item tracking in the resolved ledger, external by default or Git-excluded when local storage is selected.
-- Never commit AI tracking, handoff, or proof artifacts to a shared product repository.
+- Keep work-item tracking in the resolved ledger, external by default. With repo storage, share only the allowlisted handoff Markdown and `.ego-ledger/.gitignore` through Git.
+- Keep raw evidence, generated reports, and private operational data out of Git.
 - Keep active state short, link canonical evidence, and archive superseded state.
 
 ## Git and safety
