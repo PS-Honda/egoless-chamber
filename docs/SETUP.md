@@ -14,6 +14,8 @@ ego route blind_review
 
 For non-interactive setup, pass the harnesses you actually have. You can supply explicit bindings with `--models` when automatic discovery leaves a scope unbound.
 
+Setup keeps saved model bindings ahead of auto-discovery, including bindings for harnesses temporarily omitted from `--available`. A persona binding or a new `--models` value can replace a saved value, with `--models` taking precedence.
+
 ```bash
 ego setup --host claude --available claude,codex --proof-env local-container
 ```
@@ -22,7 +24,7 @@ The repository defines [14 work scopes and five capability tiers](../registry/sc
 
 With multiple harnesses, setup can separate `blind_review` from `code_standard` and prefers a different bound model ID. Check the actual reviewer and implementer when independence matters. Route hints describe the configured choices. They do not attest to which agent ran.
 
-`--code-worker <harness>` selects the primary harness for `code_standard`. The harness must be in `--available` and have a `mid` model binding. For OpenCode, use the full `provider/model` ID reported by `opencode models`. Setup retains the choice on later runs. `--code-worker auto` restores automatic routing.
+`--code-worker <harness>` selects the primary harness for `code_standard`. The harness must be in `--available` and have a `mid` model binding. For OpenCode, use the full `provider/model` ID reported by `opencode models`. Setup retains the choice on later runs and routes automatically while the selected worker is unavailable. `--code-worker auto` clears the saved choice.
 
 For example, after connecting Alibaba Cloud directly in OpenCode, substitute your provider ID in this model catalog and run setup from the checkout.
 

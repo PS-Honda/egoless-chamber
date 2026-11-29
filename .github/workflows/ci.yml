@@ -20,6 +20,7 @@ jobs:
       - name: Verify generated bundle and marketplaces
         shell: bash
         run: |
+          bun run build:plugin --check
           bun run build:plugin
           set -- plugins/ego .agents/plugins/marketplace.json .claude-plugin/marketplace.json .grok-plugin/marketplace.json
           git diff --exit-code HEAD -- "$@"

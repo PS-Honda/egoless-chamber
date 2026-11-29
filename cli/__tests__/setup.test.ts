@@ -125,6 +125,36 @@ test('setup selects and preserves an OpenCode worker while keeping review indepe
   expect(JSON.parse(reset.stdout.toString()).task_routing.code_standard.primary.harness).toBe('agy');
 });
 
+test('setup preserves saved bindings over discovery and across temporary harness removal', () => {
+  const home = join(root, 'saved-models');
+  const out = join(home, 'models.toml');
+  mkdirSync(join(home, '.codex'), { recursive: true });
+  writeFileSync(join(home, '.codex', 'config.toml'), 'model = "discovered-codex"\n');
+  const run = (available: string, ...args: string[]) => {
+    const result = Bun.spawnSync([
+      process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--host', 'codex',
+      '--available', available, '--home', home, '--out', out, '--json', ...args,
+    ]);
+    expect(result.stderr.toString()).toBe('');
+    expect(result.exitCode).toBe(0);
+    return JSON.parse(result.stdout.toString());
+  };
+
+  const models = { codex: { mid: 'saved-codex', light: 'review-codex' }, opencode: { mid: 'provider/saved-worker' } };
+  const initial = run('codex,opencode', '--models', JSON.stringify(models), '--code-worker', 'opencode');
+  expect(initial.model_catalog).toEqual(models);
+  expect(run('codex,opencode').model_catalog).toEqual(models);
+
+  const parked = run('codex');
+  expect(parked.model_catalog).toEqual(models);
+  expect(parked.task_routing.code_standard.primary).toMatchObject({ harness: 'codex', model: 'saved-codex' });
+  expect(run('codex,opencode').task_routing.code_standard.primary).toEqual(initial.task_routing.code_standard.primary);
+
+  const updated = run('codex,opencode', '--models', JSON.stringify({ codex: { mid: 'updated-codex' } }));
+  expect(updated.model_catalog).toEqual({ ...models, codex: { ...models.codex, mid: 'updated-codex' } });
+  expect(run('codex,opencode').model_catalog).toEqual(updated.model_catalog);
+});
+
 test('route omits a CLI command for untrusted model identifiers', () => {
   const configPath = join(root, 'unsafe-route.toml');
   writeFileSync(configPath, '[task_routing.code_standard.primary]\nharness = "opencode"\nmodel = "provider/model;extra"\n');

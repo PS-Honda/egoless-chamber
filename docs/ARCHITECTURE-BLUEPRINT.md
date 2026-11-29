@@ -26,12 +26,13 @@
 
 Combines grilling, decision forms, research, DDD-Lite, and Tech Design into one adaptive pipeline:
 
-### Stage 0 — Owner Thinking & Unfamiliar-Topic Research
-- Owner mulls over the feature/change first.
-- For unfamiliar domains/APIs, delegate small read-only research agents to gather real examples, constraints, and docs before grilling.
+### Stage 0 — Owner Goal & Evidence
+- Start from the owner's goal and answer factual questions from code, tests, project knowledge, and authoritative sources.
+- When useful and authorized, delegate bounded read-only research and ask for a recommendation with evidence.
 
 ### Stage 1 — Adaptive Framing + Optional Tiny `spike`
-- **Chat Grill (1-by-1):** Used when requirements/tradeoffs are ambiguous or tightly sequential.
+- **Routine defaults:** Choose reversible, in-scope details from the evidence. For example, reuse the project's pagination pattern for a small feature and surface any assumption that affects behavior.
+- **Owner decisions:** Bring a recommendation and consequences when a choice changes the goal, scope, agreed acceptance criteria, public commitments, or carries significant risk. Group independent decisions and ask sequentially when answers depend on each other.
 - **HTML Decision Form (`pick-and-paste`):** Used when facts are rich & discrete so the owner can review `pros/cons/consequence`, `recommendation` + `selfCritique`, and `flow`/`compare` diagrams in one pass.
 - **Throwaway `spike` (optional mid-frame):** Small feasibility PoC to prove a risky technical assumption works (no edge cases, throwaway or clearly isolated).
 
