@@ -15,7 +15,7 @@
 
 ## Context and ledger
 - Keep context within the configured window policy. Warn at 350k, compact at 380k, and stay within 400k by default.
-- Keep work-item tracking outside shared repositories at `~/.egoless-chamber/workspaces/<repo>/` (or the `workspace_root` in `persona.toml`).
+- Keep work-item tracking in the resolved ledger, external by default or Git-excluded when local storage is selected.
 - Never commit AI tracking, handoff, or proof artifacts to a shared product repository.
 - Keep active state short, link canonical evidence, and archive superseded state.
 

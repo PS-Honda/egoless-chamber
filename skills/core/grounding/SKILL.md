@@ -1,17 +1,16 @@
 ---
 name: grounding
-description: Isolate, brief, and integrate bounded work using an external context ledger.
+description: Isolate, brief, and integrate bounded work using a private context ledger.
 ---
 
 # grounding
 
 ## Ledger
 
-- Create work-item state in the resolved external workspace. For work across repos, use an explicitly selected shared workspace and record each participating repo's revision, PR, and proof in the item.
+- Create work-item state in the resolved workspace. For work across repos, use an explicitly selected external workspace and record each participating repo's revision, PR, and proof in the item.
 - Allowed types are `feat`, `bug`, `improve`, and `spike`.
 - Keep `STATUS.md` under 100 lines with current state and canonical links.
-- Store AI tracking, handoffs, and proof outside shared product repositories.
-- Never add shared-repository agent tracking directories.
+- Keep AI tracking, handoffs, and working proof in the private ledger. Keep ledger contents out of Git history.
 - Isolate concurrent owners and lanes by work item.
 - From each worktree, run `ego item activate <slug>` to give the Stop hook the correct ledger report. Use `--repo <name>` for a one-time workspace override. Run `ego item deactivate` after the lane closes.
 - Record locked scope and acceptance criteria before dispatch.

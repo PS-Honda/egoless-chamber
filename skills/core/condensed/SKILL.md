@@ -14,7 +14,7 @@ description: Reconcile living specifications and compact the external work ledge
 - Do not infer approval from a question or silence.
 - Keep recommendations separate from owner-locked decisions.
 - Choose the next action from the owner goal.
-- Keep private operational artifacts outside the shared product repo.
+- Keep private operational artifacts out of Git history.
 
 ## Living specification
 
@@ -31,7 +31,7 @@ description: Reconcile living specifications and compact the external work ledge
 
 ## Rolling ledger
 
-- Keep active work at `~/.egoless-chamber/workspaces/<repo>/items/<type>-<slug>/` (or the configured `workspace_root`).
+- Keep active work under `items/<type>-<slug>/` in the resolved ledger.
 - Keep `STATUS.md` under 100 lines.
 - Put current status, verdict, and key facts at the top.
 - Link active scope, owners, decisions, and evidence from the status.

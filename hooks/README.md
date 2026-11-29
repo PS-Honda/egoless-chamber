@@ -5,7 +5,7 @@ Each hook runs with Bun, reads a JSON object from stdin, and invokes no model di
 - `core/ward.ts` checks intercepted tool calls. It blocks protected force pushes, `checkout --theirs`, `.audit` writes, and forced removal of worktrees containing symlinks or junctions. It also supports an optional MCP approval policy.
 - `core/sweep.ts [repo]`: warns about leftover `.audit` directories and previews merged branches and worktrees. It never deletes anything.
 - `core/seal.ts [lane-dir-or-report]` uses an explicit path first, then the active ledger item's `REPORT.md`, then a `REPORT.md` in the working directory. A bound report must exist and cite a command with `PASS`, `FAIL`, or `N/A`. Give a reason for `INCOMPLETE`. Sessions with no binding or report can stop.
-- `core/bearing.ts [--workspace-root path] [--repo name]` prints the selected external `STATUS.md` path and an existing project `MEMORY.md` path. It uses the same workspace resolver as the CLI and respects `ego workspace use`.
+- `core/bearing.ts [--workspace-root path] [--repo name]` prints the resolved `STATUS.md` path and an existing project `MEMORY.md` path. It uses the CLI's workspace selection and storage settings.
 
 | Harness | Registered events | Manifest |
 |---|---|---|
@@ -36,4 +36,4 @@ An explicit mode takes precedence over legacy MCP environment overrides. Without
 
 ## Ledger hooks
 
-Run `ego item activate <slug> --repo <project>` from the product worktree to bind a ledger item before working on it. Pass `--root` if that ledger uses a custom root. The binding lives in the Git worktree's administrative directory and the report stays in the external ledger. Git discards the binding when it removes or prunes a linked worktree, even if a new worktree reuses the path. Use the same `EGO_HOME` for the CLI and the hook. After upgrading from path-based bindings, run `ego item activate` again for any in-progress item. Run `ego item deactivate` when finished. `seal` checks format once per Stop attempt so an automatic continuation cannot loop.
+Run `ego item activate <slug>` from the product worktree to bind a ledger item before working on it. Use `--repo` or `--root` to select an external ledger explicitly. The binding lives in the Git worktree's administrative directory and points to the report in the selected ledger. Git discards the binding when it removes or prunes a linked worktree, even if a new worktree reuses the path. Use the same `EGO_HOME` for the CLI and the hook. After upgrading from path-based bindings, run `ego item activate` again for any in-progress item. Run `ego item deactivate` when finished. `seal` checks format once per Stop attempt so an automatic continuation cannot loop.

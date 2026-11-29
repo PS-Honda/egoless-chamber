@@ -14,7 +14,7 @@ description: Separate tested completion from independent system proof and produc
 - Use observable outcomes instead of implementation-shaped expectations.
 - For each executed check, record the expected and observed result, environment, tested revision or build ID, command or run ID, raw output, and limitations.
 - Never fabricate a result or label an unrun check as passed.
-- Keep working evidence in the external context ledger.
+- Keep working evidence in the resolved private ledger.
 
 ## Completed
 
@@ -63,6 +63,6 @@ description: Separate tested completion from independent system proof and produc
 - Record living specification updates or outstanding sync work.
 - Refresh the report title, verdict, and key facts at the top on update.
 - Use the configured `report_theme` (light paper styling by default), neutral third-person language, and no CDN.
-- Keep private proof artifacts out of shared product repositories.
+- Keep private proof artifacts out of Git history.
 - Link the canonical evidence rather than duplicating findings.
 - Hand the milestone to `condensed` for specification reconciliation.

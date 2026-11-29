@@ -10,14 +10,15 @@ Run `bun run cli/ego.ts --help` (or `ego --help`). `bun run doctor`, `bun run sy
 - `sync [--target all|claude|codex|agy|kiro|grok|opencode] [--skills auto|link|skip] [--apply]` previews or applies context policy and skill delivery. The default links skills for Kiro and OpenCode, while plugin harnesses keep their plugin skills.
 - `mcp sync [--home dir] [--mcp-file path] [--profile core|work] [--apply]` validates the incoming MCP config and adds absent server names. Existing entries take precedence. Changed files receive `.bak-ego` backups.
 - `tierlist [--abstract]` and `route <scope> [--json]` show the 14 work scopes and harness routing hints.
-- `workspace init <name> [--root dir]` initializes an external ledger (default `~/.egoless-chamber/workspaces/`). `workspace use <name>` selects a ledger for the current Git repo and all its worktrees. `workspace clear` restores the default without changing the ledger files.
+- `workspace init [name] [--root dir]` initializes the resolved ledger. Providing a name initializes an external ledger. `workspace use <name>` selects a named external ledger for the current Git repo and its worktrees. `workspace clear` clears that selection.
+- `workspace storage <external|local>` chooses the default ledger location for a Git repo and its worktrees. `external` is the default. `local` uses `.ego-ledger/` in the primary checkout and adds it to Git's local exclude file. Switching leaves both locations in place.
 - `item new <feat|bug|improve|spike> <slug> [--repo name] [--root dir]` creates an item and compacts completed status entries. Features get the full template set. Other types start with Spec, Tasks, and QA.
 - `item scaffold <slug> [--repo name] [--root dir]` creates missing templates in an existing item.
-- `item activate <slug> [--repo name] [--root dir]` binds the current Git worktree to the item's external report. Run `item deactivate` from that worktree to clear it.
+- `item activate <slug> [--repo name] [--root dir]` binds the current Git worktree to the item's report. Run `item deactivate` from that worktree to clear it.
 - `memory list|audit|triage-html|apply|promote|sync` manages shared memory; `apply`, `promote`, and `sync` require `--apply` to mutate state.
 - `ship-check <item> [--repo name] [--root dir] [--env local|local-container|local-device|staging|real|custom] [--locale en|th] [--dry-run]` validates cited evidence and writes delivery reports with `self-declared` provenance. Exit 0 means all criteria have a proven classification. Exit 1 means a failed or incomplete row, exit 2 means an error, and exit 3 means test-only coverage. Dry runs write no reports and return 0 after a successful preview.
 
-Ledger commands and `bearing` use the primary Git checkout's name by default, including from monorepo subdirectories and linked worktrees. `--repo <name>` overrides the selection for one command. See [ledger workspace setup](../docs/SETUP.md#ledger-workspaces) for sharing an item across independent repos or opening a ledger created under an old folder name.
+Ledger commands and `bearing` resolve the same workspace from monorepo subdirectories and linked worktrees. `--repo <name>` or `--root <dir>` selects an external ledger for one command. See [ledger workspace setup](../docs/SETUP.md#ledger-workspaces) for choosing storage, sharing an item across independent repos, or opening a ledger created under an old folder name.
 - `build-plugin [--check]` builds or validates the zero-symlink multi-harness plugin bundle under `plugins/ego/`.
 
 ## Project trackers

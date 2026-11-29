@@ -77,9 +77,13 @@ An interrupted EGO process can leave a PID lock under `egoless-chamber/lanes` in
 
 ## Ledger workspaces
 
-The ledger stays under `~/.egoless-chamber/workspaces/` or the `workspace_root` in your persona. Commands and the `bearing` hook resolve the same workspace from a monorepo root, its subdirectories, or a linked worktree. They use the primary checkout's directory name unless you select a different workspace. From a folder outside Git, ledger commands default to the folder name.
+By default the ledger lives under `~/.egoless-chamber/workspaces/` or the `workspace_root` in your persona. Commands and the `bearing` hook resolve the same workspace from a monorepo root, its subdirectories, or a linked worktree. They use the primary checkout's directory name unless you select a different workspace. From a folder outside Git, ledger commands default to the folder name.
 
-For work spanning independent repos, create one named workspace and opt in each participating repo. Repos in the same parent folder keep their own workspaces until selected.
+To keep a repo's ledger on this machine inside its primary checkout, run `ego workspace storage local` followed by `ego workspace init`. EGO adds `/.ego-ledger/` to the repository's Git `info/exclude`, shared by its linked worktrees. It checks that the directory is ignored and contains no tracked paths. Run `ego workspace storage external` to switch back. Both ledgers and the exclude rule stay in place. Re-activate any item that should use the other location after switching.
+
+The ledger includes status, specifications, reports, and any files placed under an item's `evidence/` directory. Build outputs and other artifacts stored outside the ledger use their existing locations. `--repo <name>` or `--root <dir>` can open an external ledger for one command even when the repo defaults to local storage.
+
+For work spanning independent repos, use external storage in each participating repo and opt in to one named workspace. Repos in the same parent folder keep their own workspaces until selected. Run `ego workspace clear` before changing a repo with a named workspace to local storage.
 
 ```bash
 ego workspace init service-team

@@ -103,3 +103,78 @@ test('reads existing ledgers in place and keeps explicit repo and root overrides
   for (const dir of paths) expect(readFileSync(join(dir, 'STATUS.md'), 'utf8')).toBe('# Existing status\n');
   expect(existsSync(join(ledger, 'another-workspace'))).toBe(false);
 });
+
+test('local storage uses the primary checkout and keeps both ledgers in place when switching', () => {
+  const primary = join(fixtures, 'local-storage');
+  initRepo(primary);
+  output(run(primary, 'git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Initial', '--allow-empty']));
+  const linked = join(fixtures, 'local-storage-topic');
+  output(run(primary, 'git', ['worktree', 'add', '-q', '-b', 'topic', linked]));
+  const exclude = join(primary, '.git', 'info', 'exclude');
+  writeFileSync(exclude, '# Keep this local rule\r\n/local-only.txt');
+
+  const externalItem = output(ego(primary, 'item', 'new', 'bug', 'external-item'));
+  const externalStatus = join(ledger, 'local-storage', 'STATUS.md');
+  const oldStatus = readFileSync(externalStatus, 'utf8');
+  const localDir = join(primary, '.ego-ledger');
+  expect(existsSync(localDir)).toBe(false);
+
+  output(ego(linked, 'workspace', 'storage', 'local'));
+  output(ego(primary, 'workspace', 'storage', 'local'));
+  expect(readFileSync(exclude, 'utf8')).toBe('# Keep this local rule\r\n/local-only.txt\r\n/.ego-ledger/\r\n');
+  expect(output(ego(linked, 'workspace', 'init'))).toBe(localDir);
+  const localItem = output(ego(linked, 'item', 'new', 'feat', 'local-item'));
+  expect(localItem).toBe(join(localDir, 'items', 'feat-local-item'));
+  expect(output(hook('bearing', linked))).toBe(`STATUS: ${join(localDir, 'STATUS.md')}`);
+  expect(output(hook('bearing', primary, '--repo', 'local-storage'))).toBe(`STATUS: ${externalStatus}`);
+  expect(output(ego(primary, 'item', 'activate', 'local-item'))).toBe('Active item: feat-local-item');
+  expect(hook('seal', primary).status).toBe(2);
+  expect(hook('seal', linked).status).toBe(0);
+  expect(readFileSync(externalStatus, 'utf8')).toBe(oldStatus);
+  expect(JSON.parse(output(ego(linked, 'tracker', 'status', 'external-item', '--repo', 'local-storage'))).item).toBe('bug-external-item');
+  expect(ego(linked, 'workspace', 'use', 'shared-team').status).toBe(2);
+
+  writeFileSync(join(localItem, 'evidence', 'sample.log'), 'private evidence\n');
+  expect(output(run(primary, 'git', ['status', '--porcelain'])).trim()).toBe('');
+  output(run(primary, 'git', ['add', '--all']));
+  expect(output(run(primary, 'git', ['ls-files', '--cached']))).toBe('');
+  expect(existsSync(join(linked, '.ego-ledger'))).toBe(false);
+
+  output(ego(primary, 'workspace', 'storage', 'external'));
+  expect(output(hook('bearing', linked))).toBe(`STATUS: ${externalStatus}`);
+  expect(existsSync(externalItem)).toBe(true);
+  expect(existsSync(join(localItem, 'evidence', 'sample.log'))).toBe(true);
+  expect(output(run(primary, 'git', ['status', '--porcelain']))).toBe('');
+  expect(ego(primary, 'tracker', 'status', 'local-item').status).toBe(2);
+  output(ego(primary, 'workspace', 'storage', 'local'));
+  expect(JSON.parse(output(ego(primary, 'tracker', 'status', 'local-item'))).item).toBe('feat-local-item');
+});
+
+test('local storage refuses tracked, unignored, or named shared workspaces', () => {
+  const cwd = join(fixtures, 'unsafe-local-storage');
+  initRepo(cwd);
+  const localDir = join(cwd, '.ego-ledger');
+  const exclude = join(cwd, '.git', 'info', 'exclude');
+  mkdirSync(localDir);
+  writeFileSync(join(localDir, 'tracked.txt'), 'existing content');
+  output(run(cwd, 'git', ['add', '--', '.ego-ledger/tracked.txt']));
+  expect(ego(cwd, 'workspace', 'storage', 'local').stderr).toContain('is tracked');
+  expect(readFileSync(exclude, 'utf8')).not.toContain('/.ego-ledger/');
+  output(run(cwd, 'git', ['rm', '--cached', '--', '.ego-ledger/tracked.txt']));
+
+  writeFileSync(join(cwd, '.gitignore'), '!/.ego-ledger/\n');
+  expect(ego(cwd, 'workspace', 'storage', 'local').stderr).toContain('Git does not ignore');
+  expect(output(hook('bearing', cwd))).toBe(`STATUS: ${join(ledger, 'unsafe-local-storage', 'STATUS.md')}`);
+  writeFileSync(join(cwd, '.gitignore'), '');
+  output(ego(cwd, 'workspace', 'storage', 'local'));
+  writeFileSync(exclude, '# The ledger rule was removed\n');
+  expect(ego(cwd, 'item', 'new', 'bug', 'blocked').stderr).toContain('exclude rule is missing');
+  expect(existsSync(join(localDir, 'STATUS.md'))).toBe(false);
+  expect(hook('bearing', cwd).status).toBe(2);
+
+  output(ego(cwd, 'workspace', 'storage', 'external'));
+  output(ego(cwd, 'workspace', 'use', 'shared-team'));
+  expect(ego(cwd, 'workspace', 'storage', 'local').stderr).toContain('uses a named workspace');
+  expect(output(hook('bearing', cwd))).toBe(`STATUS: ${join(ledger, 'shared-team', 'STATUS.md')}`);
+  expect(readFileSync(join(localDir, 'tracked.txt'), 'utf8')).toBe('existing content');
+});
