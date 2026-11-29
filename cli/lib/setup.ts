@@ -6,6 +6,7 @@ import { stdin, stdout } from 'node:process';
 import { projectRoot } from './doctor';
 import { defaultModelsLocalPath, loadPersona } from './persona';
 import { codebaseSearchMode, configureCodebaseSearch } from './codebase-search';
+import { inLaneRepository, laneAutoCleanMode, setLaneAutoClean } from './lane';
 
 export const SUPPORTED_HARNESSES = ['claude', 'codex', 'agy', 'grok', 'kiro-cli', 'opencode'] as const;
 export const PROOF_ENVS = ['local-container', 'local-device', 'staging', 'custom'] as const;
@@ -286,11 +287,14 @@ export async function setup(options: {
   home?: string;
   out?: string;
   codebaseSearch?: string;
+  laneAutoClean?: string;
   dryRun?: boolean;
   json?: boolean;
 }): Promise<string> {
   let { host, available, secondary, proofEnv } = options;
   let searchMode = codebaseSearchMode(options.codebaseSearch);
+  let laneAutoClean = options.laneAutoClean === undefined ? undefined : laneAutoCleanMode(options.laneAutoClean);
+  const cwd = process.cwd();
   if (!host || !available) {
     if (options.json || !stdin.isTTY || !stdout.isTTY) throw new Error('Non-interactive setup requires --host and --available.');
     const detected = discoverHarnesses();
@@ -309,6 +313,10 @@ export async function setup(options: {
       if (options.codebaseSearch === undefined) {
         const choice = (await rl.question('Codebase Search [skip | guide | install] (skip): ')).trim();
         searchMode = codebaseSearchMode(choice || undefined);
+      }
+      if (laneAutoClean === undefined && inLaneRepository(cwd)) {
+        const choice = (await rl.question('Auto-clean local Tier 4 lanes after parent push [on | off] (keep current, initially off): ')).trim();
+        if (choice) laneAutoClean = laneAutoCleanMode(choice);
       }
     } finally {
       rl.close();
@@ -331,9 +339,14 @@ export async function setup(options: {
   });
   const rendered = renderLocalModelsToml(adapted);
   const out = options.out || defaultModelsLocalPath(options.home);
+  if (laneAutoClean !== undefined && !inLaneRepository(cwd)) throw new Error('Set lane auto-clean from inside the product Git checkout.');
   if (!options.dryRun) {
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, rendered);
+    if (laneAutoClean !== undefined) setLaneAutoClean(cwd, laneAutoClean);
+  }
+  if (laneAutoClean !== undefined) {
+    console.error((options.dryRun ? 'Would set' : 'Set') + ' Tier 4 lane auto-clean ' + (laneAutoClean ? 'on' : 'off') + ' for this repository.');
   }
   configureCodebaseSearch(searchMode, options.dryRun ?? false, message => console.error(message));
   return options.json ? JSON.stringify(adapted, null, 2) : options.dryRun ? rendered : `Wrote ${out}`;

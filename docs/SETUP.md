@@ -38,6 +38,16 @@ Interactive setup offers `skip`, `guide`, and `install`. The default is `skip`. 
 ego setup --host claude --available claude,codex,agy --codebase-search guide
 ```
 
+## Optional Tier 4 lane cleanup
+
+From the product checkout, choose `on` or `off` in interactive `ego setup`, or pass `--lane-auto-clean on|off`. The setting is local to the Git repository and shared across its worktrees. It starts off. A blank answer or omitted flag keeps the current setting.
+
+`grounding` creates managed sub-lanes with `ego lane open <branch> --worktree <path>` from the branch that will receive the work. After the worker stops, integrate the lane and record the full landing commit ID. Once the parent is pushed to `origin`, the lead runs `ego lane close <branch> --landed <commit>` from the parent checkout. Branch names follow the project's workflow.
+
+Cleanup checks the live parent ref at the `origin` push destination and verifies the current lane tip is in the landing, including conflict-free squash merges whose resulting tree matches exactly. It removes the local worktree and local branch. Locked, dirty, moved, unmanaged, and unverifiable worktrees are kept. Ignored files, links, submodules, and hidden index flags also keep a worktree in place. Stop lane workers and avoid parallel Git changes to the same branch or worktree during closeout.
+
+An interrupted EGO process can leave a PID lock under `egoless-chamber/lanes` in the common Git directory. If the process has exited and no other lane operation is running, remove its `.lock` file before retrying the same command. Keep the adjacent JSON record and any Git worktree lock that EGO created so it can verify ownership during recovery.
+
 ## Install the plugin
 
 Build the distribution from the repository root. The same source generates package manifests for Claude Code, Codex, Antigravity, and Grok.
