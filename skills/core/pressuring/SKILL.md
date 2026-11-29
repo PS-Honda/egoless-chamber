@@ -35,6 +35,7 @@ description: Review a proposed contract or delivered change in an independent co
 - Check applicable engineering and repository standards.
 - Inspect boundaries, error handling, idempotence, and recovery.
 - Look for silent fallback, hidden failures, and symptom-only repairs.
+- Check changed comments and docs against behavior. Check whether new types enforce the invariants callers rely on.
 - Check unnecessary flags, abstractions, and unrequested additions.
 - Check that generated outputs have appropriate sources.
 - Use concrete locations and evidence for each actionable finding.
@@ -45,6 +46,7 @@ description: Review a proposed contract or delivered change in an independent co
 - Compare observable behavior with locked acceptance criteria only.
 - Trace each criterion to the delivered artifact and relevant raw evidence.
 - Check test expectations against the specification, not implementation details.
+- Check that tests would fail for the original defect and cover important error paths, boundaries, and retries.
 - Identify missing paths, contradictory behavior, and unsupported claims.
 - Do not invent new scope or treat a question as a locked requirement.
 - Record any criterion that cannot be assessed.
@@ -55,10 +57,12 @@ description: Review a proposed contract or delivered change in an independent co
 
 - Perform a security review of the combined diff.
 - Inspect trust boundaries, access control, secrets, and data exposure as applicable.
+- Trace changed data across files from external input to the authorization check and the operation it reaches.
 - Check dangerous failure and recovery behavior.
 - Report location, impact, evidence, and a concrete corrective direction.
 - Avoid personal judgments and comments about the author.
 - Return findings to the lead for resolution and recheck affected changes.
 - Record a no-findings result only for the reviewed scope.
+- For Tier 2–3, record separate PR and security verdicts with reviewed scope and any skipped checks.
 - State missing evidence and remaining limits explicitly.
 - Do not call work Proven; independent runtime proof belongs to `crystallized`.

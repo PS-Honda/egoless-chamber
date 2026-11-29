@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readlinkSync, unlinkSync, symlinkSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve, toNamespacedPath } from 'node:path';
+import { join, toNamespacedPath } from 'node:path';
 import { homedir } from 'node:os';
 import { getContextPolicy, projectRoot } from './doctor';
 
@@ -8,10 +8,10 @@ const targets = ['claude', 'codex', 'agy', 'kiro', 'grok', 'opencode'];
 function isObsoleteDrillingLink(path: string): boolean {
   try {
     if (!lstatSync(path).isSymbolicLink()) return false;
-    const destination = resolve(dirname(path), readlinkSync(path));
+    const destination = readlinkSync(path);
     const oldSource = join(projectRoot, 'skills', 'core', 'drilling');
     return process.platform === 'win32'
-      ? toNamespacedPath(destination).toLowerCase() === toNamespacedPath(oldSource).toLowerCase()
+      ? destination === oldSource || destination === toNamespacedPath(oldSource)
       : destination === oldSource;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;

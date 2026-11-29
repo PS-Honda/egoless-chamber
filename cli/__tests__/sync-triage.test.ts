@@ -1,6 +1,6 @@
 import { test, expect, afterAll } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, lstatSync, symlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { mcpSync } from '../lib/mcp-sync';
@@ -134,6 +134,13 @@ test('skill sync previews and removes only this checkout’s obsolete drilling l
   sync({ home, target: 'grok', apply: true });
   expect(lstatSync(unmanaged).isSymbolicLink()).toBe(true);
   expect(read(ordinary)).toBe('A user skill');
+
+  if (process.platform !== 'win32') {
+    const userLink = join(home, '.config', 'opencode', 'skills', 'drilling');
+    symlinkSync(relative(dirname(userLink), oldSource), userLink, 'dir');
+    sync({ home, target: 'opencode', apply: true });
+    expect(lstatSync(userLink).isSymbolicLink()).toBe(true);
+  }
 });
 
 test('configured memory root drives listing, triage, indexes, and audit', () => {

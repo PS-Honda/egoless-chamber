@@ -5,7 +5,7 @@ import { doctor } from './lib/doctor';
 import { sync } from './lib/sync';
 import { mcpSync } from './lib/mcp-sync';
 import { findItem, initWorkspace, newItem, scaffoldItem } from './lib/workspace';
-import { clearActiveItem, setActiveItem, worktreeContext } from './lib/active-item';
+import { clearActiveItem, setActiveItem, worktreeGitDir, worktreeRoot } from './lib/active-item';
 import { syncMemory, listMemory, auditMemory } from './lib/memory';
 import { triageHtml, applyDecisions, promote } from './lib/triage';
 import { tierlist, route } from './lib/route';
@@ -32,6 +32,7 @@ try {
     console.log(
       'ego doctor | setup | sync | mcp sync | tierlist | route <scope> | workspace init <repo> | item new <type> <slug> | item scaffold|activate <slug> | item deactivate | tracker configure|link|status|check|create|comment | memory list|audit|promote|triage-html|apply|sync | ship-check <item> | build-plugin [--check]'
     );
+    console.log('Optional setup tools: --codebase-search skip|guide|install (default: skip)');
   } else if (command === 'doctor') {
     console.log(doctor(option('--home')).join('\n'));
   } else if (command === 'setup') {
@@ -44,6 +45,7 @@ try {
         proofEnv: option('--proof-env'),
         home: option('--home'),
         out: option('--out'),
+        codebaseSearch: option('--codebase-search'),
         dryRun: args.includes('--dry-run'),
         json: args.includes('--json'),
       })
@@ -67,15 +69,18 @@ try {
     const files = scaffoldItem(value, workspace);
     console.log(files.length ? 'Created ' + files.join(', ') : 'All item templates are already present.');
   } else if (command === 'item' && (sub === 'activate' || sub === 'deactivate')) {
-    const worktree = worktreeContext(process.cwd());
-    if (!worktree) throw new Error('Run this command from the product Git worktree.');
+    const cwd = process.cwd();
+    const gitDir = worktreeGitDir(cwd);
+    if (!gitDir) throw new Error('Run this command from the product Git worktree.');
     if (sub === 'activate') {
       if (!value || value.startsWith('--')) throw new Error('item activate requires an item slug.');
-      const item = findItem(value, { ...workspace, repo: workspace.repo ?? basename(worktree.root) });
-      setActiveItem(worktree, item.dir);
+      const root = workspace.repo ? undefined : worktreeRoot(cwd);
+      if (!workspace.repo && !root) throw new Error('Could not resolve the product Git worktree root.');
+      const item = findItem(value, { ...workspace, repo: root ? basename(root) : workspace.repo });
+      setActiveItem(gitDir, item.dir);
       console.log('Active item: ' + item.name);
     } else {
-      clearActiveItem(worktree);
+      clearActiveItem(gitDir);
       console.log('Active item cleared.');
     }
   } else if (command === 'tracker' && sub === 'configure' && value) {

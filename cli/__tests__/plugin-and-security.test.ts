@@ -70,7 +70,7 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
       'run', join(projectRoot, 'cli', 'ego.ts'), ...args,
     ], { cwd: dir, encoding: 'utf8', env });
     const subdir = join(cwd, 'src');
-    const second = join(temp, 'second worktree');
+    const second = join(temp, process.platform === 'win32' ? 'second worktree' : 'second\nworktree');
     const ledger = join(temp, 'external ledger');
     mkdirSync(subdir);
     expect(git('init', '-q').status).toBe(0);
