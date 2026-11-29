@@ -1,7 +1,7 @@
 import { test, expect, afterAll } from 'bun:test';
 import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { adaptTierlist, loadScopesRegistry, renderLocalModelsToml, SUPPORTED_HARNESSES } from '../lib/setup';
 import { routes, route, tierlist } from '../lib/route';
 import { codebaseSearchMode, configureCodebaseSearch } from '../lib/codebase-search';
@@ -14,6 +14,124 @@ const adapt = (host: string, availableHarnesses: string[], modelCatalog?: Record
 
 const choices = (a: ReturnType<typeof adaptTierlist>) =>
   Object.values(a.task_routing).flatMap(r => [r.primary, ...r.fallbacks]);
+
+test('global instructions are opt-in, idempotent, short, and reversible in native files', () => {
+  const home = join(root, 'global-home');
+  const paths = [
+    join(home, '.claude', 'CLAUDE.md'), join(home, '.codex', 'AGENTS.override.md'),
+    join(home, '.kiro', 'steering', 'AGENTS.md'), join(home, '.config', 'opencode', 'AGENTS.md'),
+  ];
+  const inactive = join(home, '.codex', 'AGENTS.md');
+  mkdirSync(dirname(paths[0]), { recursive: true });
+  mkdirSync(dirname(paths[1]), { recursive: true });
+  mkdirSync(dirname(paths[3]), { recursive: true });
+  const own = '\uFEFF# My Claude rules\r\nKeep these exactly.\r\n';
+  writeFileSync(paths[0], own);
+  writeFileSync(paths[1], '# Codex override\n');
+  writeFileSync(inactive, '# Original Codex rules\n');
+  writeFileSync(paths[3], '# OpenCode rules\n');
+  const out = join(home, 'models.toml');
+  const run = (...args: string[]) => Bun.spawnSync([
+    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--host', 'codex',
+    '--available', 'codex,claude,agy,grok,kiro-cli,opencode', '--home', home, '--out', out, ...args,
+  ]);
+  const preview = run('--global-instructions', 'on', '--dry-run', '--json');
+  expect(preview.exitCode).toBe(0);
+  expect(JSON.parse(preview.stdout.toString()).host).toBe('codex');
+  expect(preview.stderr.toString()).toContain('Would update EGO global instructions');
+  expect(existsSync(out)).toBe(false);
+  expect(existsSync(paths[2])).toBe(false);
+  expect(run().exitCode).toBe(0);
+  expect(readFileSync(paths[0], 'utf8')).toBe(own);
+  expect(existsSync(paths[2])).toBe(false);
+  expect(run('--global-instructions', 'on').exitCode).toBe(0);
+  const installed = paths.map(path => readFileSync(path, 'utf8'));
+  for (const content of installed) {
+    expect(content.match(/global-instructions:start/g)?.length).toBe(1);
+    expect(content).toContain('kernel/AGENTS.md');
+    expect(content.length).toBeLessThan(550);
+  }
+  expect(readFileSync(inactive, 'utf8')).toBe('# Original Codex rules\n');
+  expect(existsSync(join(home, '.gemini'))).toBe(false);
+  expect(existsSync(join(home, '.grok'))).toBe(false);
+  expect(run('--global-instructions', 'on').exitCode).toBe(0);
+  expect(paths.map(path => readFileSync(path, 'utf8'))).toEqual(installed);
+  expect(run('--global-instructions', 'off').exitCode).toBe(0);
+  expect(readFileSync(paths[0], 'utf8')).toBe(own);
+  expect(readFileSync(paths[1], 'utf8')).toBe('# Codex override\n');
+  expect(existsSync(paths[2])).toBe(false);
+  expect(readFileSync(paths[3], 'utf8')).toBe('# OpenCode rules\n');
+});
+
+test('setup keeps the OpenCode Claude fallback and restores pre-existing empty files', () => {
+  const home = join(root, 'global-fallback');
+  const claude = join(home, '.claude', 'CLAUDE.md');
+  const opencode = join(home, '.config', 'opencode', 'AGENTS.md');
+  const kiro = join(home, '.kiro', 'steering', 'AGENTS.md');
+  mkdirSync(dirname(claude), { recursive: true });
+  mkdirSync(dirname(kiro), { recursive: true });
+  writeFileSync(claude, 'Keep my shared rules.');
+  writeFileSync(kiro, '');
+  const run = (available: string, mode: string) => Bun.spawnSync([
+    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--host', 'opencode',
+    '--available', available, '--home', home, '--out', join(home, 'models.toml'), '--global-instructions', mode,
+  ]);
+  const openCodeOnly = run('opencode', 'on');
+  expect(openCodeOnly.exitCode).toBe(2);
+  expect(openCodeOnly.stderr.toString()).toContain('OpenCode inherits existing Claude global instructions');
+  expect(existsSync(join(home, 'models.toml'))).toBe(false);
+  expect(readFileSync(claude, 'utf8')).toBe('Keep my shared rules.');
+  expect(run('opencode,claude,kiro-cli', 'on').exitCode).toBe(0);
+  expect(existsSync(opencode)).toBe(false);
+  expect(readFileSync(claude, 'utf8')).toContain('kernel/AGENTS.md');
+  expect(readFileSync(kiro, 'utf8')).toContain('kernel/AGENTS.md');
+  expect(run('opencode,claude,kiro-cli', 'off').exitCode).toBe(0);
+  expect(readFileSync(claude, 'utf8')).toBe('Keep my shared rules.');
+  expect(readFileSync(kiro, 'utf8')).toBe('');
+  mkdirSync(dirname(opencode), { recursive: true });
+  writeFileSync(opencode, '');
+  expect(run('opencode', 'on').exitCode).toBe(0);
+  expect(readFileSync(opencode, 'utf8')).toContain('kernel/AGENTS.md');
+  expect(run('opencode', 'off').exitCode).toBe(0);
+  expect(readFileSync(opencode, 'utf8')).toBe('');
+});
+
+test('setup selects and preserves an OpenCode worker while keeping review independent', () => {
+  const home = join(root, 'custom-worker');
+  const out = join(home, 'models.toml');
+  const run = (...args: string[]) => Bun.spawnSync([
+    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--host', 'codex',
+    '--available', 'codex,agy,opencode', '--home', home, '--out', out, '--json', ...args,
+  ]);
+  const models = JSON.stringify({ codex: { light: 'review-codex' }, agy: { mid: 'worker-agy', light: 'review-agy' },
+    opencode: { mid: 'bailian-token-plan/qwen4-max' } });
+  expect(run('--code-worker', 'opencode').stderr.toString()).toContain('Bind a mid-tier model');
+  expect(run('--models', JSON.stringify({ opencode: { mid: 'provider/model;extra' } }), '--code-worker', 'opencode')
+    .stderr.toString()).toContain('Use the full provider/model ID');
+  expect(existsSync(out)).toBe(false);
+  const selected = run('--models', models, '--code-worker', 'opencode');
+  expect(selected.exitCode).toBe(0);
+  const configured = JSON.parse(selected.stdout.toString());
+  expect(configured.task_routing.code_standard.primary).toMatchObject({ harness: 'opencode', model: 'bailian-token-plan/qwen4-max' });
+  expect(configured.task_routing.code_complex.primary.harness).toBe('agy');
+  expect(configured.task_routing.blind_review.primary.harness).not.toBe('opencode');
+  expect(configured.task_routing.blind_review.fallbacks.every((choice: { harness: string }) => choice.harness !== 'opencode')).toBe(true);
+  const retained = run();
+  expect(retained.exitCode).toBe(0);
+  expect(JSON.parse(retained.stdout.toString()).task_routing.code_standard.primary).toEqual(configured.task_routing.code_standard.primary);
+  expect(JSON.parse(route('code-standard', true, { configPath: out })).cli_hint).toBe('opencode --model bailian-token-plan/qwen4-max');
+  const reset = run('--code-worker', 'auto');
+  expect(reset.exitCode).toBe(0);
+  expect(JSON.parse(reset.stdout.toString()).task_routing.code_standard.primary.harness).toBe('agy');
+});
+
+test('route omits a CLI command for untrusted model identifiers', () => {
+  const configPath = join(root, 'unsafe-route.toml');
+  writeFileSync(configPath, '[task_routing.code_standard.primary]\nharness = "opencode"\nmodel = "provider/model;extra"\n');
+  const result = JSON.parse(route('code-standard', true, { configPath }));
+  expect(result.primary.model).toBe('provider/model;extra');
+  expect(result.cli_hint).toBe('Check the harness configuration and select the model in its native CLI.');
+});
 
 test('codebase search defaults to skip without probing or running any command', () => {
   const unexpected = () => { throw new Error('Skip must leave tools alone'); };

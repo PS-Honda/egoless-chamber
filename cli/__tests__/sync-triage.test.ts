@@ -101,12 +101,52 @@ test('MCP sync adds selected servers without overwriting existing names or unrel
   expect(mcpSync({ home, file, apply: true, profile: 'core' }).every(line => line.startsWith('no new servers'))).toBe(true);
 });
 
-test('skill sync makes links under isolated home using renamed echo-chamber skill', () => {
+test('explicit skill sync makes links under isolated home using renamed echo-chamber skill', () => {
   const home = join(root, 'skills');
-  sync({ home, apply: true });
+  sync({ home, skills: 'link', apply: true });
   for (const path of ['.claude/skills', '.codex/skills', '.agents/skills', '.kiro/skills', '.grok/skills', '.config/opencode/skills']) {
     expect(lstatSync(join(home, path, 'echo-chamber')).isSymbolicLink()).toBe(true);
   }
+});
+
+test('auto sync keeps plugin skills out of shared directories and preserves Claude approval hooks', () => {
+  const home = join(root, 'plugin-sync');
+  const shared = join(home, '.agents', 'skills');
+  const claudeSkills = join(home, '.claude', 'skills');
+  const opencodeSkills = join(home, '.config', 'opencode', 'skills');
+  const claudeSettings = join(home, '.claude', 'settings.json');
+  const hooks = { PreToolUse: [{ matcher: 'mcp__claude_ai_.*', hooks: [{ type: 'command', command: 'ask-locally' }] }] };
+  put(claudeSettings, JSON.stringify({ hooks, env: { EGO_ALLOW_ONLINE_MCP: '1' } }));
+  put(join(shared, 'user-skill', 'SKILL.md'), 'Local skill');
+  mkdirSync(dirname(opencodeSkills), { recursive: true });
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  symlinkSync(shared, claudeSkills, linkType);
+  symlinkSync(shared, opencodeSkills, linkType);
+
+  const lines = sync({ home, apply: true });
+  expect(lines).toContain('claude: skipped skill links (use the plugin).');
+  expect(lines).toContain('opencode: skipped skill links (linked skills directory).');
+  expect(existsSync(join(shared, 'ambient'))).toBe(false);
+  expect(existsSync(join(home, '.codex', 'skills'))).toBe(false);
+  expect(existsSync(join(home, '.grok', 'skills'))).toBe(false);
+  expect(lstatSync(join(home, '.kiro', 'skills', 'ambient')).isSymbolicLink()).toBe(true);
+  expect(read(join(shared, 'user-skill', 'SKILL.md'))).toBe('Local skill');
+  expect(JSON.parse(read(claudeSettings))).toEqual({ hooks, env: {
+    EGO_ALLOW_ONLINE_MCP: '1', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '400000', CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '95',
+  } });
+  expect(sync({ home, target: 'kiro', skills: 'skip' })).toContain('kiro: skipped skill links (explicit skip).');
+});
+
+test('OpenCode auto sync links only skills missing from its shared compatibility directories', () => {
+  const home = join(root, 'opencode-compatibility');
+  const shared = join(home, '.agents', 'skills');
+  const native = join(home, '.config', 'opencode', 'skills');
+  mkdirSync(shared, { recursive: true });
+  symlinkSync(join(projectRoot, 'skills', 'core', 'coring'), join(shared, 'coring'), process.platform === 'win32' ? 'junction' : 'dir');
+  const lines = sync({ home, target: 'opencode', apply: true });
+  expect(lines).toContain('opencode: skipped coring (already loaded from a shared skills directory).');
+  expect(existsSync(join(native, 'coring'))).toBe(false);
+  expect(existsSync(join(native, 'ambient'))).toBe(true);
 });
 
 test('skill sync previews and removes only this checkout’s obsolete drilling link', () => {
@@ -131,7 +171,7 @@ test('skill sync previews and removes only this checkout’s obsolete drilling l
   expect(existsSync(join(managed, '..', 'coring', 'SKILL.md'))).toBe(true);
   expect(sync({ home, target: 'opencode', apply: true }).some(line => line.includes('obsolete skill link'))).toBe(false);
   sync({ home, target: 'kiro', apply: true });
-  sync({ home, target: 'grok', apply: true });
+  sync({ home, target: 'grok', skills: 'link', apply: true });
   expect(lstatSync(unmanaged).isSymbolicLink()).toBe(true);
   expect(read(ordinary)).toBe('A user skill');
 

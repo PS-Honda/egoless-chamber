@@ -33,7 +33,11 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
     expect(verifyPluginBundle(source)).toContain('Missing, empty, or unreadable bundle resource: kernel/DELEGATION.md');
     const cwd = join(temp, 'product');
     mkdirSync(cwd);
-    const env = { ...process.env, EGO_HOME: join(temp, 'ego-home') };
+    const egoHome = join(temp, 'ego-home');
+    const env: NodeJS.ProcessEnv = { ...process.env, EGO_HOME: egoHome };
+    delete env.EGO_ONLINE_MCP_PREFIX;
+    delete env.EGO_ALLOW_ONLINE_MCP;
+    delete env.EGOLESS_ALLOW_ONLINE_MCP;
     const run = (hook: string, payload: object, ...args: string[]) => spawnSync(process.execPath, [
       'run', join(bundle, 'hooks', 'core', hook + '.ts'), ...args,
     ], { cwd, input: JSON.stringify(payload), encoding: 'utf8', env });
@@ -64,6 +68,24 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
     }, '--agy');
     expect(agyReject.status).toBe(0);
     expect(JSON.parse(agyReject.stdout).decision).toBe('deny');
+    const claudeManifest = JSON.parse(readFileSync(join(bundle, 'hooks', 'hooks.json'), 'utf8'));
+    expect(claudeManifest.hooks.PreToolUse[0].hooks[0].command).toEndWith(' --claude');
+    const connector = { tool_name: 'mcp__claude_ai_example' };
+    expect(run('ward', connector, '--claude').status).toBe(0);
+    mkdirSync(egoHome);
+    writeFileSync(join(egoHome, 'persona.toml'), '[policy]\nonline_mcp_mode = "ask"\n');
+    const askClaude = run('ward', connector, '--claude');
+    expect(askClaude.status).toBe(0);
+    const hookOutput = JSON.parse(askClaude.stdout).hookSpecificOutput;
+    expect(hookOutput.hookEventName).toBe('PreToolUse');
+    expect(hookOutput.permissionDecision).toBe('ask');
+    const askCodex = run('ward', connector);
+    expect(askCodex.status).toBe(2);
+    expect(askCodex.stdout).toBe('');
+    expect(askCodex.stderr).toContain('cannot request MCP approval');
+    const askAgy = run('ward', { toolCall: { name: connector.tool_name, args: {} } }, '--agy');
+    expect(askAgy.status).toBe(0);
+    expect(JSON.parse(askAgy.stdout).decision).toBe('force_ask');
 
     const git = (...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8' });
     const cli = (dir: string, ...args: string[]) => spawnSync(process.execPath, [

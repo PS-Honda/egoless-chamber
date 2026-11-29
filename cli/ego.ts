@@ -34,6 +34,8 @@ try {
       'ego doctor | setup | sync | mcp sync | tierlist | route <scope> | workspace init <repo> | item new <type> <slug> | item scaffold|activate <slug> | item deactivate | tracker configure|link|status|check|create|comment | memory list|audit|promote|triage-html|apply|sync | ship-check <item> | build-plugin [--check]'
     );
     console.log('Optional setup tools: --codebase-search skip|guide|install (default: skip)');
+    console.log('Optional setup rules and worker: --global-instructions on|off | --code-worker auto|<harness>');
+    console.log('Skill sync mode: --skills auto|link|skip (default: auto)');
     console.log('Lane cleanup: setup --lane-auto-clean on|off | lane open <branch> --worktree <path> | lane close <branch> --landed <commit>');
   } else if (command === 'doctor') {
     console.log(doctor(option('--home')).join('\n'));
@@ -48,6 +50,8 @@ try {
         home: option('--home'),
         out: option('--out'),
         codebaseSearch: option('--codebase-search'),
+        globalInstructions: option('--global-instructions'),
+        codeWorker: option('--code-worker'),
         laneAutoClean: option('--lane-auto-clean'),
         dryRun: args.includes('--dry-run'),
         json: args.includes('--json'),
@@ -65,7 +69,7 @@ try {
     if (args.includes('--mcp-file') || args.includes('--profile')) {
       throw new Error('Use ego mcp sync for --mcp-file and --profile.');
     }
-    console.log(sync({ target: option('--target'), apply, home: option('--home') }).join('\n'));
+    console.log(sync({ target: option('--target'), skills: option('--skills'), apply, home: option('--home') }).join('\n'));
   } else if (command === 'mcp' && sub === 'sync') {
     console.log(mcpSync({ home: option('--home'), file: option('--mcp-file'), profile: option('--profile'), target: option('--target'), apply }).join('\n'));
   } else if (command === 'tierlist' || (command === 'route' && sub === '--list')) {

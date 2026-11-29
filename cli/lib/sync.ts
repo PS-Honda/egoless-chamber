@@ -1,63 +1,89 @@
 import { existsSync, lstatSync, readlinkSync, unlinkSync, symlinkSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, toNamespacedPath } from 'node:path';
+import { dirname, join, toNamespacedPath } from 'node:path';
 import { homedir } from 'node:os';
 import { getContextPolicy, projectRoot } from './doctor';
 
 const targets = ['claude', 'codex', 'agy', 'kiro', 'grok', 'opencode'];
+const skillLinkTargets = new Set(['kiro', 'opencode']);
 
-function isObsoleteDrillingLink(path: string): boolean {
+function isLink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+function pointsToSkill(path: string, source: string): boolean {
   try {
     if (!lstatSync(path).isSymbolicLink()) return false;
     const destination = readlinkSync(path);
-    const oldSource = join(projectRoot, 'skills', 'core', 'drilling');
-    return process.platform === 'win32'
-      ? destination === oldSource || destination === toNamespacedPath(oldSource)
-      : destination === oldSource;
+    return destination === source || (process.platform === 'win32' && destination === toNamespacedPath(source));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     return false;
   }
 }
 
-export function sync(options: { target?: string; apply?: boolean; home?: string } = {}): string[] {
+function syncSkills(target: string, skills: string, apply: boolean, lines: string[], inherited: string[]): void {
+  for (const category of ['core', 'standalone']) {
+    for (const name of readdirSync(join(projectRoot, 'skills', category))) {
+      const source = join(projectRoot, 'skills', category, name);
+      const dest = join(skills, name);
+      if (inherited.some(dir => pointsToSkill(join(dir, name), source))) {
+        lines.push(`${target}: skipped ${name} (already loaded from a shared skills directory).`);
+        continue;
+      }
+      lines.push(`${target}: ${source} -> ${dest}`);
+      if (!apply) continue;
+      if (pointsToSkill(dest, source)) continue;
+      mkdirSync(skills, { recursive: true });
+      try {
+        const existing = lstatSync(dest).isSymbolicLink();
+        if (!existing) throw new Error(`Refusing to replace non-link: ${dest}`);
+        const previous = readlinkSync(dest).replace(/\\/g, '/');
+        const skillsRoot = join(projectRoot, 'skills').replace(/\\/g, '/') + '/';
+        if (!previous.startsWith(skillsRoot)) throw new Error(`Refusing to replace unmanaged link: ${dest}`);
+        unlinkSync(dest);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+      symlinkSync(source, dest, process.platform === 'win32' ? 'junction' : 'dir');
+    }
+  }
+  const obsolete = join(skills, 'drilling');
+  if (pointsToSkill(obsolete, join(projectRoot, 'skills', 'core', 'drilling'))) {
+    lines.push(`${target}: remove obsolete skill link ${obsolete}`);
+    if (apply) unlinkSync(obsolete);
+  }
+}
+
+export function sync(options: { target?: string; skills?: string; apply?: boolean; home?: string } = {}): string[] {
   const home = options.home ?? homedir();
   const selected = options.target ?? 'all';
   if (selected !== 'all' && !targets.includes(selected)) throw new Error(`Unknown target: ${selected}`);
+  const skillMode = options.skills ?? 'auto';
+  if (skillMode !== 'auto' && skillMode !== 'link' && skillMode !== 'skip') throw new Error('--skills must be auto, link, or skip.');
   const policy = getContextPolicy(home);
-  if (typeof policy?.max_context_window !== 'number' || policy.max_context_window > 450000 || typeof policy.auto_compact_tokens !== 'number') {
+  if (!Number.isSafeInteger(policy.max_context_window) || policy.max_context_window <= 0 || policy.max_context_window > 450000 ||
+      !Number.isSafeInteger(policy.auto_compact_tokens) || policy.auto_compact_tokens <= 0 || policy.auto_compact_tokens > policy.max_context_window) {
     throw new Error('Invalid context policy.');
   }
   const lines = [`${options.apply ? 'Apply' : 'Dry run'}: context policy max ${policy.max_context_window}, compact ${policy.auto_compact_tokens}`];
 
   for (const target of targets.filter(name => selected === 'all' || selected === name)) {
-    const base = target === 'opencode' ? join(home, '.config', 'opencode') : target === 'agy' ? join(home, '.agents') : join(home, `.${target}`);
+    const base = target === 'opencode'
+      ? join((options.home === undefined && process.env.XDG_CONFIG_HOME) || join(home, '.config'), 'opencode')
+      : target === 'agy' ? join(home, '.agents') : join(home, `.${target}`);
     const skills = join(base, 'skills');
-    for (const category of ['core', 'standalone']) {
-      for (const name of readdirSync(join(projectRoot, 'skills', category))) {
-        const source = join(projectRoot, 'skills', category, name);
-        const dest = join(skills, name);
-        lines.push(`${target}: ${source} -> ${dest}`);
-        if (options.apply) {
-          mkdirSync(skills, { recursive: true });
-          try {
-            const existing = lstatSync(dest).isSymbolicLink();
-            if (existing && readlinkSync(dest) === source) continue;
-            if (!existing) throw new Error(`Refusing to replace non-link: ${dest}`);
-            const previous = readlinkSync(dest).replace(/\\/g, '/');
-            const skillsRoot = join(projectRoot, 'skills').replace(/\\/g, '/') + '/';
-            if (!previous.startsWith(skillsRoot)) throw new Error(`Refusing to replace unmanaged link: ${dest}`);
-            unlinkSync(dest);
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-          }
-          symlinkSync(source, dest, process.platform === 'win32' ? 'junction' : 'dir');
-        }
-      }
-    }
-    const obsolete = join(skills, 'drilling');
-    if (isObsoleteDrillingLink(obsolete)) {
-      lines.push(`${target}: remove obsolete skill link ${obsolete}`);
-      if (options.apply) unlinkSync(obsolete);
+    if (skillMode === 'link' || (skillMode === 'auto' && skillLinkTargets.has(target) && !isLink(dirname(base)) && !isLink(base) && !isLink(skills))) {
+      const inherited = skillMode === 'auto' && target === 'opencode'
+        ? [join(home, '.agents', 'skills'), ...(process.env.OPENCODE_DISABLE_CLAUDE_CODE === '1' ? [] : [join(home, '.claude', 'skills')])]
+        : [];
+      syncSkills(target, skills, options.apply ?? false, lines, inherited);
+    } else {
+      lines.push(`${target}: skipped skill links (${skillMode === 'skip' ? 'explicit skip' : skillLinkTargets.has(target) ? 'linked skills directory' : 'use the plugin'}).`);
     }
     if (target === 'codex') {
       const config = join(base, 'config.toml');
@@ -82,7 +108,11 @@ export function sync(options: { target?: string; apply?: boolean; home?: string 
       if (options.apply) {
         mkdirSync(base, { recursive: true });
         const settings = existsSync(config) ? JSON.parse(readFileSync(config, 'utf8')) : {};
-        settings.env = { ...settings.env, CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(policy.max_context_window) };
+        settings.env = {
+          ...settings.env,
+          CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(policy.max_context_window),
+          CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: String(Math.max(1, Math.floor(policy.auto_compact_tokens * 100 / policy.max_context_window))),
+        };
         writeFileSync(config, JSON.stringify(settings, null, 2) + '\n');
       }
     } else {

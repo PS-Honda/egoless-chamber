@@ -14,12 +14,12 @@ export type PersonaConfig = {
   proof_note?: string;
   context_policy?: Record<string, number>;
   hosts?: { primary?: string; secondary?: string };
-  policy?: { protected_branches?: string[]; online_mcp_prefixes?: string[] };
+  policy?: { protected_branches?: string[]; online_mcp_mode?: 'blocker' | 'ask' | 'allowed'; online_mcp_prefixes?: string[] };
   model_catalog?: Record<string, Record<string, string>>;
 };
 
-export function egoHome(home = homedir()): string {
-  const envHome = process.env.EGO_HOME?.trim();
+export function egoHome(home = homedir(), env: NodeJS.ProcessEnv = process.env): string {
+  const envHome = env.EGO_HOME?.trim();
   return envHome ? expandHome(envHome, home) : join(home, '.egoless-chamber');
 }
 
@@ -29,19 +29,22 @@ export function expandHome(value: string, home = homedir()): string {
   return value;
 }
 
-export function loadPersona(home = homedir(), root = repoRoot): PersonaConfig {
+export function loadPersona(home = homedir(), root: string | null = repoRoot, options: { env?: NodeJS.ProcessEnv; strict?: boolean } = {}): PersonaConfig {
   const candidates = [
-    join(egoHome(home), 'persona.toml'),
-    join(root, 'registry', 'persona.local.toml'),
+    join(egoHome(home, options.env), 'persona.toml'),
+    ...(root ? [join(root, 'registry', 'persona.local.toml')] : []),
   ];
   for (const path of candidates) {
-    if (!existsSync(path)) continue;
+    if (!options.strict && !existsSync(path)) continue;
     try {
       const parsed = Bun.TOML.parse(readFileSync(path, 'utf8'));
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         return parsed as PersonaConfig;
       }
-    } catch {
+      throw new Error('Expected a persona table.');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      if (options.strict) throw error;
       return {};
     }
   }
