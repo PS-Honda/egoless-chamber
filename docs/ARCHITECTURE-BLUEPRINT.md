@@ -13,8 +13,8 @@
 4. **Feature-only worldview:** No clean lightweight track for `bug`, `improve`, or small `spike` PoCs.
 5. **Repo pollution:** AI tracking artifacts clutter code PRs and force-aligning teammates fails.
 
-### New Design: External Context Ledger
-- **Location:** Lives **outside** shared code repos at `~/.egoless-chamber/workspaces/<repo>/` (or `workspace_root` in `persona.toml`, never committed to shared product repos).
+### Context Ledger
+- **Location** defaults to `~/.egoless-chamber/workspaces/<repo>/` or the persona's `workspace_root`. A repo can opt into `.ego-ledger/` to share handoff Markdown on its Git branches with private evidence excluded.
 - **Pointer hook (`bearing.ts`):** Shares the CLI resolver for the external status and project memory. A repo and its worktrees share a default workspace. Independent repos can opt in to a named workspace.
 - **Multi-user / concurrent safety:** Active work is isolated per work-item & owner/lane under `items/<type>-<slug>/` (`feat-`, `bug-`, `improve-`, `spike-`) instead of a single global `running` pointer.
 - **Rolling Compaction:** `STATUS.md` stays **< 100 lines** (active state + links to full specs). Completed items roll into `SUMMARY.md` when status reaches capacity.

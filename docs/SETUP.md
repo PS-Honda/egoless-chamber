@@ -77,9 +77,15 @@ An interrupted EGO process can leave a PID lock under `egoless-chamber/lanes` in
 
 ## Ledger workspaces
 
-The ledger stays under `~/.egoless-chamber/workspaces/` or the `workspace_root` in your persona. Commands and the `bearing` hook resolve the same workspace from a monorepo root, its subdirectories, or a linked worktree. They use the primary checkout's directory name unless you select a different workspace. From a folder outside Git, ledger commands default to the folder name.
+By default the ledger lives under `~/.egoless-chamber/workspaces/` or the `workspace_root` in your persona. Commands and the `bearing` hook resolve the same workspace from a monorepo root, its subdirectories, or a linked worktree. They use the primary checkout's directory name unless you select a different workspace. From a folder outside Git, ledger commands default to the folder name.
 
-For work spanning independent repos, create one named workspace and opt in each participating repo. Repos in the same parent folder keep their own workspaces until selected.
+To share ledger Markdown with the team, run `ego workspace storage repo` followed by `ego workspace init`. Commit `.ego-ledger/.gitignore` and the handoff Markdown with the product change. The storage selection is local Git config. A teammate can read the committed files immediately and run `ego workspace storage repo` to use them through EGO. Linked worktrees use `.ego-ledger/` in their own checkout so the Markdown follows the current branch.
+
+Repo mode shares `STATUS.md`, `SUMMARY.md`, and each item's `SPEC.md`, `TASKS.md`, `QA.md`, `BIZ.md`, `DDD.md`, and `REPORT.md`. Use `REPORT.md` for the outcome, tested revision, repeatable checks, and links the team can open. Keep screenshots, logs, `proof-report.json`, generated reports, tracker metadata, and private archives outside Git. The ledger's `.gitignore` travels with the Markdown and excludes these files in every clone. Build outputs stored separately use their existing locations.
+
+Run `ego workspace storage external` to switch back. Neither command migrates existing files. Re-activate an item if it should use the newly selected ledger. `--repo <name>` or `--root <dir>` opens an external ledger for a single command.
+
+For work spanning independent repos, use external storage in each participating repo and opt in to one named workspace. Repos in the same parent folder keep their own workspaces until selected. Run `ego workspace clear` before changing a repo with a named workspace to repo storage.
 
 ```bash
 ego workspace init service-team

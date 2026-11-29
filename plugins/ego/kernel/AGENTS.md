@@ -15,8 +15,8 @@
 
 ## Context and ledger
 - Keep context within the configured window policy. Warn at 350k, compact at 380k, and stay within 400k by default.
-- Keep work-item tracking outside shared repositories at `~/.egoless-chamber/workspaces/<repo>/` (or the `workspace_root` in `persona.toml`).
-- Never commit AI tracking, handoff, or proof artifacts to a shared product repository.
+- Keep work-item tracking in the resolved ledger, external by default. With repo storage, share only the allowlisted handoff Markdown and `.ego-ledger/.gitignore` through Git.
+- Keep raw evidence, generated reports, and private operational data out of Git.
 - Keep active state short, link canonical evidence, and archive superseded state.
 
 ## Git and safety
