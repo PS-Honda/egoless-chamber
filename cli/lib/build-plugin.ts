@@ -2,17 +2,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rm
 import { join } from 'node:path';
 import { projectRoot } from './doctor';
 import { ITEM_TEMPLATES } from './workspace';
-
-const ALIASES: Array<{ alias: string; skill: string; summary: string }> = [
-  { alias: 'amb', skill: 'ambient', summary: 'Research, frame, and design a scoped change' },
-  { alias: 'gnd', skill: 'grounding', summary: 'Isolate, brief, and integrate bounded work' },
-  { alias: 'prs', skill: 'pressuring', summary: 'Independent blind review for standards, specification, and security' },
-  { alias: 'crys', skill: 'crystallized', summary: 'Two-stage delivery proof and milestone report' },
-  { alias: 'cor', skill: 'coring', summary: 'Reproduce failures and repair root causes' },
-  { alias: 'cnd', skill: 'condensed', summary: 'Reconcile living specifications and compact ledger' },
-  { alias: 'pol', skill: 'polishing', summary: 'Faithful UX brief execution or restrained UI draft' },
-  { alias: 'ech', skill: 'echo-chamber', summary: 'Operate ego CLI, setup, sync, and shared memory' },
-];
+import { skillAliases } from './skill-aliases';
 
 const HOOK_FILES = ['ward.ts', 'sweep.ts', 'seal.ts', 'bearing.ts'];
 const hookDependencies = ['persona.ts', 'active-item.ts', 'workspace-resolver.ts'];
@@ -108,7 +98,7 @@ export function verifyPluginBundle(root = projectRoot): string[] {
       }
     }
   }
-  for (const { alias, skill } of ALIASES) {
+  for (const { alias, skill } of skillAliases) {
     if (!existsSync(join(bundle, 'skills', skill, 'SKILL.md'))) errors.push(`Missing skill: ${skill}`);
     if (!existsSync(join(bundle, 'commands', `${alias}.md`))) errors.push(`Missing alias command: ${alias}`);
   }
@@ -259,7 +249,7 @@ export function buildPlugin(options: { root?: string; check?: boolean } = {}): s
   cpSync(join(root, 'templates'), join(bundle, 'templates'), { recursive: true, dereference: true });
 
   mkdirSync(join(bundle, 'commands'), { recursive: true });
-  for (const { alias, skill, summary } of ALIASES) {
+  for (const { alias, skill, summary } of skillAliases) {
     writeFileSync(
       join(bundle, 'commands', `${alias}.md`),
       `---\ndescription: "${summary} (alias for ${skill})"\n---\n\nLoad and follow the \`${skill}\` skill from this plugin (\`skills/${skill}/SKILL.md\`).\n`
@@ -268,5 +258,5 @@ export function buildPlugin(options: { root?: string; check?: boolean } = {}): s
 
   const errors = verifyPluginBundle(root);
   if (errors.length) throw new Error(errors.join('\n'));
-  return `Built plugin bundle at ${bundle} (9 skills, ${ALIASES.length} command aliases, ${HOOK_FILES.length} hooks, 4 harness manifests).`;
+  return `Built plugin bundle at ${bundle} (9 skills, ${skillAliases.length} command aliases, ${HOOK_FILES.length} hooks, 4 harness manifests).`;
 }

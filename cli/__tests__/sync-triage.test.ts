@@ -149,6 +149,26 @@ test('OpenCode auto sync links only skills missing from its shared compatibility
   expect(existsSync(join(native, 'ambient'))).toBe(true);
 });
 
+test('OpenCode sync installs native slash commands and preserves user commands', () => {
+  const home = join(root, 'opencode-native-commands');
+  const commands = join(home, '.config', 'opencode', 'commands', 'ego');
+  const amb = join(commands, 'amb.md');
+  const cor = join(commands, 'cor.md');
+  const pap = join(commands, 'pap.md');
+  mkdirSync(commands, { recursive: true });
+  writeFileSync(amb, 'Personal command\n');
+  const preview = sync({ home, target: 'opencode' });
+  expect(preview).toContain(`opencode: /ego/cor -> ${cor}`);
+  expect(existsSync(cor)).toBe(false);
+  sync({ home, target: 'opencode', apply: true, skills: 'skip' });
+  expect(existsSync(cor)).toBe(false);
+  expect(sync({ home, target: 'opencode', apply: true })).toContain(`opencode: kept unmanaged command ${amb}`);
+  expect(read(amb)).toBe('Personal command\n');
+  expect(read(cor)).toContain('Load and follow the `coring` skill using the skill tool.\n\n$ARGUMENTS');
+  expect(read(pap)).toContain('Load and follow the `pick-and-paste` skill using the skill tool.');
+  expect(sync({ home, target: 'opencode', apply: true })).not.toContain(`opencode: /ego/cor -> ${cor}`);
+});
+
 test('skill sync previews and removes only this checkout’s obsolete drilling link', () => {
   const home = join(root, 'coring-migration');
   const managed = join(home, '.config', 'opencode', 'skills', 'drilling');

@@ -128,4 +128,6 @@ ego sync --target opencode
 ego sync --target opencode --apply
 ```
 
+In OpenCode, use `/ego/amb` to frame work, `/ego/cor` to investigate a defect, or `/ego/pap` to open the decision-form workflow. Type `/ego/` to find the commands. They ask the current agent to load the corresponding skill. You can also mention a skill directly, for example `@ambient`. OpenCode uses its native command and skill registries.
+
 On Linux and macOS, Git preserves the executable mode of the `ego` entry point across pulls. The CLI is also available without `bun link`. Use `bun run cli/ego.ts <command>` from the checkout.
