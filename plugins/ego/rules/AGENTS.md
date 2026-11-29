@@ -25,7 +25,7 @@
 14. Judge deliverables against their contracts and proof, not prescribed internal steps, except explicit safety and tooling rules.
 15. Choose the next action by the owner's goal, not by the agent's most recent output.
 16. Frame scaled features before implementation; a small bug can use a light plan, while a spike may build first.
-17. Select grilling or autonomous defaults explicitly; do not treat an unanswered question as consent.
+17. Use evidence-backed defaults for routine reversible choices within scope. Ask the owner about material decisions they have not delegated. Silence is not consent.
 18. Keep tracking, handoff, and proof artifacts in the external ledger, not shared product repositories.
 19. Record findings once in their canonical location, link to them, and archive superseded material.
 20. A lane gets targeted tests and a build; merge the batch, run the full suite once, then review the combined change.

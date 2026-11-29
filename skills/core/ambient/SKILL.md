@@ -29,22 +29,19 @@ description: Research, frame, and design a scoped change with traceable acceptan
 
 - Think through the problem and inspect existing evidence first.
 - Use divide and conquer when several uncertainties could change the conclusion. Break the problem into smaller questions until you can answer each with evidence. Resolve dependencies first, then check that the combined findings answer the original question.
-- For unfamiliar domains, research authoritative sources and real examples.
-- Delegate small read-only research tasks when delegation is authorized and useful.
-- Record sources, constraints, and unresolved facts.
-- Present evidence-backed options instead of abstract speculation.
-- Avoid speculative blockers that real execution logs can resolve.
-- Check existing code and behavior before making technical claims.
-- Distinguish observations, assumptions, and decisions.
+- Answer factual questions from existing code and tests, the project knowledge base, or authoritative external sources and real examples. Check actual behavior when it can resolve uncertainty.
+- When useful and authorized, delegate bounded read-only research. Ask the agent for its recommended answer, evidence, and any uncertainty that could change it.
+- Distinguish observations, assumptions, and decisions. Record only the evidence, constraints, and unknowns that affect the plan.
 
 ## Adaptive framing
 
-- Use one-at-a-time chat questions when choices depend on earlier answers.
+- For routine, reversible choices within the requested scope, choose an evidence-backed default and proceed. State assumptions that affect the outcome and give the owner an easy way to correct them.
+- Ask the owner when a choice changes the product goal, scope, agreed acceptance criteria, or a public commitment, or has significant security, data, cost, or rollback consequences. Ask when evidence still leaves a tradeoff that depends on the owner's priorities. Wait for the answer before doing work that depends on it.
+- Bring a recommendation, its rationale, and the consequence of the choice. Group independent decisions into one short request. Ask one at a time when answers determine the next question.
 - Use `pick-and-paste` for rich facts and discrete decisions.
 - Include consequences, a recommendation, and its self-critique in decision forms.
 - Add flow or comparison diagrams where they clarify a choice.
-- Use `autonomous-defaults` only when the owner explicitly opts out of grilling.
-- Record chosen defaults and their rationale.
+- Use `autonomous-defaults` for decisions the owner explicitly delegates. Required approvals and decisions outside that delegation still go to the owner.
 - Do not treat elapsed time or silence as an answer to a required decision.
 - Optionally run a tiny isolated spike to test a risky assumption.
 - Keep a spike disposable and omit edge-case coverage.
