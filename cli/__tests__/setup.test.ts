@@ -369,6 +369,48 @@ test('raw research asks the owner when only native defaults or mid and lead are 
   });
 });
 
+test('OpenCode research confirmation stays with the stored cheap model across disable and re-enable', () => {
+  const home = join(root, 'research-reenable-home');
+  const native = join(home, '.config', 'opencode', 'opencode.json');
+  const local = join(home, 'models.toml');
+  mkdirSync(dirname(native), { recursive: true });
+  writeFileSync(native, JSON.stringify({ model: 'provider/parent' }));
+  const runSetup = (harness: string, cheap?: string) => Bun.spawnSync([
+    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--host', harness,
+    '--available', harness, '--json', '--home', home, '--out', local,
+    ...(cheap ? ['--models', JSON.stringify({ opencode: { cheap } })] : []),
+  ]);
+  const runRoute = () => Bun.spawnSync([
+    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'route', 'raw_research', '--config', local, '--json',
+  ]);
+
+  expect(runSetup('opencode').exitCode).toBe(0);
+  expect(runSetup('codex', 'provider/requested-cheap').exitCode).toBe(0);
+  expect(runSetup('opencode').exitCode).toBe(0);
+  const blocked = runRoute();
+  expect(blocked.exitCode).toBe(2);
+  expect(blocked.stderr.toString()).toContain('Ask the owner which model to use before delegating');
+
+  expect(runSetup('opencode', 'provider/confirmed-cheap').exitCode).toBe(0);
+  expect(runSetup('codex').exitCode).toBe(0);
+  expect(runSetup('opencode').exitCode).toBe(0);
+  expect(JSON.parse(runRoute().stdout.toString()).primary.model).toBe('provider/confirmed-cheap');
+
+  const saved = Bun.TOML.parse(readFileSync(local, 'utf8')) as ReturnType<typeof adaptTierlist>;
+  expect(saved.opencode_confirmed_cheap_model).toBe('provider/confirmed-cheap');
+  saved.model_catalog.opencode.cheap = 'provider/unconfirmed-replacement';
+  writeFileSync(local, renderLocalModelsToml(saved));
+  expect(runRoute().exitCode).toBe(2);
+  expect(runSetup('opencode').exitCode).toBe(0);
+  expect(runRoute().exitCode).toBe(2);
+
+  delete saved.model_catalog.opencode.cheap;
+  writeFileSync(local, renderLocalModelsToml(saved));
+  writeFileSync(native, JSON.stringify({ model: 'provider/confirmed-cheap' }));
+  expect(runSetup('opencode').exitCode).toBe(0);
+  expect(runRoute().exitCode).toBe(2);
+});
+
 test('agy host selects host-native-plus-heavy-lanes mode', () => {
   const a = adapt('agy', ['claude', 'codex', 'agy']);
   expect(a.host_mode).toBe('host-native-plus-heavy-lanes');

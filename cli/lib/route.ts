@@ -28,7 +28,7 @@ export function routes(options: RouteOptions = {}): Record<string, Routing> {
           const research = parsed.task_routing.raw_research;
           if (research) {
             const available = parsed.available_harnesses ?? [research.primary, ...research.fallbacks].map(choice => choice.harness);
-            parsed.task_routing.raw_research = researchRoute(research, available, parsed.model_catalog ?? {}, parsed.opencode_cheap_confirmed === true);
+            parsed.task_routing.raw_research = researchRoute(research, available, parsed.model_catalog ?? {}, parsed.opencode_confirmed_cheap_model);
           }
           return parsed.task_routing;
         }
