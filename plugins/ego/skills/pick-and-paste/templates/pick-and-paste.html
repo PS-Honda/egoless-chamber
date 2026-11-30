@@ -145,11 +145,12 @@
     .choice-other, .conditional-answer { margin: 8px 0 0 32px; }
     .conditional-answer { padding: 10px 12px; border-left: 3px solid var(--teal); background: var(--teal-soft); border-radius: 0 8px 8px 0; }
     .required-mark { color: var(--maroon); font-size: .82rem; font-weight: 700; }
-    .recommendation { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--teal); border-radius: 9px; background: var(--teal-soft); }
-    .recommendation p { margin: 3px 0; }
-    .recommendation-title { color: var(--teal); font-weight: 700; }
-    .recommendation-critique { color: var(--muted); font-size: .9rem; }
-    .recommendation button { margin-top: 7px; padding: 7px 12px; border: 1px solid var(--teal); border-radius: 7px; background: var(--paper); color: var(--teal); font: inherit; font-weight: 700; cursor: pointer; }
+    .recommendation { display: flex; align-items: start; gap: 8px; margin: 10px 0; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+    .recommendation details { flex: 1; min-width: 0; }
+    .recommendation summary { padding: 4px 0; color: var(--teal); font-size: .88rem; font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
+    .recommendation p { margin: 4px 0; font-size: .88rem; overflow-wrap: anywhere; }
+    .recommendation-critique { color: var(--muted); }
+    .recommendation button { flex: 0 1 auto; max-width: 45%; min-height: 30px; padding: 2px 8px; border: 1px solid var(--teal); border-radius: 6px; background: var(--paper); color: var(--teal); font: inherit; font-size: .85rem; cursor: pointer; overflow-wrap: anywhere; }
     .scale-options { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0; }
     .scale-options label { display: grid; justify-items: center; gap: 3px; min-width: 42px; padding: 6px 9px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--paper); cursor: pointer; }
     .scale-options input { accent-color: var(--maroon); }
@@ -164,6 +165,24 @@
 
     .table-wrap { margin-top: 4px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
     .table-scroll { position: relative; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+    .comparison { margin: 18px 0; padding: 16px; }
+    .comparison h2 { margin: 0 0 12px; }
+    .comparison-filters { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 12px; }
+    .comparison-filters label { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: .88rem; }
+    .comparison-filters select { max-width: 100%; padding: 5px 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; }
+    .comparison-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    .comparison-table th, .comparison-table td { min-width: 8rem; padding: 8px 10px; border: 1px solid var(--border); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    .comparison-table thead th, .comparison-table tbody th { background: var(--paper-soft); }
+    .comparison-table details summary { cursor: pointer; color: var(--maroon); }
+    .comparison-table p { margin: 5px 0 0; }
+    .comparison-table .comparison-priority { min-width: 7rem; }
+    .comparison-table .badge[data-rank="0"] { color: var(--red); background: var(--red-soft); }
+    .comparison-table .badge[data-rank="1"] { color: var(--amber); background: var(--amber-soft); }
+    @media (min-width: 681px) {
+      .comparison-table th, .comparison-table td { min-width: 6rem; }
+      .comparison-table thead th:first-child { width: 23%; }
+      .comparison-table .comparison-priority { width: 24%; min-width: 9rem; }
+    }
     table.rows { width: 100%; min-width: 820px; border-collapse: collapse; font-size: .9rem; line-height: 1.5; }
     table.rows th { padding: 9px 11px; background: var(--paper-soft); border-bottom: 2px solid var(--border-strong); color: var(--ink-2); text-align: left; font-size: .8rem; }
     table.rows th .opt-detail { min-width: 145px; font-size: .76rem; font-weight: 400; }
@@ -262,9 +281,10 @@
     <nav class="toc" id="toc" aria-label="Page navigation" data-i18n-aria="Page navigation">
       <div class="toc-title" data-i18n="On this page">On this page</div>
       <a href="#top" data-i18n="Overview">Overview</a>
+      <a href="#comparison" id="toc-comparison" hidden></a>
       <span id="toc-sections" style="display: contents"></span>
       <a href="#agreed" id="toc-agreed" hidden data-i18n="Agreed decisions">Agreed decisions</a>
-      <a href="#send" data-i18n="Share answers">Share answers</a>
+      <a href="#send" id="toc-send" data-i18n="Share answers">Share answers</a>
     </nav>
 
     <main class="main" id="page" data-answer-page>
@@ -279,12 +299,14 @@
       <div class="data-error" id="data-error" role="alert" hidden></div>
       <noscript><div class="data-error">Enable JavaScript to answer this form. / เปิด JavaScript เพื่อตอบแบบฟอร์ม</div></noscript>
 
+      <section class="panel comparison" id="comparison" hidden aria-labelledby="comparison-title"></section>
+
       <section class="panel map-panel" id="map" hidden aria-labelledby="map-title">
         <h2 id="map-title" data-i18n="Sections">Sections</h2>
         <nav class="flow map" id="map-flow" aria-label="Go to a section" data-i18n-aria="Go to a section"></nav>
       </section>
 
-      <section class="panel summary" aria-labelledby="sum-title">
+      <section class="panel summary" id="answer-summary" aria-labelledby="sum-title">
         <h2 id="sum-title" data-i18n="How to answer">How to answer</h2>
         <ol class="how">
           <li data-i18n="Read the context and answer the questions in the highlighted panels.">Read the context and answer the questions in the highlighted panels.</li>
@@ -526,9 +548,9 @@
         "Move ": "เลื่อน ",
         " up": " ขึ้น",
         " down": " ลง",
-        "Recommendation ": "คำแนะนำ: ",
-        "Review the recommendation": "ทบทวนคำแนะนำ:",
-        "Use this recommendation": "ใช้คำแนะนำนี้",
+        "Recommendation": "คำแนะนำ",
+        "Review the recommendation": "ข้อควรคำนึง",
+        "Use recommendation": "เลือก",
         "Additional notes": "หมายเหตุเพิ่มเติม",
         "Primary respondent ": "ผู้ตอบหลัก: ",
         "Unanswered": "ยังไม่ตอบ",
@@ -595,6 +617,13 @@
         "Share answers": "ส่งคำตอบกลับ",
         "Sections": "ภาพรวมของหน้านี้",
         "How to answer": "วิธีตอบ",
+        "Priority": "ลำดับความสำคัญ",
+        "All priorities": "ทุกระดับ",
+        "Column": "คอลัมน์",
+        "All columns": "ทุกคอลัมน์",
+        "No matching rows.": "ไม่พบรายการที่ตรงกับตัวกรอง",
+        "Comparison matrix needs a title, row label, columns, ordered priorities, and rows.": "ตารางเปรียบเทียบต้องมีชื่อ หัวข้อแถว คอลัมน์ ระดับความสำคัญตามลำดับ และข้อมูลแต่ละแถว",
+        "Comparison matrix columns, priorities, or rows are invalid. Check their IDs, labels, and references.": "ข้อมูลคอลัมน์ ลำดับความสำคัญ หรือแถวไม่ถูกต้อง โปรดตรวจ ID ชื่อ และการอ้างอิง",
         "Read the context and answer the questions in the highlighted panels.": "อ่านคำอธิบายและตัวอย่างของแต่ละข้อ แล้วตอบคำถามในกรอบสี",
         "Answer all required questions. Follow-up questions appear when relevant.": "ตอบข้อที่มีป้าย “จำเป็นต้องตอบ” ให้ครบ ข้ออื่นตอบได้ตามต้องการ; คำถามต่อจะแสดงเมื่อเลือกคำตอบที่เกี่ยวข้อง",
         "Expand the technical details when you need them.": "รายละเอียดทางเทคนิคอยู่ท้ายข้อ ข้ามส่วนนี้ได้",
@@ -632,13 +661,20 @@
         return;
       }
       var meta = pack.meta, sections = pack.sections, items = pack.items;
+      var comparison = pack.comparisonMatrix;
+      var matrixOnly = !!comparison && sections.length === 0 && items.length === 0;
       locale = /^th(?:[-_]|$)/i.test(meta.locale || "") ? "th" : "en";
       document.documentElement.lang = locale;
+      function displayLabel(key) {
+        var labels = meta.labels;
+        var value = labels && Object.hasOwn(labels, key) ? labels[key] : undefined;
+        return typeof value === "string" && value.trim() ? value.trim() : ui(key);
+      }
       document.querySelectorAll("[data-i18n]").forEach(function (node) {
-        node.textContent = ui(node.getAttribute("data-i18n"));
+        node.textContent = displayLabel(node.getAttribute("data-i18n"));
       });
       document.querySelectorAll("[data-i18n-aria]").forEach(function (node) {
-        node.setAttribute("aria-label", ui(node.getAttribute("data-i18n-aria")));
+        node.setAttribute("aria-label", displayLabel(node.getAttribute("data-i18n-aria")));
       });
       var page = document.getElementById("page");
       page.setAttribute("data-page-id", meta.pageId);
@@ -668,7 +704,7 @@
       // ---- validate ----
       var problems = [], seen = Object.create(null), allowedTypes = ["single", "multiple", "choice-other", "text-short", "text-long", "yes-no-depends", "number", "scale", "date", "ordering", "matrix"];
       if (!meta || !meta.pageId || !meta.revision || !meta.title) problems.push(ui("meta needs pageId, revision, and title."));
-      if (!Array.isArray(sections) || !sections.length || !Array.isArray(items) || !items.length) problems.push(ui("Provide at least one section and one item."));
+      if (!matrixOnly && (!sections.length || !items.length)) problems.push(ui("Provide at least one section and one item."));
       sections.forEach(function (s) {
         if (!s || typeof s !== "object") { problems.push(ui("Each section must be an object.")); return; }
         if (!s.id || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(String(s.id)) || !s.title || seen["section::" + s.id]) problems.push(ui("Each section needs a unique ID (letters, numbers, hyphen, or underscore) and a title."));
@@ -714,6 +750,29 @@
         if (q.recommendation && (q.recommendation.answer === undefined || !q.recommendation.label || !q.recommendation.reason || !q.recommendation.selfCritique)) problems.push(where + ui(" — recommendation requires answer, label, reason, and selfCritique."));
       });
       if (problems.length) { showErrors(problems); return; }
+
+      if (comparison !== undefined) {
+        if (!comparison || !comparison.title || !comparison.rowLabel || ![comparison.columns, comparison.priorities, comparison.rows].every(function (list) { return Array.isArray(list) && list.length; })) {
+          showErrors([ui("Comparison matrix needs a title, row label, columns, ordered priorities, and rows.")]);
+          return;
+        }
+        function matrixEntriesValid(list) {
+          return list.every(function (entry) { return entry && typeof entry.id === "string" && KEBAB.test(entry.id) && entry.label; }) &&
+            new Set(list.map(function (entry) { return entry.id; })).size === list.length;
+        }
+        var validRows = matrixEntriesValid(comparison.columns) && matrixEntriesValid(comparison.priorities) && comparison.rows.every(function (row) {
+          return row && row.label && comparison.priorities.some(function (priority) { return priority.id === row.priority; }) &&
+            (!row.question || items.some(function (q) { return q.id === row.question; })) &&
+            row.cells && typeof row.cells === "object" && !Array.isArray(row.cells) &&
+            Object.entries(row.cells).every(function (entry) {
+              return comparison.columns.some(function (column) { return column.id === entry[0]; }) && entry[1] && entry[1].label;
+            });
+        });
+        if (!validRows) {
+          showErrors([ui("Comparison matrix columns, priorities, or rows are invalid. Check their IDs, labels, and references.")]);
+          return;
+        }
+      }
       // ---- figures ----
       var svgNodes = Object.create(null);
       function stepsProblem(st, where) {
@@ -787,6 +846,54 @@
       document.getElementById("basis").innerHTML = fmt(meta.basis);
       document.getElementById("doc-types").innerHTML = fmt(meta.docTypes);
       document.title = meta.title;
+      document.getElementById("answer-summary").hidden = matrixOnly;
+      document.getElementById("toc-send").hidden = matrixOnly;
+      if (comparison) {
+        var matrixPanel = document.getElementById("comparison");
+        var matrixLink = document.getElementById("toc-comparison");
+        var matrixRanks = new Map(comparison.priorities.map(function (priority, index) { return [priority.id, index]; }));
+        var matrixRows = comparison.rows.slice().sort(function (a, b) { return matrixRanks.get(a.priority) - matrixRanks.get(b.priority); });
+        function matrixFilter(label, all, entries, field) {
+          return '<label>' + esc(displayLabel(label)) + ' <select data-comparison-filter="' + field + '"><option value="">' + esc(displayLabel(all)) + '</option>' +
+            entries.map(function (entry) { return '<option value="' + esc(entry.id) + '">' + esc(entry.label) + '</option>'; }).join("") + '</select></label>';
+        }
+        matrixPanel.innerHTML = '<h2 id="comparison-title">' + fmt(comparison.title) + '</h2><div class="comparison-filters">' +
+          matrixFilter("Priority", "All priorities", comparison.priorities.filter(function (priority) { return matrixRows.some(function (row) { return row.priority === priority.id; }); }), "priority") +
+          matrixFilter("Column", "All columns", comparison.columns, "column") +
+          '</div><div class="table-scroll" tabindex="0" role="region" aria-labelledby="comparison-title"><table class="comparison-table" aria-labelledby="comparison-title">' +
+          '<thead><tr><th scope="col">' + fmt(comparison.rowLabel) + '</th><th scope="col" class="comparison-priority">' + esc(displayLabel("Priority")) + '</th>' +
+          comparison.columns.map(function (column) { return '<th scope="col" data-comparison-column="' + esc(column.id) + '">' + fmt(column.label) + '</th>'; }).join("") +
+          '</tr></thead><tbody>' + matrixRows.map(function (row) {
+            var rank = matrixRanks.get(row.priority);
+            var rowLink = row.question ? '<a href="#q-' + esc(row.question) + '">' + fmt(row.label) + '</a>' : fmt(row.label);
+            return '<tr data-comparison-priority="' + esc(row.priority) + '"><th scope="row">' + rowLink + '</th><td class="comparison-priority"><span class="badge" data-rank="' + rank + '">' +
+              fmt(comparison.priorities[rank].label) + '</span>' + (row.priorityReason ? '<p>' + fmt(row.priorityReason) + '</p>' : '') + '</td>' +
+              comparison.columns.map(function (column) {
+                var cell = Object.hasOwn(row.cells, column.id) ? row.cells[column.id] : null;
+                var content = cell ? fmt(cell.label) : '—';
+                if (cell && cell.detail) content = '<details><summary>' + content + '</summary><p>' + fmt(cell.detail) + '</p></details>';
+                return '<td data-comparison-column="' + esc(column.id) + '"' + (cell ? '' : ' data-comparison-empty') + '>' + content + '</td>';
+              }).join("") + '</tr>';
+          }).join("") + '</tbody></table></div><p role="status" data-comparison-no-match hidden>' + esc(displayLabel("No matching rows.")) + '</p>';
+        var priorityFilter = matrixPanel.querySelector('[data-comparison-filter="priority"]');
+        var columnFilter = matrixPanel.querySelector('[data-comparison-filter="column"]');
+        matrixPanel.querySelector(".comparison-filters").addEventListener("change", function () {
+          var priority = priorityFilter.value, column = columnFilter.value;
+          var visible = 0;
+          matrixPanel.querySelectorAll("[data-comparison-priority]").forEach(function (row) {
+            var applies = !column || row.querySelector('[data-comparison-column="' + column + '"]:not([data-comparison-empty])');
+            row.hidden = !applies || (!!priority && priority !== row.dataset.comparisonPriority);
+            if (!row.hidden) visible += 1;
+          });
+          matrixPanel.querySelectorAll("[data-comparison-column]").forEach(function (cell) {
+            cell.hidden = !!column && column !== cell.dataset.comparisonColumn;
+          });
+          matrixPanel.querySelector("[data-comparison-no-match]").hidden = visible !== 0;
+        });
+        matrixPanel.hidden = false;
+        matrixLink.textContent = comparison.title;
+        matrixLink.hidden = false;
+      }
       var decided = pack.decided || [], informed = pack.informed || [];
       document.getElementById("agreed-list").innerHTML = decided.map(function (d) { return "<li>" + fmt(d) + "</li>"; }).join("");
       document.getElementById("informed-list").innerHTML = informed.map(function (d) { return "<li>" + fmt(d) + "</li>"; }).join("");
@@ -921,7 +1028,10 @@
       function renderRecommendation(q) {
         var r = q.recommendation;
         if (!r) return "";
-        return ('<aside class="recommendation"><p class="recommendation-title">' + ui("Recommendation ")) + fmt(r.label) + '</p><p>' + fmt(r.reason) + ('</p><p class="recommendation-critique"><strong>' + ui("Review the recommendation") + '</strong> ') + fmt(r.selfCritique) + ('</p><button type="button" data-use-recommendation>' + ui("Use this recommendation") + '</button></aside>');
+        var action = displayLabel("Use recommendation");
+        return '<aside class="recommendation"><details><summary>' + esc(displayLabel("Recommendation")) + ' · ' + fmt(r.label) + '</summary>' +
+          '<p>' + fmt(r.reason) + '</p><p class="recommendation-critique"><strong>' + esc(displayLabel("Review the recommendation")) + '</strong> ' + fmt(r.selfCritique) + '</p>' +
+          '</details><button type="button" data-use-recommendation aria-label="' + esc(action + ' ' + plain(r.label)) + '">' + esc(action) + '</button></aside>';
       }
       function renderNote(q) {
         if (q.note === false) return "";
@@ -951,7 +1061,7 @@
         var node = svgNodes[box.getAttribute("data-svg-for")];
         if (node) box.appendChild(node);
       });
-      if (meta.map === true) {
+      if (meta.map === true && !matrixOnly) {
         if (meta.mapTitle) document.getElementById("map-title").textContent = meta.mapTitle;
         document.getElementById("map-flow").innerHTML = sections.map(function (s, i) {
           return (i ? '<span class="a" aria-hidden="true">→</span>' : "") + '<a class="n" href="#sec-' + esc(s.id) + '" data-map-sec="' + esc(s.id) + '"><span class="map-t">' + esc(s.id) + ". " + esc(s.title) + '</span><span class="map-c">0/' + bySection[s.id].length + "</span></a>";
@@ -959,11 +1069,11 @@
         document.getElementById("map").hidden = false;
       }
 
-      document.getElementById("foot").textContent = "Page ID " + pageId + " · revision " + revision + " · " + items.length +
-        ui(" items · Drafts stay in this browser.");
+      document.getElementById("foot").textContent = "Page ID " + pageId + " · revision " + revision +
+        (matrixOnly ? "" : " · " + items.length + ui(" items · Drafts stay in this browser."));
 
       // ---- TOC highlight ----
-      var tocLinks = Array.from(document.querySelectorAll("#toc a"));
+      var tocLinks = Array.from(document.querySelectorAll("#toc a:not([hidden])"));
       var targets = tocLinks.map(function (l) { return { link: l, target: document.getElementById(l.getAttribute("href").slice(1)) }; }).filter(function (t) { return t.target; });
       if ("IntersectionObserver" in window) {
         var obs = new IntersectionObserver(function (list) {
@@ -973,6 +1083,7 @@
       }
 
       // ---- answer state, local drafts and sharing ----
+      if (matrixOnly) return;
       var toolbar = page.querySelector("[data-answer-toolbar]");
       var entries = Array.from(page.querySelectorAll("[data-answer-question]"));
       var entryById = Object.create(null);

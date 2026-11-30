@@ -68,7 +68,17 @@ For conditional follow-ups use `input.followUps: [{id,when,label,type,required?,
 
 Recommendations are one-click fill actions. Their `answer` uses the type's normal value: a string for single choice/text/date/number/scale, an array for multiple choice, an object mapping item IDs to rank numbers for ordering, and `{rows:{rowId:{value,note}}}` for a matrix. For choice-other, use `{value:"__other__",other:"ข้อความ"}`; use an answer record with `value` and `followUps` when a recommendation activates a required follow-up. A recommendation needs a visible label, reason, and one-line `selfCritique`.
 
+Recommendations show their label and a short action button. The reader can expand the label to see the reason and critique. Supply page-specific wording in the pack's titles, questions, option labels, and priority labels. Use optional `meta.labels` to override visible page controls and accessibility labels by their English template keys, including `Priority`, `Column`, `All priorities`, `All columns`, `No matching rows.`, `Recommendation`, `Use recommendation`, `Review the recommendation`, and `Copy answers (Markdown)`. Values are plain text. Missing or blank overrides use the default from `meta.locale`.
+
 Legacy `options[]` and `rows[] + rowChoices[]` data are still read as single choice and matrix. New pages should use `input` so the answer type is explicit.
+
+## Comparison matrix
+
+Use optional `pack.comparisonMatrix` when the reader needs to scan how findings or decisions apply across repos, systems, or options before answering. Keep each cell label short. Put its evidence or reasoning in `detail`, which readers can expand in place. Set `question` to the ID of a related item to link the row to its answer controls.
+
+Define `title`, `rowLabel`, `columns` and `priorities` (each a list of `{id, label}`), and `rows`. List priorities from highest to lowest. Each row needs `label`, a `priority` ID, and `cells` keyed by column ID with `{label, detail?}` values. Add an optional `priorityReason` describing the user or delivery impact. Omit cells for unaffected columns. The matrix sorts rows by priority, preserves pack order within each level, and lets readers filter by priority or column. See [the example](examples/README.md#comparison-matrix).
+
+Keep answer choices in `items`. Use `input.type: "matrix"` for questions that need one answer per row. For a read-only matrix, set both `sections` and `items` to empty arrays. Comparison matrix filters and expanded details stay on the page while answers use the existing Markdown and JSON formats.
 
 ## Diagrams and evidence
 
