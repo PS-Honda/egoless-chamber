@@ -323,6 +323,52 @@ test('unbound review model displays setup guidance instead of an invocation', ()
   expect(result.cli_hint).not.toContain('--model ');
 });
 
+test('raw research ranks explicit light then cheap across available harnesses', () => {
+  const a = adapt('codex', ['codex', 'agy', 'opencode'], {
+    codex: { lead: 'parent-model', cheap: 'economy-model' },
+    agy: { mid: 'regular-model' },
+    opencode: { light: 'provider/light-model', cheap: 'provider/economy-model' },
+    grok: { light: 'unavailable-model' },
+  });
+  const local = join(root, 'research-models.toml');
+  writeFileSync(local, renderLocalModelsToml(a));
+  const research = JSON.parse(route('raw-research', true, { configPath: local }));
+  expect(research.primary).toMatchObject({ harness: 'opencode', model: 'provider/light-model', model_tier: 'light' });
+  expect(research.fallbacks.map(({ model }: { model: string }) => model)).toEqual(['economy-model', 'provider/economy-model']);
+  expect(research.cli_hint).toBe('opencode --model provider/light-model');
+});
+
+test('raw research asks the owner when only native defaults or mid and lead are present', () => {
+  const home = join(root, 'research-home');
+  const native = join(home, '.config', 'opencode', 'opencode.json');
+  const local = join(home, 'models.toml');
+  mkdirSync(dirname(native), { recursive: true });
+  writeFileSync(native, JSON.stringify({ model: 'provider/parent' }));
+  const runSetup = (...args: string[]) => Bun.spawnSync([
+    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--host', 'opencode',
+    '--available', 'opencode', '--json', '--home', home, '--out', local, ...args,
+  ]);
+  const runRoute = () => Bun.spawnSync([
+    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'route', 'raw_research', '--config', local, '--json',
+  ]);
+  expect(runSetup('--models', JSON.stringify({ opencode: { mid: 'provider/regular', lead: 'provider/parent' } })).exitCode).toBe(0);
+  const blocked = runRoute();
+  expect(blocked.exitCode).toBe(2);
+  expect(blocked.stdout.toString()).toBe('');
+  expect(blocked.stderr.toString()).toContain('Ask the owner which model to use before delegating');
+
+  const saved = Bun.TOML.parse(readFileSync(local, 'utf8')) as ReturnType<typeof adaptTierlist>;
+  saved.task_routing.raw_research.primary.model = 'provider/regular';
+  writeFileSync(local, renderLocalModelsToml(saved));
+  expect(runRoute().exitCode).toBe(2);
+
+  expect(runSetup('--models', JSON.stringify({ opencode: { cheap: 'provider/explicit-cheap' } })).exitCode).toBe(0);
+  expect(runSetup().exitCode).toBe(0);
+  expect(JSON.parse(runRoute().stdout.toString()).primary).toMatchObject({
+    harness: 'opencode', model: 'provider/explicit-cheap', model_tier: 'cheap',
+  });
+});
+
 test('agy host selects host-native-plus-heavy-lanes mode', () => {
   const a = adapt('agy', ['claude', 'codex', 'agy']);
   expect(a.host_mode).toBe('host-native-plus-heavy-lanes');

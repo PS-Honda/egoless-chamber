@@ -51,7 +51,7 @@ See the [evidence walkthrough](docs/EVIDENCE.md) for a report example, exit code
 
 | When you need to… | Skill | Plugin command |
 | --- | --- | --- |
-| Frame a change and agree on what success looks like | `ambient` | `/ego:amb` |
+| Draft and review a feature's Spec, flow, and acceptance criteria before implementation | `ambient` | `/ego:amb` |
 | Brief work, isolate it in worktrees, and integrate the result | `grounding` | `/ego:gnd` |
 | Reproduce a failure and verify a focused repair | `coring` | `/ego:cor` |
 | Get an independent review of a proposal or change | `pressuring` | `/ego:prs` |

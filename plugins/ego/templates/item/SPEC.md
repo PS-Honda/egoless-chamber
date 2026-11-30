@@ -6,7 +6,7 @@
 
 ## Behavior and interfaces
 
-<!-- Record the main flow, failure behavior, data and integration contracts. Link DDD.md where relevant. -->
+<!-- Record the main flow, failure behavior, data and integration contracts. For multi-step, stateful, or cross-component flows, add a small diagram or link the flow in DDD.md. -->
 
 ## Acceptance criteria
 

@@ -13,7 +13,7 @@ export const SUPPORTED_HARNESSES = ['claude', 'codex', 'agy', 'grok', 'kiro-cli'
 export const PROOF_ENVS = ['local-container', 'local-device', 'staging', 'custom'] as const;
 export type ProofEnv = (typeof PROOF_ENVS)[number];
 export type Tier = 'apex' | 'lead' | 'mid' | 'light' | 'cheap';
-export type Choice = { harness: string; model: string; effort: string };
+export type Choice = { harness: string; model: string; effort: string; model_tier?: Tier };
 export type ScopeDefinition = {
   tier: Tier;
   default_effort: string;
@@ -42,6 +42,7 @@ export type SetupOptions = {
   availableHarnesses: string[];
   modelCatalog?: ModelCatalog;
   savedModelCatalog?: ModelCatalog;
+  savedOpenCodeCheapConfirmed?: boolean;
   codeWorker?: string;
   savedCodeWorker?: string;
   proofEnv?: string;
@@ -57,6 +58,7 @@ export type Adapted = {
   available_harnesses: string[];
   context_policy: Record<string, number>;
   model_catalog: ModelCatalog;
+  opencode_cheap_confirmed?: true;
   task_routing: Record<string, Routing>;
 };
 
@@ -133,6 +135,30 @@ export function isUnboundModel(choice: Choice): boolean {
     ['apex', 'lead', 'mid', 'light', 'cheap'].includes(choice.model.slice(choice.harness.length + 1));
 }
 
+export function researchRoute(route: Routing, available: string[], catalog: ModelCatalog, openCodeCheapConfirmed = false): Routing {
+  const choices: Choice[] = [];
+  for (const tier of ['light', 'cheap'] as const) {
+    for (const harness of available) {
+      // Before this field existed, setup could infer cheap from the OpenCode session default.
+      if (harness === 'opencode' && tier === 'cheap' && !openCodeCheapConfirmed) continue;
+      const binding = catalog[harness]?.[tier];
+      const model = typeof binding === 'string' ? binding.trim() : '';
+      if (!model || !/^[a-z0-9][a-z0-9._:/-]*(?:\[1m\])?$/i.test(model)) continue;
+      if (harness === 'opencode' && !/^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9._:/-]*$/i.test(model)) continue;
+      const choice = { harness, model, effort: route.primary.effort, model_tier: tier };
+      if (!isUnboundModel(choice) && !choices.some(bound => bound.harness === harness && bound.model === model)) {
+        choices.push(choice);
+      }
+    }
+  }
+  const [primary, ...fallbacks] = choices;
+  return {
+    ...route,
+    primary: primary ?? { harness: route.primary.harness, model: `${route.primary.harness}:light`, effort: route.primary.effort },
+    fallbacks,
+  };
+}
+
 export function adaptTierlist(opts: SetupOptions): Adapted {
   const available = [...new Set(opts.availableHarnesses.map(h => h.trim()).filter(Boolean))];
   if (!available.length || available.some(h => !(SUPPORTED_HARNESSES as readonly string[]).includes(h))) {
@@ -152,6 +178,10 @@ export function adaptTierlist(opts: SetupOptions): Adapted {
     throw new Error(`Invalid proof environment: ${proofEnv}. Choose: ${PROOF_ENVS.join(', ')}.`);
   }
   const discovered = discoverLocalModels(home);
+  const openCodeCheapConfirmed = opts.modelCatalog?.opencode?.cheap ?? persona.model_catalog?.opencode?.cheap;
+  const confirmedCheap = openCodeCheapConfirmed === undefined
+    ? !!opts.savedOpenCodeCheapConfirmed && !!opts.savedModelCatalog?.opencode?.cheap
+    : typeof openCodeCheapConfirmed === 'string' && !!openCodeCheapConfirmed.trim();
   const catalog: ModelCatalog = { ...opts.savedModelCatalog };
   for (const harness of available) {
     catalog[harness] = {
@@ -226,6 +256,9 @@ export function adaptTierlist(opts: SetupOptions): Adapted {
     };
   }
 
+  if (taskRouting.raw_research) {
+    taskRouting.raw_research = researchRoute(taskRouting.raw_research, available, catalog, confirmedCheap);
+  }
   const implementer = taskRouting.code_standard?.primary;
   const review = taskRouting.blind_review;
   if (review && implementer && available.length >= 2) {
@@ -260,6 +293,7 @@ export function adaptTierlist(opts: SetupOptions): Adapted {
     available_harnesses: available,
     context_policy: { ...registry.context_policy, ...(persona.context_policy ?? {}) },
     model_catalog: catalog,
+    ...(confirmedCheap ? { opencode_cheap_confirmed: true } : {}),
     task_routing: taskRouting,
   };
 }
@@ -284,6 +318,7 @@ export function renderLocalModelsToml(adapted: Adapted): string {
     `host_mode = ${tomlValue(adapted.host_mode)}`,
     `proof_env = ${tomlValue(adapted.proof_env)}`,
     `available_harnesses = ${tomlValue(adapted.available_harnesses)}`,
+    ...(adapted.opencode_cheap_confirmed ? ['opencode_cheap_confirmed = true'] : []),
     `\n[context_policy]`,
     ...Object.entries(adapted.context_policy).map(([key, value]) => `${key} = ${tomlValue(value)}`),
     `\n[model_catalog]`,
@@ -320,11 +355,13 @@ export async function setup(options: {
   let codeWorker = options.codeWorker;
   let savedCodeWorker: string | undefined;
   let savedModelCatalog: ModelCatalog | undefined;
+  let savedOpenCodeCheapConfirmed: boolean | undefined;
   if (existsSync(out)) {
     try {
-      const existing = Bun.TOML.parse(readFileSync(out, 'utf8')) as { code_standard_harness?: unknown; model_catalog?: ModelCatalog };
+      const existing = Bun.TOML.parse(readFileSync(out, 'utf8')) as Partial<Adapted>;
       if (typeof existing.code_standard_harness === 'string') savedCodeWorker = existing.code_standard_harness;
       savedModelCatalog = existing.model_catalog;
+      savedOpenCodeCheapConfirmed = existing.opencode_cheap_confirmed === true;
     } catch {
       // Setup can replace an older or invalid generated routing file.
     }
@@ -379,6 +416,7 @@ export async function setup(options: {
     availableHarnesses: available.split(','),
     modelCatalog,
     savedModelCatalog,
+    savedOpenCodeCheapConfirmed,
     codeWorker,
     savedCodeWorker,
     proofEnv,
