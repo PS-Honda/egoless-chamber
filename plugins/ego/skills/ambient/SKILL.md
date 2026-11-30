@@ -22,7 +22,7 @@ description: Research, frame, and design a scoped change with traceable acceptan
 | Work | Start with |
 | --- | --- |
 | Small, reversible bug | Reproduce the symptom, fix it, run a targeted check, and link its result. |
-| Feature spanning multiple components | Lock acceptance criteria, split the work, integrate it, and exercise the delivered flow. |
+| Feature or change spanning multiple components | Draft the ledger contract and review it before handing off implementation. |
 | Work with security or data-integrity risk | Add a fresh review before implementation, plan recovery, and obtain independent proof. |
 
 ## Research before questions
@@ -31,6 +31,7 @@ description: Research, frame, and design a scoped change with traceable acceptan
 - Use divide and conquer when several uncertainties could change the conclusion. Break the problem into smaller questions until you can answer each with evidence. Resolve dependencies first, then check that the combined findings answer the original question.
 - Answer factual questions from existing code and tests, the project knowledge base, or authoritative external sources and real examples. Check actual behavior when it can resolve uncertainty.
 - When useful and authorized, delegate bounded read-only research. Ask the agent for its recommended answer, evidence, and any uncertainty that could change it.
+- Before delegating, run `ego route raw_research --json`. Explicitly select and verify a bound `light` or `cheap` model on an available harness. If no eligible binding can be verified or the dispatch cannot pin that model, ask the owner which model to use and wait before dispatching. Never rely on the parent session's default model.
 - Distinguish observations, assumptions, and decisions. Record only the evidence, constraints, and unknowns that affect the plan.
 
 ## Adaptive framing
@@ -46,16 +47,16 @@ description: Research, frame, and design a scoped change with traceable acceptan
 - Optionally run a tiny isolated spike to test a risky assumption.
 - Keep a spike disposable and omit edge-case coverage.
 
-## Draft then publish
+## Draft, review, then hand off
 
-- During framing write lean technical notes and grilling tasks only.
-- Publish stakeholder material once the scope and decisions are solid.
+- For a feature or multi-component change, write a draft in the resolved ledger before starting implementation. Use `ego item new` or `ego item scaffold` to create missing templates.
+- Fill `SPEC.md` with scope, proposed behavior, and observable acceptance criteria, and `TASKS.md` with the work and dependencies. Add `DDD.md` for meaningful domain rules or component boundaries. Use the Biz and QA templates when stakeholders need those views.
+- Show the proposed flow in the Spec or DDD when it has multiple steps, state transitions, or component handoffs. Use a small Mermaid flowchart, sequence diagram, or readable text flow. Include the main path and consequential failure or approval branches.
+- Link the draft and its flow in the review handoff. Summarize the decisions and open questions and ask for approval to implement this version, unless the owner explicitly delegated approval of the framing contract. Wait for required decisions and any risk-tier review before locking the criteria and starting implementation. A conversation or scaffold alone does not satisfy this handoff.
+- Keep the lightweight bug path and explicitly scoped disposable spikes separate from this feature handoff.
 - Serve primary readers: PM, BA/BD, Senior Dev, Mid/Junior Dev, and QA.
 - Include PO, UX/UI Designer, C-Level, and Tech Lead as needed.
-- Create an AI Execution Ledger with locked scope, status, and tasks.
-- Start with `ego item new` or run `ego item scaffold` for an existing item. Fill the DDD, Spec, Tasks, Biz, and QA templates that the work needs.
-- Use Biz, Tasks, and QA when stakeholders need a shared record of outcomes, work, and verification.
-- Use DDD-Lite and Tech Design when the change introduces meaningful domain rules or component boundaries.
+- Record the locked scope, approval or delegated review disposition, and next action in the ledger.
 - Describe bounded contexts, shared language, invariants, and replaceable seams.
 - Favor simple layers and room to evolve future capabilities cleanly.
 - Avoid speculative abstractions, flags, and gold-plating.

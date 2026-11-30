@@ -24,6 +24,8 @@ The repository defines [14 work scopes and five capability tiers](../registry/sc
 
 With multiple harnesses, setup can separate `blind_review` from `code_standard` and prefers a different bound model ID. Check the actual reviewer and implementer when independence matters. Route hints describe the configured choices. They do not attest to which agent ran.
 
+`ego route raw_research --json` lists explicit `light` and `cheap` bindings across available harnesses, with each choice's `model_tier`. The orchestrator pins one eligible model when dispatching and asks the owner if it cannot pin one. Set `opencode.cheap` via `ego setup --models` or the persona model catalog and run setup with OpenCode in `--available` to confirm the exact model ID for research. Its confirmation survives temporarily removing OpenCode from `--available` while the saved binding still matches that ID.
+
 `--code-worker <harness>` selects the primary harness for `code_standard`. The harness must be in `--available` and have a `mid` model binding. For OpenCode, use the full `provider/model` ID reported by `opencode models`. Setup retains the choice on later runs and routes automatically while the selected worker is unavailable. `--code-worker auto` clears the saved choice.
 
 For example, after connecting Alibaba Cloud directly in OpenCode, substitute your provider ID in this model catalog and run setup from the checkout.

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { projectRoot } from './doctor';
 import { defaultModelsLocalPath } from './persona';
-import { isUnboundModel, loadScopesRegistry, type Choice, type Routing } from './setup';
+import { isUnboundModel, loadScopesRegistry, researchRoute, type Adapted, type Choice, type Routing } from './setup';
 
 export type RouteOptions = {
   abstract?: boolean;
@@ -23,8 +23,15 @@ export function routes(options: RouteOptions = {}): Record<string, Routing> {
   if (!options.abstract) {
     for (const path of candidates) {
       if (existsSync(path)) {
-        const parsed = Bun.TOML.parse(readFileSync(path, 'utf8')) as { task_routing?: Record<string, Routing> };
-        if (parsed.task_routing) return parsed.task_routing;
+        const parsed = Bun.TOML.parse(readFileSync(path, 'utf8')) as Partial<Adapted>;
+        if (parsed.task_routing) {
+          const research = parsed.task_routing.raw_research;
+          if (research) {
+            const available = parsed.available_harnesses ?? [research.primary, ...research.fallbacks].map(choice => choice.harness);
+            parsed.task_routing.raw_research = researchRoute(research, available, parsed.model_catalog ?? {}, parsed.opencode_confirmed_cheap_model);
+          }
+          return parsed.task_routing;
+        }
       }
     }
   }
@@ -43,12 +50,15 @@ export function routes(options: RouteOptions = {}): Record<string, Routing> {
   return out;
 }
 
-const format = (c: Choice) => `${c.harness} ${c.model}${c.effort ? ` (${c.effort})` : ''}`;
+const format = (c: Choice) => `${c.harness} ${c.model}${c.model_tier ? ` [${c.model_tier}]` : ''}${c.effort ? ` (${c.effort})` : ''}`;
 
 export function route(name: string, json = false, options: RouteOptions = {}): string {
   const normalized = name.replaceAll('-', '_');
   const item = routes(options)[normalized];
   if (!item) throw new Error(`Unknown scope: ${name}`);
+  if (normalized === 'raw_research' && !options.abstract && !item.primary.model_tier) {
+    throw new Error('No bound light or cheap model for raw_research. Ask the owner which model to use before delegating.');
+  }
 
   const cliHint = routeHint(item.primary);
   const result = { scope: normalized, ...item, cli_hint: cliHint };
