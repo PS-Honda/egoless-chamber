@@ -21,7 +21,7 @@ The name comes from Gerald Weinberg's idea of egoless programming. Review the wo
 
 ## Try the CLI
 
-You need [Bun](https://bun.sh/) 1.3 or newer and Git. Use Bun 1.3.8 or newer for `ego ship-check`. You can inspect the CLI and create a ledger item before configuring an agent.
+You need [Bun](https://bun.sh/) 1.3 or newer and Git. Use Bun 1.3.8 or newer for `ego ship-check`, `ego item review`, and the `seal` hook. You can inspect the CLI and create a ledger item before configuring an agent.
 
 ```bash
 git clone https://github.com/PS-Honda/egoless-chamber.git

@@ -1,27 +1,22 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { activeReport } from '../../cli/lib/active-item';
+import { deliveryEvidenceLines } from '../../cli/lib/report-markdown';
 
 export function evaluateEvidence(path: string): string | null {
   const report = existsSync(path) && statSync(path).isDirectory() ? join(path, 'REPORT.md') : path;
   if (!existsSync(report)) return 'REPORT.md is missing.';
-  const text = readFileSync(report, 'utf8');
+  const deliveryLines = deliveryEvidenceLines(readFileSync(report, 'utf8'));
   if (
-    !text
-      .split(/\r?\n/)
-      .some(
-        line =>
-          /\b(?:PASS|FAIL|N\/A)\b/i.test(line) &&
-          /(?:`[^`]+`|\b(?:bun|git|npm|curl|python|node|docker|pytest|go|cargo)\s+\S+)/i.test(line)
-      )
+    !deliveryLines.some(
+      line =>
+        /\b(?:PASS|FAIL|N\/A)\b/i.test(line) &&
+        /(?:`[^`]+`|\b(?:bun|git|npm|curl|python|node|docker|pytest|go|cargo)\s+\S+)/i.test(line)
+    )
   ) {
     return 'REPORT.md needs a command and PASS, FAIL, or N/A evidence on one line.';
   }
-  if (
-    text
-      .split(/\r?\n/)
-      .some(line => /\bINCOMPLETE\b/i.test(line) && !/\b(?:because|reason|blocked|due to)\b\s*[:\-]?\s*\S+/i.test(line))
-  ) {
+  if (deliveryLines.some(line => /\bINCOMPLETE\b/i.test(line) && !/\b(?:because|reason|blocked|due to)\b\s*[:\-]?\s*\S+/i.test(line))) {
     return 'INCOMPLETE requires a reason.';
   }
   return null;

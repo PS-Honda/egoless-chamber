@@ -12,6 +12,7 @@ import { tierlist, route } from './lib/route';
 import { shipCheck } from './lib/ship-check';
 import { setup } from './lib/setup';
 import { buildPlugin } from './lib/build-plugin';
+import { recordReviewSummary } from './lib/review-summary';
 import { closeLane, openLane } from './lib/lane';
 import { configureTracker, linkIssue, trackerStatus, checkJira, createJiraIssue, commentOnItem } from './lib/tracker';
 
@@ -36,6 +37,7 @@ try {
     console.log('Optional setup tools: --codebase-search skip|guide|install (default: skip)');
     console.log('Optional setup rules and worker: --global-instructions on|off | --code-worker auto|<harness>');
     console.log('Skill sync mode: --skills auto|link|skip (default: auto)');
+    console.log('Item review summary: ego item review <slug> --summary-file <json>');
     console.log('Lane cleanup: setup --lane-auto-clean on|off | lane open <branch> --worktree <path> | lane close <branch> --landed <commit>');
   } else if (command === 'doctor') {
     console.log(doctor(option('--home')).join('\n'));
@@ -93,6 +95,10 @@ try {
   } else if (command === 'item' && sub === 'scaffold' && value && !value.startsWith('--')) {
     const files = scaffoldItem(value, workspace);
     console.log(files.length ? 'Created ' + files.join(', ') : 'All item templates are already present.');
+  } else if (command === 'item' && sub === 'review' && value && !value.startsWith('--')) {
+    const summary = option('--summary-file');
+    if (!summary) throw new Error('item review requires --summary-file <json>.');
+    console.log(recordReviewSummary(value, JSON.parse(readFileSync(summary, 'utf8').replace(/^\uFEFF/, '')), workspace));
   } else if (command === 'item' && (sub === 'activate' || sub === 'deactivate')) {
     const cwd = process.cwd();
     const gitDir = worktreeGitDir(cwd);

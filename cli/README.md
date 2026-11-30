@@ -14,6 +14,8 @@ Run `bun run cli/ego.ts --help` (or `ego --help`). `bun run doctor`, `bun run sy
 - `workspace storage <external|repo>` chooses storage. `external` is the default. `repo` uses `.ego-ledger/` in the current checkout and an allowlist in `.ego-ledger/.gitignore` so teammates receive handoff Markdown through Git. Switching leaves existing files in place.
 - `item new <feat|bug|improve|spike> <slug> [--repo name] [--root dir]` creates an item and compacts completed status entries. Features get the full template set. Other types start with Spec, Tasks, and QA.
 - `item scaffold <slug> [--repo name] [--root dir]` creates missing templates in an existing item.
+
+- `item review <slug> --summary-file <json> [--repo name] [--root dir]` replaces the item's PR and security summary. The input uses `pr` (`approved`, `changes requested`, or `not assessed`), `security` (`no findings`, `changes requested`, or `not assessed`), and string arrays `reviewed`, `open`, and `evidence`.
 - `item activate <slug> [--repo name] [--root dir]` binds the current Git worktree to the item's report. Run `item deactivate` from that worktree to clear it.
 - `memory list|audit|triage-html|apply|promote|sync` manages shared memory; `apply`, `promote`, and `sync` require `--apply` to mutate state.
 - `ship-check <item> [--repo name] [--root dir] [--env local|local-container|local-device|staging|real|custom] [--locale en|th] [--dry-run]` validates cited evidence and writes delivery reports with `self-declared` provenance. Exit 0 means all criteria have a proven classification. Exit 1 means a failed or incomplete row, exit 2 means an error, and exit 3 means test-only coverage. Dry runs write no reports and return 0 after a successful preview.

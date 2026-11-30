@@ -24,6 +24,7 @@ test('initializes workspace and creates all item types', () => {
     for (const name of ['SPEC.md', 'TASKS.md', 'REPORT.md', 'evidence']) {
       expect(existsSync(join(item, name))).toBe(true);
     }
+    expect(readFileSync(join(item, 'REPORT.md'), 'utf8')).toContain('## PR & Security Review');
   }
 });
 
@@ -45,15 +46,56 @@ test('item templates scaffold new and existing items without overwriting authore
   expect(readFileSync(join(item, 'QA.md'), 'utf8')).toContain('Verification cases');
   expect(readFileSync(join(item, 'TASKS.md'), 'utf8')).toContain('Depends on');
   const realSpec = '# Existing spec\n\n## Acceptance criteria\n- User sees the record.\n';
+  const realReport = '# Existing report\n\n- `bun test` PASS\n';
   writeFileSync(join(item, 'SPEC.md'), realSpec);
+  writeFileSync(join(item, 'REPORT.md'), realReport);
   rmSync(join(item, 'DDD.md'));
   expect(scaffoldItem('templated-change', { repo: 'template-repo', root })).toEqual(['DDD.md']);
   expect(scaffoldItem('templated-change', { repo: 'template-repo', root })).toEqual([]);
   expect(readFileSync(join(item, 'SPEC.md'), 'utf8')).toBe(realSpec);
+  expect(readFileSync(join(item, 'REPORT.md'), 'utf8')).toBe(realReport);
   const small = newItem('bug', 'small-fix', 'template-repo', root);
   expect(existsSync(join(small, 'BIZ.md'))).toBe(false);
   expect(existsSync(join(small, 'QA.md'))).toBe(true);
   expect(scaffoldItem('small-fix', { repo: 'template-repo', root })).toEqual(['BIZ.md', 'DDD.md']);
+});
+
+test('item review replaces old summaries and preserves delivery across Markdown section styles', () => {
+  const item = newItem('improve', 'review-report', 'review-repo', root);
+  const report = join(item, 'REPORT.md');
+  const input = join(root, 'review-summary.json');
+  const run = (summary: object) => {
+    writeFileSync(input, JSON.stringify(summary));
+    return Bun.spawnSync([process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'item', 'review', 'review-report',
+      '--repo', 'review-repo', '--root', root, '--summary-file', input]);
+  };
+  const before = '# Report\r\n\r\n- `bun test` PASS\r\n\r\n';
+  const delivery = 'Delivery\r\nchecks\r\n------\r\n\r\n- `bun run smoke` PASS\r\n\r\n';
+  const trailing = '## Notes\r\n\r\nKeep this note.\r\n';
+  writeFileSync(report, before + '## PR &amp; Security Review\r\n\r\n<!--\r\n## Fake boundary\r\n-->\r\n\r\nOld findings.\r\n\r\n' +
+    delivery + 'PR & Security Review\r\n--------------------\r\n\r\nDuplicate old summary.\r\n\r\n' + trailing);
+  expect(run({ pr: 'changes requested', security: 'no findings', reviewed: ['service#11 at old-head'],
+    open: ['OLD-42'], evidence: ['evidence/round-1.log'] }).exitCode).toBe(0);
+  expect(readFileSync(report, 'utf8')).toContain('OLD-42');
+
+  const latest = { pr: 'approved', security: 'no findings', reviewed: ['service#11 at new-head'],
+    open: [], evidence: ['evidence/round-2.log'] };
+  expect(run(latest).exitCode).toBe(0);
+  const after = readFileSync(report, 'utf8');
+  expect(after.match(/^## PR & Security Review$/gm)).toHaveLength(1);
+  expect(after).not.toMatch(/OLD-42|old-head|Old findings|Duplicate old summary|round-1/);
+  expect(after).toContain('new-head');
+  expect(after).toContain('evidence/round-2.log');
+  expect(after.startsWith(before)).toBe(true);
+  expect(after.endsWith(delivery + trailing)).toBe(true);
+  expect(run(latest).exitCode).toBe(0);
+  expect(readFileSync(report, 'utf8')).toBe(after);
+
+  expect(run({ ...latest, reviewed: ['head\n## Delivery results'] }).exitCode).toBe(2);
+  expect(readFileSync(report, 'utf8')).toBe(after);
+  writeFileSync(report, before + delivery + trailing);
+  expect(run(latest).exitCode).toBe(0);
+  expect(readFileSync(report, 'utf8')).toContain(trailing + '\r\n## PR & Security Review');
 });
 
 test('sync defaults to a no-write preview', () => {
