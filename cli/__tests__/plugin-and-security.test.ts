@@ -11,7 +11,7 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
   try {
     const source = join(temp, 'build-source');
     mkdirSync(join(source, 'cli', 'lib'), { recursive: true });
-    for (const path of ['hooks', 'kernel', 'skills', 'templates', 'package.json', 'cli/lib/persona.ts', 'cli/lib/active-item.ts', 'cli/lib/workspace-resolver.ts']) {
+    for (const path of ['hooks', 'kernel', 'skills', 'templates', 'package.json', 'cli/lib']) {
       cpSync(join(projectRoot, path), join(source, path), { recursive: true });
     }
     const summary = buildPlugin({ root: source });
@@ -59,6 +59,8 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
     writeFileSync(join(cwd, 'REPORT.md'), '# Evidence pending');
     expect(run('seal', { cwd }).status).toBe(2);
     expect(run('seal', { cwd, stop_hook_active: true }).status).toBe(0);
+    writeFileSync(join(cwd, 'REPORT.md'), '## PR & Security Review\n\n<!--\n## Delivery results\n-->\n\n- PR: PASS at `a3f894`\n');
+    expect(run('seal', { cwd }).status).toBe(2);
     writeFileSync(join(cwd, 'REPORT.md'), '- bun test PASS\n');
     expect(run('seal', { cwd }).status).toBe(0);
     const agyStart = run('bearing', { workspacePaths: [cwd] }, '--agy');
