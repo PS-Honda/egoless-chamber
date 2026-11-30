@@ -24,6 +24,7 @@ test('initializes workspace and creates all item types', () => {
     for (const name of ['SPEC.md', 'TASKS.md', 'REPORT.md', 'evidence']) {
       expect(existsSync(join(item, name))).toBe(true);
     }
+    expect(readFileSync(join(item, 'REPORT.md'), 'utf8')).toContain('## PR & Security Review');
   }
 });
 
@@ -45,11 +46,14 @@ test('item templates scaffold new and existing items without overwriting authore
   expect(readFileSync(join(item, 'QA.md'), 'utf8')).toContain('Verification cases');
   expect(readFileSync(join(item, 'TASKS.md'), 'utf8')).toContain('Depends on');
   const realSpec = '# Existing spec\n\n## Acceptance criteria\n- User sees the record.\n';
+  const realReport = '# Existing report\n\n- `bun test` PASS\n';
   writeFileSync(join(item, 'SPEC.md'), realSpec);
+  writeFileSync(join(item, 'REPORT.md'), realReport);
   rmSync(join(item, 'DDD.md'));
   expect(scaffoldItem('templated-change', { repo: 'template-repo', root })).toEqual(['DDD.md']);
   expect(scaffoldItem('templated-change', { repo: 'template-repo', root })).toEqual([]);
   expect(readFileSync(join(item, 'SPEC.md'), 'utf8')).toBe(realSpec);
+  expect(readFileSync(join(item, 'REPORT.md'), 'utf8')).toBe(realReport);
   const small = newItem('bug', 'small-fix', 'template-repo', root);
   expect(existsSync(join(small, 'BIZ.md'))).toBe(false);
   expect(existsSync(join(small, 'QA.md'))).toBe(true);

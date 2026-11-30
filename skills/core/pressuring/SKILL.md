@@ -30,7 +30,7 @@ description: Review a proposed contract or delivered change in an independent co
 ## Post-batch standards axis
 
 - Review the combined batch after integration and the required suite.
-- Brief the fresh reviewer with exactly three inputs: the combined diff identified by full base and head commit IDs, the locked `SPEC.md`, and raw outputs from the checks on that head. Give the reviewer access to inspect the pinned source and applicable repository standards.
+- Brief the fresh reviewer with exactly three inputs: the combined diff pinned by full base and head commit IDs for each reviewed changeset, the locked `SPEC.md`, and raw check outputs on those heads. Give the reviewer access to inspect the pinned source and applicable repository standards.
 - Record the reviewed head with both verdicts. After a fix changes the head, recheck the affected scope using the updated pinned diff, locked spec, and raw evidence for the new head.
 - Check applicable engineering and repository standards.
 - Inspect boundaries, error handling, idempotence, and recovery.
@@ -64,5 +64,6 @@ description: Review a proposed contract or delivered change in an independent co
 - Return findings to the lead for resolution and recheck affected changes.
 - Record a no-findings result only for the reviewed scope.
 - For Tier 2–3, record separate PR and security verdicts with reviewed scope and any skipped checks.
+- After each Tier 2–3 post-batch review, update the resolved ledger item's `REPORT.md` under `## PR & Security Review`. Add the section if missing and replace its contents each round. Keep the two latest verdicts, reviewed PR or commit range, open blocker or decision IDs, and evidence links. Use one report per item across repo layouts. Qualify refs by repo for cross-repo changes or link to the pinned diff list for a large batch. Keep detailed findings and prior rounds in PR threads or item evidence.
 - State missing evidence and remaining limits explicitly.
 - Do not call work Proven; independent runtime proof belongs to `crystallized`.

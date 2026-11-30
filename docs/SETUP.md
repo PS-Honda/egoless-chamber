@@ -85,6 +85,8 @@ To share ledger Markdown with the team, run `ego workspace storage repo` followe
 
 Repo mode shares `STATUS.md`, `SUMMARY.md`, and each item's `SPEC.md`, `TASKS.md`, `QA.md`, `BIZ.md`, `DDD.md`, and `REPORT.md`. Use `REPORT.md` for the outcome, tested revision, repeatable checks, and links the team can open. Keep screenshots, logs, `proof-report.json`, generated reports, tracker metadata, and private archives outside Git. The ledger's `.gitignore` travels with the Markdown and excludes these files in every clone. Build outputs stored separately use their existing locations.
 
+For Tier 2–3, `pressuring` updates the latest PR and security verdicts in the item's `REPORT.md`. Use the reviewed PR or commit range and link to the pinned diff list for larger batches. A single repo, a monorepo, and a cross-repo workspace each use one report per item. `seal` checks delivery evidence outside the review section.
+
 Run `ego workspace storage external` to switch back. Neither command migrates existing files. Re-activate an item if it should use the newly selected ledger. `--repo <name>` or `--root <dir>` opens an external ledger for a single command.
 
 For work spanning independent repos, use external storage in each participating repo and opt in to one named workspace. Repos in the same parent folder keep their own workspaces until selected. Run `ego workspace clear` before changing a repo with a named workspace to repo storage.

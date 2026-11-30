@@ -110,6 +110,17 @@ test('seal checks command, result, and incomplete reason', () => {
   expect(evaluateEvidence(file)).toBeNull();
 });
 
+test('seal treats PR and security verdicts as distinct from delivery evidence', () => {
+  const file = join(root, 'review-report.md');
+  const review = '## PR & Security Review\r\n- PR: PASS at `a3f894`\r\n### Security verdict\r\n- INCOMPLETE\r\n';
+  writeFileSync(file, '# Report\r\n\r\n' + review);
+  expect(evaluateEvidence(file)).toContain('needs a command');
+  writeFileSync(file, '# Report\r\n\r\n' + review + '\r\n## Delivery results\r\n- `bun test` PASS\r\n');
+  expect(evaluateEvidence(file)).toBeNull();
+  writeFileSync(file, '# Report\n```markdown\n## PR & Security Review\n```\n- `bun test` PASS\n');
+  expect(evaluateEvidence(file)).toBeNull();
+});
+
 test('bearing includes existing memory and uses portable default root', () => {
   const home = join(root, 'home');
   mkdirSync(join(home, '.agents', 'projects', 'repo', 'memory'), { recursive: true });

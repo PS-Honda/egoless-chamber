@@ -4,7 +4,7 @@ import { defaultWorkspaceRoot, repoRoot } from './persona';
 import { resolveWorkspace, safeName } from './workspace-resolver';
 
 export const defaultRoot = defaultWorkspaceRoot();
-export const ITEM_TEMPLATES = ['BIZ.md', 'DDD.md', 'SPEC.md', 'TASKS.md', 'QA.md'];
+export const ITEM_TEMPLATES = ['BIZ.md', 'DDD.md', 'SPEC.md', 'TASKS.md', 'QA.md', 'REPORT.md'];
 const itemTypes = ['feat', 'bug', 'improve', 'spike'];
 const typePrefix = /^(feat|bug|improve|spike)-/;
 
@@ -43,7 +43,6 @@ function scaffold(dir: string, name: string, templates = ITEM_TEMPLATES): string
     file,
     content: readFileSync(join(repoRoot, 'templates', 'item', file), 'utf8').replaceAll('{{item}}', name),
   }));
-  documents.push({ file: 'REPORT.md', content: '# Report\n\nINCOMPLETE: reason pending\n' });
   mkdirSync(join(dir, 'evidence'), { recursive: true });
   return documents.filter(({ file, content }) => writeMissing(join(dir, file), content)).map(({ file }) => file);
 }
@@ -97,7 +96,7 @@ export function newItem(
   }
 
   mkdirSync(item);
-  scaffold(item, name, type === 'feat' ? ITEM_TEMPLATES : ['SPEC.md', 'TASKS.md', 'QA.md']);
+  scaffold(item, name, type === 'feat' ? ITEM_TEMPLATES : ['SPEC.md', 'TASKS.md', 'QA.md', 'REPORT.md']);
   if (archived.length) {
     writeFileSync(join(dir, 'SUMMARY.md'), readFileSync(join(dir, 'SUMMARY.md'), 'utf8') + `\n${archived.join('\n')}\n`);
   }

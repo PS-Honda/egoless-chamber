@@ -50,6 +50,7 @@ test('monorepo and linked worktree use the primary ledger from CLI and bearing',
   expect(output(hook('bearing', linked))).toBe(`STATUS: ${join(dir, 'STATUS.md')}`);
   expect(JSON.parse(output(ego(linked, 'tracker', 'status', 'shared')))).toEqual({ mode: 'local', item: 'feat-shared' });
   expect(output(ego(linked, 'item', 'activate', 'shared'))).toBe('Active item: feat-shared');
+  expect(readFileSync(join(item, 'REPORT.md'), 'utf8')).toContain('## PR & Security Review');
   expect(hook('seal', linked).status).toBe(2);
   expect(hook('seal', primary).status).toBe(0);
   writeFileSync(join(item, 'REPORT.md'), '- bun test PASS\n');
@@ -73,9 +74,18 @@ test('repo-local selections share a named workspace without inferring membership
   output(ego(parent, 'workspace', 'init', 'service-team'));
   output(ego(api, 'workspace', 'use', 'service-team'));
   output(ego(web, 'workspace', 'use', 'service-team'));
-  expect(output(ego(api, 'item', 'new', 'feat', 'cross-repo'))).toBe(join(shared, 'items', 'feat-cross-repo'));
+  const item = join(shared, 'items', 'feat-cross-repo');
+  expect(output(ego(api, 'item', 'new', 'feat', 'cross-repo'))).toBe(item);
   expect(JSON.parse(output(ego(web, 'tracker', 'status', 'cross-repo'))).item).toBe('feat-cross-repo');
   expect(JSON.parse(output(ego(parent, 'tracker', 'status', 'cross-repo', '--repo', 'service-team'))).item).toBe('feat-cross-repo');
+  const report = join(item, 'REPORT.md');
+  expect(readFileSync(report, 'utf8')).toContain('## PR & Security Review');
+  for (const repo of [api, web]) {
+    expect(output(ego(repo, 'item', 'activate', 'cross-repo'))).toBe('Active item: feat-cross-repo');
+    expect(hook('seal', repo).status).toBe(2);
+  }
+  writeFileSync(report, '# Report\n\n- `bun test` PASS\n\n## PR & Security Review\n\n- PR: reviewed `service-api#12` and `service-web#4`\n');
+  for (const repo of [api, web]) expect(output(hook('seal', repo))).toBe('{}');
   const agy = JSON.parse(output(hook('bearing', web, '--agy')));
   expect(agy.injectSteps[0].systemMessage.systemMessage).toBe(`STATUS: ${join(shared, 'STATUS.md')}`);
   expect(output(hook('bearing', parent, '--repo', 'service-team'))).toBe(`STATUS: ${join(shared, 'STATUS.md')}`);

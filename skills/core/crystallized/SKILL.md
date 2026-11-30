@@ -15,6 +15,7 @@ description: Separate tested completion from independent system proof and produc
 - For each executed check, record the expected and observed result, environment, tested revision or build ID, command or run ID, raw output, and limitations.
 - Never fabricate a result or label an unrun check as passed.
 - Keep raw evidence in the ledger outside Git. In repo storage, use `REPORT.md` for the findings, tested revision, repeatable checks, and links the team can access.
+- Preserve the item's `## PR & Security Review` section when updating delivery results.
 
 ## Completed
 
