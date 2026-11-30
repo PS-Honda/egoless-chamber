@@ -119,6 +119,12 @@ test('seal treats PR and security verdicts as distinct from delivery evidence', 
   expect(evaluateEvidence(file)).toBeNull();
   writeFileSync(file, '# Report\n```markdown\n## PR & Security Review\n```\n- `bun test` PASS\n');
   expect(evaluateEvidence(file)).toBeNull();
+  writeFileSync(file, '# Report\n\n## PR &amp; Security Review\n\n<!--\n## Delivery results\n-->\n\n- PR: PASS at `a3f894`\n');
+  expect(evaluateEvidence(file)).toContain('needs a command');
+  writeFileSync(file, '# Report\n\n' + review + '\nDelivery results\n----------------\n\n- `bun test` PASS\n');
+  expect(evaluateEvidence(file)).toBeNull();
+  writeFileSync(file, '# Report\n\n- `bun test`\n  - PASS\n');
+  expect(evaluateEvidence(file)).toContain('needs a command');
 });
 
 test('bearing includes existing memory and uses portable default root', () => {
