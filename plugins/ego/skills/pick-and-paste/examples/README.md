@@ -21,3 +21,35 @@ Every question has `id`, `section`, `title`, `story[]`, `ask`, `use`, and `input
 For `multiple`, `min` and `max` count selected values. Follow-ups are shown only for the matching `when` value; their `type` is `text-short` or `text-long`. Matrix rows keep their own choice and optional note. The separate `note` field belongs to the whole question.
 
 Recommendation answer examples: `"a"` for single choice, `["mail","chat"]` for multiple, `"2027-06-01"` for date, `{"cost":"1","time":"2"}` for ordering, and `{rows:{"branch-a":{value:"approve",note:""} }}` for matrix. For choice-other use `{value:"__other__",other:"ข้อความ"}`. To fill a required conditional follow-up, use `{value:"depends",followUps:{"depends-why":"เงื่อนไข"}}`. The scale, number and text types use a string value. Ordering uses accessible up/down buttons while retaining the rank map for drafts and JSON. Add `?selftest=1` to click and check all recommendations (this changes the local draft). For all choices include useful `pros`, `cons` and `consequence` text; explain context and why the decision matters in `story[]`.
+
+## Comparison matrix
+
+Add this field alongside `meta`, `sections`, and `items`. The priority list determines display order. The `question` value links to an item ID in the same pack.
+
+```json
+{
+  "comparisonMatrix": {
+    "title": "ผลรีวิวตามระบบ",
+    "rowLabel": "เรื่อง",
+    "columns": [{"id": "api", "label": "API"}, {"id": "web", "label": "Web"}],
+    "priorities": [{"id": "blocker", "label": "Blocker"}, {"id": "follow-up", "label": "Follow-up"}],
+    "rows": [
+      {
+        "label": "ผลของการ deploy ต่างเวอร์ชัน",
+        "priority": "blocker",
+        "priorityReason": "ผู้ใช้เวอร์ชันเดิมเปิดรายการไม่ได้",
+        "cells": {
+          "api": {"label": "เปลี่ยนรูปแบบข้อมูล", "detail": "Response เปลี่ยนจาก array เป็น object"},
+          "web": {"label": "ต้องอ่านได้ทั้งสองรูปแบบ"}
+        },
+        "question": "rollout-order"
+      },
+      {
+        "label": "ข้อความยืนยันอ่านยาก",
+        "priority": "follow-up",
+        "cells": {"web": {"label": "ปรับข้อความ"}}
+      }
+    ]
+  }
+}
+```

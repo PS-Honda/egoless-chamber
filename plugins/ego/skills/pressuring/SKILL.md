@@ -68,3 +68,11 @@ description: Review a proposed contract or delivered change in an independent co
 - The command replaces the item's `## PR & Security Review` section. Keep prior rounds and detailed findings in PR threads or item evidence. If the command fails, report the failure and leave the report for retry.
 - State missing evidence and remaining limits explicitly.
 - Do not call work Proven; independent runtime proof belongs to `crystallized`.
+
+## Cross-repo review matrix
+
+- When readers need to compare findings across multiple repos, load the standalone `pick-and-paste` skill and render `pack.comparisonMatrix` from the review evidence. Use one row per finding and one column per repo. Use short repo names and PR numbers when available. State the latest reviewed round or date and link the pinned evidence in the review handoff.
+- Keep the original priority in `row.priority` and show the latest verified status with the finding ID and title in `row.label`. Use a row heading that names the status and a priority heading that names the original level. Keep the original priority when a fix lands or an owner resolves a decision. When the latest head lacks evidence, mark the status as unverified.
+- Give each row one short `priorityReason` about the impact on users or delivery. Put the current repo-specific result in the cell label and move supporting details into the expandable `detail`. Omit cells for unaffected repos. Within each priority, list open findings before resolved ones.
+- Link rows to answer items only for open decisions. Record settled decisions in `decided`. For a review with no questions, use empty `sections` and `items` arrays to show the matrix on its own. Link the HTML from the handoff and record verdicts through the existing review summary workflow.
+- Write statuses, priorities, and reasons in the audience's language. Set `meta.locale` for the default controls and use `meta.labels` for project-specific labels such as `Priority`, `Column`, and `All columns`.
