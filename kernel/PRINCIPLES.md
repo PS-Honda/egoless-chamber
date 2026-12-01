@@ -28,7 +28,7 @@
 17. Use evidence-backed defaults for routine reversible choices within scope. Ask the owner about material decisions they have not delegated. Silence is not consent.
 18. Keep tracking, handoffs, and working proof in the resolved ledger. With repo storage, commit only the approved handoff Markdown and ledger ignore rules.
 19. Record findings once in their canonical location, link to them, and archive superseded material.
-20. A lane gets targeted tests and a build; merge the batch, run the full suite once, then review the combined change.
+20. Verify each lane with targeted checks and any required build. Apply the integration and review gates in the delegation contract.
 21. Land each lane as one squashed conventional commit. Resolve conflicts per hunk; regenerate derived files and build.
 22. When authorized, merge only affected services to release with a non-fast-forward merge; never merge release back to integration.
 23. Independently check the running system after rollout, recording each result and screenshots where applicable.

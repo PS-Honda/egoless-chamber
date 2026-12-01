@@ -14,17 +14,16 @@ description: Separate tested completion from independent system proof and produc
 - Use observable outcomes instead of implementation-shaped expectations.
 - For each executed check, record the expected and observed result, environment, tested revision or build ID, command or run ID, raw output, and limitations.
 - Never fabricate a result or label an unrun check as passed.
-- Keep raw evidence in the ledger outside Git. In repo storage, use `REPORT.md` for the findings, tested revision, repeatable checks, and links the team can access.
+- Link existing CI and test evidence when it covers the criteria. For ledger-tracked work, put newly collected raw evidence in the ledger outside Git and keep findings, checks, revisions, and accessible links in `REPORT.md`.
 - Preserve the item's `## PR & Security Review` section when updating delivery results.
 
 ## Completed
 
-- Run targeted checks for the lane and its required build.
+- Run targeted checks for the lane and any required build.
 - Where applicable demonstrate that an AC-derived test fails before the fix and passes after it.
 - Record the actual before and after evidence or explain why it was unavailable.
 - Integrate the batch where the owner has authorized integration.
-- Run the full suite once after batch integration.
-- Complete the combined standards/spec and security `pressuring` review.
+- Apply the delivery gates for the selected risk tier in `kernel/DELEGATION.md`. Tier 1 can complete with targeted and required repository checks. For Tier 2–3, use the integration and pinned review evidence already recorded for the same revision. Recheck affected scope when it changes.
 - Resolve actionable findings or explicitly record their disposition.
 - Mark `Completed` only after the applicable gates are satisfied.
 - A blocked integration or required check leaves this stage incomplete.
@@ -33,7 +32,7 @@ description: Separate tested completion from independent system proof and produc
 
 - Use an independent operator to exercise the delivered revision and inspect the resulting evidence. Use `ego ship-check` to reconcile locked criteria, validate file references, and render the result.
 - Treat imported `proof-report.json` as self-declared. Verify the underlying run and check that the cited output supports the criterion before declaring it proven.
-- Use the `proof_env` configured during `ego setup` (`local-container`, `local-device`, `staging`, or `custom`) as a starting recommendation and let the agent/lead set up the concrete proof harness for the target repo.
+- Use the `proof_env` configured during `ego setup` (`local-container`, `local-device`, `staging`, or `custom`) as a starting recommendation. Match the requested proof scope and use an authorized target. Prepare independent checks while release decisions are open, and keep checks that depend on release pending.
 - Exercise the actual flow using a local container, mobile emulator/simulator/physical device (`local-device`), headless browser, API smoke check, or real/staging environment as applicable.
 - Verify that helper or tool output works through the business flow that consumes it.
 - Use acceptance criteria to select observable assertions.
@@ -42,7 +41,7 @@ description: Separate tested completion from independent system proof and produc
 - Capture raw outputs and screenshots when they provide relevant evidence.
 - Record per-item PASS, FAIL, or blocked with a reason.
 - After rollout arrange a separate read-only real app or API check. Record the deployed revision and per-criterion result.
-- For a regression or impact claim, lock a baseline or control, metric, threshold, observation window, and follow-up owner. Record the observed result and route regressions to `coring`.
+- For measured impact or rollout regression claims, lock a baseline or control, metric, threshold, observation window, and follow-up owner. Record the observed result and route regressions to `coring`.
 - Do not claim the real system was tested when only a container or local device was exercised.
 
 ## Classification
@@ -59,13 +58,5 @@ description: Separate tested completion from independent system proof and produc
 
 ## Delivery report
 
-- Generate the read-only Delivery Report and Evidence page with `ego ship-check`. Both use `templates/delivery-report/report.template.html`. Use `--locale th` or `--locale en` when the audience differs from the persona locale.
-- List work tasks and their outcomes.
-- Map business goals and acceptance criteria to proof classifications.
-- Link evidence artifacts with environment and revision.
-- Record living specification updates or outstanding sync work.
-- Refresh the report title, verdict, and key facts at the top on update.
-- Use the configured `report_theme` (light paper styling by default), neutral third-person language, and no CDN.
-- Keep private proof artifacts out of Git history.
-- Link the canonical evidence rather than duplicating findings.
-- Hand the milestone to `condensed` for specification reconciliation.
+- For small completion reports, use a short entry in the tracked `REPORT.md` or the existing issue or PR. Put the verdict first and link criteria, results, limits, and the checked revision. Use `ego ship-check` for independent proof and share its generated read-only Delivery Report or Evidence page when a browser view helps the audience. Use `--locale th` or `--locale en` as needed.
+- In milestone reports, map business goals and criteria to proof classifications, link canonical evidence with environment and revision, and record outstanding specification updates. Keep private proof out of Git and hand the milestone to `condensed` for reconciliation.

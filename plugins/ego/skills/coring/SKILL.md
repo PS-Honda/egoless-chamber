@@ -26,7 +26,7 @@ description: Reproduce a failure and establish its cause before applying and ver
 - Check the callers and constraints that make that condition possible.
 - Prove why the observed failure follows from the cause.
 - Avoid speculative measurement tasks when real execution can answer the question.
-- Record the decisive evidence in the canonical ledger.
+- Record decisive evidence in the tracked item or in the existing issue or PR for an isolated Tier 1 repair.
 
 ## Design the repair
 

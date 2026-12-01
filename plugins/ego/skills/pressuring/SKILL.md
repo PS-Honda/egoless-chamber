@@ -5,6 +5,11 @@ description: Review a proposed contract or delivered change in an independent co
 
 # pressuring
 
+## Select review scope
+
+- Use the risk gates in `kernel/DELEGATION.md`. A Tier 1 change normally closes with targeted and required repository checks. Tier 2 gets a scoped independent post-batch review. Tier 3 also gets a fresh pre-implementation check and a broader post-batch review of the affected risk boundaries.
+- Resolve `ego route blind_review --json` and pin a suitable bound reviewer. For Tier 2, start with focused scope and moderate effort where the harness supports it, even if the route suggests maximum effort. Use deeper effort for Tier 3 or a named unresolved risk that needs it. Check the actual model and effort when available and record material escalation.
+
 ## Independence
 
 - Start a fresh reviewer context with no implementation history.
@@ -39,6 +44,7 @@ description: Review a proposed contract or delivered change in an independent co
 - Check unnecessary flags, abstractions, and unrequested additions.
 - Check that generated outputs have appropriate sources.
 - Use concrete locations and evidence for each actionable finding.
+- Block on evidence that the diff violates an agreed criterion or required gate, introduces or worsens material harm, or newly exposes an existing issue on the changed path. Block when a required check lacks evidence and release depends on it. Record unchanged legacy debt as a follow-up unless an applicable gate requires remediation. State impact and evidence before requesting a fix.
 - Do not infer correctness from the author claiming success.
 
 ## Post-batch specification axis
@@ -69,10 +75,8 @@ description: Review a proposed contract or delivered change in an independent co
 - State missing evidence and remaining limits explicitly.
 - Do not call work Proven; independent runtime proof belongs to `crystallized`.
 
-## Cross-repo review matrix
+## Present the results
 
-- When readers need to compare findings across multiple repos, load the standalone `pick-and-paste` skill and render `pack.comparisonMatrix` from the review evidence. Use one row per finding and one column per repo. Use short repo names and PR numbers when available. State the latest reviewed round or date and link the pinned evidence in the review handoff.
-- Keep the original priority in `row.priority` and show the latest verified status with the finding ID and title in `row.label`. Use a row heading that names the status and a priority heading that names the original level. Keep the original priority when a fix lands or an owner resolves a decision. When the latest head lacks evidence, mark the status as unverified.
-- Give each row one short `priorityReason` about the impact on users or delivery. Put the current repo-specific result in the cell label and move supporting details into the expandable `detail`. Omit cells for unaffected repos. Within each priority, list open findings before resolved ones.
-- Link rows to answer items only for open decisions. Record settled decisions in `decided`. For a review with no questions, use empty `sections` and `items` arrays to show the matrix on its own. Link the HTML from the handoff and record verdicts through the existing review summary workflow.
-- Write statuses, priorities, and reasons in the audience's language. Set `meta.locale` for the default controls and use `meta.labels` for project-specific labels such as `Priority`, `Column`, and `All columns`.
+- Start with the smallest view that makes the findings and next decisions clear. Use compact Markdown for a short review, a before/after view for changed behavior, or an option comparison for a tradeoff. Use an optional matrix when shared axes such as findings by repo, scenario, or release make differences easier to scan. Link all views to the same reviewed refs and evidence.
+- Keep original priority, latest verified status, and a short impact reason visible as separate facts. Mark a status unverified if evidence for the latest head is missing. Within a priority, surface open items before resolved ones.
+- When using `pick-and-paste`, keep matrix cell labels short, omit unaffected cells, and put evidence details in the expansion. Link answers only to open decisions. Record settled decisions in `decided`. A read-only matrix can have empty `sections` and `items`. Use audience-specific wording, `meta.locale`, and `meta.labels` as appropriate.
