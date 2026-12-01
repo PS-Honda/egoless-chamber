@@ -12,17 +12,25 @@ description: Research, frame, and design a scoped change with traceable acceptan
 - Frame scaled features before implementation.
 - A small bug can use a lightweight plan.
 - A spike can build first to answer a narrow feasibility question.
-- Keep working notes in the resolved ledger. In repo storage, write the shared Markdown for teammates and keep private notes outside it.
+- Keep working notes for tracked work in the resolved ledger. In repo storage, write the shared Markdown for teammates and keep private notes outside it.
 - Separate owner decisions from proposed recommendations.
 - A question alone never locks a decision.
 - Do not reopen an already settled policy.
+
+## Match the requested outcome
+
+Use the requested outcome to decide which steps below apply.
+
+- **Demonstration:** Use the supplied case or fixtures and label assumptions as hypothetical. If the owner asks to verify live facts, observe them read-only and distinguish them from the example. Keep product changes, tracking actions, and production checks outside the demonstration.
+- **Planning:** Inspect the real evidence needed to ground the plan. Deliver the plan or handoff and stop there. Keep pending decisions visible. Approval of a requirement or plan alone does not authorize implementation.
+- **Execution:** When the request authorizes implementation, execute only the authorized slice and apply its review and verification gates. Carry the requested outcome and scope forward into `grounding`. Ask only when ambiguity changes whether a consequential action is authorized.
 
 ## Choose the depth
 
 | Work | Start with |
 | --- | --- |
 | Brainstorming or preparing for a conversation | A short brief with the goal, known facts, assumptions, viable options, and questions that affect the next decision. Stop when it is ready for that conversation. |
-| Isolated, reversible bug | Capture the expected behavior and use `coring` for reproduction, focused repair, and a targeted check. Use the delivery gate for the risk tier. |
+| Isolated, reversible bug | Capture the expected behavior. For execution, use `coring` for reproduction, focused repair, and a targeted check. Use the delivery gate for the risk tier. |
 | Feature or multi-component change | Develop the contract in slices, then hand grounded, approved slices to `grounding`. |
 
 Choose depth by the next decision, uncertainty, and consequences. Use the risk tiers in `kernel/DELEGATION.md` to select implementation checks. A short request can expose a high-risk change.
@@ -41,17 +49,17 @@ Choose depth by the next decision, uncertainty, and consequences. Use the risk t
 - For routine, reversible choices within the requested scope, choose an evidence-backed default and proceed. State assumptions that affect the outcome and give the owner an easy way to correct them.
 - Ask the owner when a choice changes the product goal, scope, agreed acceptance criteria, or a public commitment, or has significant security, data, cost, or rollback consequences. Ask when evidence still leaves a tradeoff that depends on the owner's priorities. Wait for the answer before doing work that depends on it.
 - Bring a recommendation, its rationale, and the consequence of the choice. Group independent decisions into one short request. Ask one at a time when answers determine the next question.
-- Use chat for a short or dependent decision. Use Markdown for a shareable brief. Use `pick-and-paste` when independent questions benefit from a single form with consequences, recommendations, and short critiques. Choose a flow or before/after comparison for a change in steps, option cards or a small table for tradeoffs, a journey for experiences over time, and a matrix when common rows and columns make differences easier to scan. Add another view when it answers a different question from the same evidence.
+- Default to chat for one short decision or when an answer determines the next question. Use Markdown for a shareable brief. Use `pick-and-paste` when bundling independent decisions saves a round of discussion or the reader benefits from structured answers or an interactive comparison. Include only unresolved choices that need the reader's input, with consequences and concise recommendations. Keep settled facts and routine follow-ups as context. Choose a flow or before/after view for changes in steps, a journey for experience over time, and a matrix when shared rows and columns make differences easier to scan.
 - Use `autonomous-defaults` for decisions the owner explicitly delegates. Required approvals and decisions outside that delegation still go to the owner.
 - Do not treat elapsed time or silence as an answer to a required decision.
-- Optionally run a tiny isolated spike to test a risky assumption.
+- Use a tiny isolated spike when the requested outcome permits it and it can resolve a risky assumption.
 - Keep a spike disposable and omit edge-case coverage.
 
 ## Draft and review by scope
 
-- Draft material that will be reused in the resolved ledger as each slice stabilizes. Use `ego item new` or `ego item scaffold` when needed. Keep behavior, boundaries, and observable criteria in `SPEC.md`. Keep proposed criteria outside the `Acceptance criteria` section until locked. Link optional DDD, QA, or Biz material to the same criteria. Grounding owns the implementation task breakdown.
+- Put reusable drafts for tracked work in the resolved ledger as each slice stabilizes. Use `ego item new` or `ego item scaffold` when needed. Keep behavior, boundaries, and observable criteria in `SPEC.md`. Keep proposed criteria outside the `Acceptance criteria` section until locked. Link optional DDD, QA, or Biz material to the same criteria. Grounding owns the implementation task breakdown.
 - Start with one orchestrator draft. Delegate disjoint pieces in parallel only when the scope is stable enough for reuse and the work can proceed independently. Before dispatch, run `ego route stakeholder_docs --json`, verify and pin an available bound `mid` model, and stay within the route concurrency limit. If unavailable, keep local drafts small or defer optional work. Never silently promote a document worker to `lead` or `apex`.
 - Use `lead` for a material tradeoff, contradiction, or final contract judgment that needs it. Consult `ego route frame_grill --json` if a separate framing model is useful. Reserve `apex` for a specific architecture decision with significant impact that remains unresolved after evidence and focused review. Record the reason and scope of any escalation. Bring questions that only the owner or users can answer to them.
 - Cross-check evidence, domain rules, and examples against the Spec. Use [discovery methods](references/discovery-evidence.md) for consequential gaps in user experience, service handoffs, behavior, or quality attributes. For stateful or cross-component behavior, show the main path and relevant failure or approval branches. Route a focused interface prototype through `polishing` when it can resolve an open question.
 - Share a short checkpoint when a slice is ready or a material decision is needed. Link the draft and summarize scope, observable criteria, and open decisions. Lock only slices with the required decisions and risk-tier review resolved and owner approval or explicit delegated authority. Record the approval and next action. Unresolved independent slices can stay in discovery.
-- Give `grounding` the locked slice, relevant evidence, dependencies, and risk tier for planning. Activate delivery tracking when implementation starts. If a pre-scope estimate helps the conversation, give a range with its assumptions, exclusions, and biggest uncertainties. Keep cost and elapsed time distinct.
+- Give `grounding` the slice, evidence, dependencies, and risk tier for planning. Mark proposed scope and unresolved decisions. Dispatch implementation only for an authorized, locked slice. Activate delivery tracking when implementation starts. If a pre-scope estimate helps the conversation, give a range with its assumptions, exclusions, and biggest uncertainties. Keep cost and elapsed time distinct.
