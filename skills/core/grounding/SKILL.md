@@ -5,9 +5,17 @@ description: Isolate, brief, and integrate bounded work using a context ledger.
 
 # grounding
 
+## Match the requested outcome
+
+Use the requested outcome to decide which steps below apply.
+
+- **Demonstration:** Show an example handoff and label hypothetical decisions. Use the supplied evidence, plus any live facts explicitly requested as read-only checks. Keep the example out of live tracking and delivery.
+- **Planning:** Pin the inspected revision when available and deliver the handoff. Mark which tracks are ready for dispatch once authorized and which depend on decisions. Dispatch, product changes, and external updates require authorization for those actions.
+- **Execution:** Start only the authorized slice once its criteria and gates are ready. Open or activate tracking only as needed for that work.
+
 ## Ledger
 
-- Keep work-item state in the resolved workspace when the work needs a handoff or delivery tracking. For an isolated Tier 1 change, use the existing issue, PR, or item for the short plan and check results. For work across repos, use an explicitly selected external workspace and record each participating repo's revision, PR, and proof in the item.
+- Keep work-item state in the resolved workspace when the work needs a handoff or delivery tracking. For an isolated Tier 1 change, use the existing issue, PR, or item for the short plan and check results, or report inline when tracking is unnecessary. For tracked work across repos, use an explicitly selected external workspace and record each participating repo's revision, PR, and proof in the item.
 - Allowed types are `feat`, `bug`, `improve`, and `spike`.
 - Keep `STATUS.md` under 100 lines with current state and canonical links.
 - With repo storage, keep handoff Markdown suitable for teammates. Keep raw evidence and generated reports out of Git.
@@ -20,10 +28,11 @@ description: Isolate, brief, and integrate bounded work using a context ledger.
 
 ## Prepare slices
 
-- Plan from the approved slice, its acceptance criteria, dependencies, and risk tier. Return unresolved decisions to `ambient` and hold only the work that depends on them. An open release decision holds release while independent fixes and proof preparation can continue. A planning request ends after the plan and estimate are delivered.
+- Plan around each slice's criteria, dependencies, and risk tier. Mark criteria as proposed or approved. Return unresolved decisions to `ambient` and hold only the work that depends on them. An open release decision holds release while independent authorized fixes and proof preparation can continue.
+- In the handoff, distinguish what source inspection verified, what work is planned or held, and what checks actually ran with results. Record the inspected revision or say when it is unknown, and give the dependency or approval that would unblock held work. List model routes as proposed until they are used.
 - Verify named paths, types, limits, and existing behavior against code. Map work and integration order to the locked criteria and required evidence. Keep a short plan for isolated work. Use `TASKS.md` and a lane brief from the checkout or installed plugin for delegated work.
 - When estimating, give a range for effort and cost and a separate elapsed-time range accounting for dependencies, waiting, and parallel work. State the basis, exclusions, and assumptions that could move the ranges. Use comparable actuals when available.
-- Assign disjoint file ownership and identify forbidden paths.
+- Identify what can happen in parallel for research, test preparation, and implementation. Confirm disjoint file ownership before parallel edits. Assign one owner or sequence the edits when slices share files.
 - Forbid unsolicited features, refactors, and other extras.
 - Split long lists into roughly 12–16 items per lane.
 - Give each lane targeted tests and any required build. Select implementation models from the configured route based on the work in each lane. Verify the bound model before dispatch and record why any escalation is needed.
