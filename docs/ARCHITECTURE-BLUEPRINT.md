@@ -33,20 +33,13 @@ Combines grilling, decision forms, research, DDD-Lite, and Tech Design into one 
 ### Stage 1 — Adaptive Framing + Optional Tiny `spike`
 - **Routine defaults:** Choose reversible, in-scope details from the evidence. For example, reuse the project's pagination pattern for a small feature and surface any assumption that affects behavior.
 - **Owner decisions:** Bring a recommendation and consequences when a choice changes the goal, scope, agreed acceptance criteria, public commitments, or carries significant risk. Group independent decisions and ask sequentially when answers depend on each other.
-- **HTML Decision Form (`pick-and-paste`):** Used when facts are rich & discrete so the owner can review `pros/cons/consequence`, `recommendation` + `selfCritique`, and `flow`/`compare` diagrams in one pass.
+- **Views for decisions:** Use chat or Markdown for short decisions and briefs. Use `pick-and-paste` when a set of independent questions benefits from a form. Choose a comparison, matrix, or flow according to what the reader needs to see.
 - **Throwaway `spike` (optional mid-frame):** Small feasibility PoC to prove a risky technical assumption works (no edge cases, throwaway or clearly isolated).
 
-### Stage 2 — Draft-First → Publish-When-Solid Stakeholder Fan-Out
-- **During Draft:** Write ONLY lean technical notes or grilling tasks (avoid premature doc churn).
-- **When Ready:** Generate concise, cross-linked docs serving:
-  - **Primary Stakeholders:** Project Manager, BA/BD, Senior Dev, Mid/Junior Dev, QA
-  - **Secondary Stakeholders (as needed):** PO, UX/UI Designer, C-Level, Tech Lead
-- **Output Pack:**
-  1. **AI Execution Ledger** (external workspace `STATUS.md` + `TASKS.md` with locked scope)
-  2. **Biz / Story / Acceptance / Tasks Pack**
-  3. **QA Baseline Test Pack** (happy paths + key boundaries for dev self-check & QA)
-  4. **Pragmatic DDD-Lite + Technical Design Spec** — explicit **Under-engineer > Over-engineer** bias: clean bounded contexts, ubiquitous language, core invariants, and replaceable seams, leaving room for future capabilities instead of gold-plating.
-  5. **Optional UX/UI Wireframe Draft (`polishing`):** Mode A (Senior-UX Brief → faithful build) vs Mode B (Exploratory wireframe + design tokens).
+### Stage 2 — Draft and lock scope by slice
+- A discovery brief can close a conversation-preparation request. For delivery, draft each stable slice in the ledger and link any DDD, QA, or stakeholder material to its criteria.
+- Use bound `light` or `cheap` research workers and bound `mid` document workers when delegation pays off. Reserve stronger reasoning for a material decision or risk.
+- Lock a slice after required decisions and review are resolved. Grounding maps approved criteria to work, checks, dependencies, risk tier, and estimates before dispatch.
 
 ### Stage 3 — Living Spec Feedback Loop (`condensed`)
 - After each milestone, update DDD-Lite, Tech Design, and QA Baseline docs back to match reality so the codebase stays maintainable long-term.
@@ -55,13 +48,13 @@ Combines grilling, decision forms, research, DDD-Lite, and Tech Design into one 
 
 ## 3. Two-Stage Delivery (`Completed` vs `Proven`)
 
-1. **`Completed` (`grounding` + `pressuring`):**
-   - Delegated lane completes scoped tasks + AC-traced fail-to-pass targeted tests.
+1. **`Completed` (`grounding` and applicable review):**
+   - Work passes targeted checks and the integration and review gates required by its risk tier and repository.
    - **Test Oracle Rule:** Tests must derive from the **spec/AC**, never reverse-engineered from the implementation.
 2. **`Proven` (`crystallized` / `ego ship-check`):**
    - Independent Proof Verification: prove on **Local Container + Headless Browser / API smoke** (or staging/Test when external creds are required).
    - Explicitly separate **`REAL-PROVEN`** from **`LOCAL-CONTAINER-PROVEN`** and **`TEST-ONLY (blocked by external credentials)`**.
-   - Emit a **Milestone Delivery Report** (`DELIVERY-REPORT.md` / `DELIVERY-REPORT.html` + bundled `paper-theme.css`) combining: Work Tasks + Biz/AC Traceability + Proof Evidence + Living Spec Sync.
+   - Use the generated delivery report and evidence views when sharing milestone proof.
 
 ---
 

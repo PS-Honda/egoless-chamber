@@ -8,13 +8,13 @@ EGOLESS//CHAMBER is a workflow for engineers who use coding agents and want to s
 
 ## What it looks like in a real task
 
-Say an order's total disappears when you reload the page. Reproduce it first, decide what the user should see after a reload, and keep that expectation in the work item's spec. After the fix, run the regression check and ask for an independent review. Then exercise the order flow on the target you can actually reach and save the result alongside the criterion.
+Say an order's total disappears when you reload the page. Reproduce it first, then record what the user should see after a reload. After the fix, run the regression check and apply the review gates for the change's risk tier. When independent proof is needed, exercise the order flow on the target you can reach and save the result alongside the criterion.
 
 That gives you two useful milestones:
 
 | Milestone | What you can say |
 | --- | --- |
-| **Completed** | The change was implemented, checked against the agreed scope, and independently reviewed. |
+| **Completed** | The change was implemented and the checks and review required by its risk tier passed. |
 | **Proven** | The delivered flow was exercised and the evidence identifies the tested revision and environment. A local container result is scoped to that container. |
 
 The name comes from Gerald Weinberg's idea of egoless programming. Review the work on its merits and make it easy for someone else to check your conclusions.
@@ -40,7 +40,7 @@ Use [harness setup](docs/SETUP.md) to install the plugin or sync skills and bind
 ## What counts as evidence
 
 - **When building:** Keep the expected result, command or run link, actual result, revision, and environment. For a reproduced bug, capture the failing check and the same check passing after the fix.
-- **When reviewing and delivering:** Keep the independent review result and a separate run of the delivered flow. Link the output, screenshot, or trace to the criterion it supports.
+- **When reviewing and delivering:** Keep applicable review results and evidence for any independent run of the delivered flow. Link the output, screenshot, or trace to the criterion it supports.
 - **After deployment:** Run a read-only smoke check against the deployed revision. For a regression or impact claim, record what you compared, the threshold, the observation window, and what happened.
 
 `ego ship-check` matches reported evidence to the locked criteria, checks the proof metadata and artifact paths, and generates delivery and evidence views. Imported proof is labeled `self-declared`. A reviewer still needs to inspect the evidence and confirm how it was produced. The project records delivery evidence and does not run production monitoring.
@@ -51,8 +51,8 @@ See the [evidence walkthrough](docs/EVIDENCE.md) for a report example, exit code
 
 | When you need to… | Skill | Plugin command |
 | --- | --- | --- |
-| Draft and review a feature's Spec, flow, and acceptance criteria before implementation | `ambient` | `/ego:amb` |
-| Brief work, isolate it in worktrees, and integrate the result | `grounding` | `/ego:gnd` |
+| Prepare a discovery brief or lock a feature's scope and acceptance criteria | `ambient` | `/ego:amb` |
+| Plan approved work, isolate delegated writes when needed, and integrate the result | `grounding` | `/ego:gnd` |
 | Reproduce a failure and verify a focused repair | `coring` | `/ego:cor` |
 | Get an independent review of a proposal or change | `pressuring` | `/ego:prs` |
 | Verify the delivered flow and assemble a report | `crystallized` | `/ego:crys` |

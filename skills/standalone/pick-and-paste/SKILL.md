@@ -9,6 +9,8 @@ metadata:
 
 Use this skill when a person needs to answer questions or confirm decisions in a portable HTML page. Start from the template and author only the data block. The inline vanilla JavaScript renders every answer control, progress count, local draft and export action. No CDN, backend or build step is used.
 
+Choose optional views by the question the reader needs to answer. Use a flow or before/after figure for changes in steps, option text for tradeoffs, and a comparison matrix when common rows and columns clarify the differences. Use audience-specific titles and labels. Short briefings and simple comparisons can stay in chat or Markdown.
+
 Files:
 
 - [templates/pick-and-paste.html](templates/pick-and-paste.html): copy as the page and edit only `meta` and `pack`.
