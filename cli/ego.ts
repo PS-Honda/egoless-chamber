@@ -15,8 +15,26 @@ import { buildPlugin } from './lib/build-plugin';
 import { recordReviewSummary } from './lib/review-summary';
 import { closeLane, openLane } from './lib/lane';
 import { configureTracker, linkIssue, trackerStatus, checkJira, createJiraIssue, commentOnItem } from './lib/tracker';
+import {
+  formatDoctor,
+  formatError,
+  formatMainHelp,
+  formatMemoryList,
+  formatRoute,
+  formatSetup,
+  formatShipCheck,
+  formatStatusLine,
+  formatSubcommandHelp,
+  formatSync,
+  formatTierlist,
+  resolveUiMode,
+  stripGlobalUiFlags,
+} from './lib/ui';
 
-const args = process.argv.slice(2);
+const { args, flags: uiFlags } = stripGlobalUiFlags(process.argv.slice(2));
+const jsonRequested = args.includes('--json');
+const prettyOut = jsonRequested ? false : resolveUiMode(uiFlags, process.env, process.stdout);
+const prettyErr = jsonRequested ? false : resolveUiMode(uiFlags, process.env, process.stderr);
 function option(name: string): string | undefined {
   const i = args.indexOf(name);
   if (i < 0) return undefined;
@@ -47,83 +65,78 @@ try {
   if (apply && args.includes('--dry-run')) throw new Error('Choose --apply or --dry-run.');
 
   if (!command || command === '--help' || command === '-h') {
-    console.log(
-      'ego doctor | setup | sync | mcp sync | tierlist | route <scope> | workspace init [name] | workspace use <name> | workspace clear | workspace storage <external|repo> | item new <type> <slug> | item scaffold|activate|gate <slug> | item deactivate | tracker configure|link|status|check|create|comment | memory list|audit|promote|triage-html|apply|sync | ship-check <item> | build-plugin [--check]'
-    );
-    console.log('Optional setup tools: --codebase-search skip|guide|install (default: skip)');
-    console.log('Optional setup rules and worker: --global-instructions on|off | --code-worker auto|<harness>');
-    console.log('Skill sync mode: --skills auto|link|skip (default: auto)');
-    console.log('Item review summary: ego item review <slug> --summary-file <json>');
-    console.log('Lane cleanup: setup --lane-auto-clean on|off | lane open <branch> --worktree <path> | lane close <branch> --landed <commit>');
+    console.log(formatMainHelp(prettyOut));
   } else if ((args.includes('--help') || args.includes('-h')) && SUBCOMMAND_HELP[command]) {
-    console.log(SUBCOMMAND_HELP[command]);
+    console.log(formatSubcommandHelp(command, SUBCOMMAND_HELP[command], prettyOut));
   } else if (command === 'doctor') {
-    console.log(doctor(option('--home')).join('\n'));
+    console.log(formatDoctor(doctor(option('--home')), prettyOut));
   } else if (command === 'setup') {
-    console.log(
-      await setup({
-        host: option('--host'),
-        available: option('--available'),
-        secondary: option('--secondary'),
-        models: option('--models'),
-        proofEnv: option('--proof-env'),
-        home: option('--home'),
-        out: option('--out'),
-        codebaseSearch: option('--codebase-search'),
-        globalInstructions: option('--global-instructions'),
-        codeWorker: option('--code-worker'),
-        laneAutoClean: option('--lane-auto-clean'),
-        dryRun: args.includes('--dry-run'),
-        json: args.includes('--json'),
-      })
-    );
+    const setupJson = args.includes('--json');
+    const setupOutput = await setup({
+      host: option('--host'),
+      available: option('--available'),
+      secondary: option('--secondary'),
+      models: option('--models'),
+      proofEnv: option('--proof-env'),
+      home: option('--home'),
+      out: option('--out'),
+      codebaseSearch: option('--codebase-search'),
+      globalInstructions: option('--global-instructions'),
+      codeWorker: option('--code-worker'),
+      laneAutoClean: option('--lane-auto-clean'),
+      dryRun: args.includes('--dry-run'),
+      json: setupJson,
+    });
+    console.log(setupJson ? setupOutput : formatSetup(setupOutput, prettyOut));
   } else if (command === 'lane' && sub === 'open' && value) {
     const path = args[3] === '--worktree' && args.length === 5 ? option('--worktree') : undefined;
     if (!path) throw new Error('Usage: ego lane open <branch> --worktree <path>.');
-    console.log(openLane(process.cwd(), value, path));
+    console.log(formatStatusLine('ok', openLane(process.cwd(), value, path), prettyOut));
   } else if (command === 'lane' && sub === 'close' && value) {
     const landed = args[3] === '--landed' && args.length === 5 ? option('--landed') : undefined;
     if (!landed) throw new Error('Usage: ego lane close <branch> --landed <commit>.');
-    console.log(closeLane(process.cwd(), value, landed));
+    console.log(formatStatusLine('ok', closeLane(process.cwd(), value, landed), prettyOut));
   } else if (command === 'sync') {
     if (args.includes('--mcp-file') || args.includes('--profile')) {
       throw new Error('Use ego mcp sync for --mcp-file and --profile.');
     }
-    console.log(sync({ target: option('--target'), skills: option('--skills'), apply, home: option('--home') }).join('\n'));
+    console.log(formatSync('ego sync', sync({ target: option('--target'), skills: option('--skills'), apply, home: option('--home') }), prettyOut, apply));
   } else if (command === 'mcp' && sub === 'sync') {
-    console.log(mcpSync({ home: option('--home'), file: option('--mcp-file'), profile: option('--profile'), target: option('--target'), apply }).join('\n'));
+    console.log(formatSync('ego mcp sync', mcpSync({ home: option('--home'), file: option('--mcp-file'), profile: option('--profile'), target: option('--target'), apply }), prettyOut, apply));
   } else if (command === 'tierlist' || (command === 'route' && sub === '--list')) {
-    console.log(tierlist({ abstract: args.includes('--abstract') || args.includes('--preset'), home: option('--home'), configPath: option('--config') }));
+    console.log(formatTierlist(tierlist({ abstract: args.includes('--abstract') || args.includes('--preset'), home: option('--home'), configPath: option('--config') }), prettyOut));
   } else if (command === 'route' && sub) {
-    console.log(route(sub, args.includes('--json'), { abstract: args.includes('--abstract') || args.includes('--preset'), home: option('--home'), configPath: option('--config') }));
+    const routeJson = args.includes('--json');
+    const routeOut = route(sub, routeJson, { abstract: args.includes('--abstract') || args.includes('--preset'), home: option('--home'), configPath: option('--config') });
+    console.log(routeJson ? routeOut : formatRoute(routeOut, prettyOut));
   } else if (command === 'workspace' && sub === 'init') {
     const name = value && !value.startsWith('--') ? value : workspace.repo;
-    console.log(initWorkspace(name, workspace.root));
+    console.log(formatStatusLine('ok', initWorkspace(name, workspace.root), prettyOut));
   } else if (command === 'workspace' && sub === 'use' && value) {
     selectWorkspace(process.cwd(), value);
-    console.log('Ledger workspace: ' + value);
+    console.log(formatStatusLine('ok', 'Ledger workspace: ' + value, prettyOut));
   } else if (command === 'workspace' && sub === 'clear') {
     selectWorkspace(process.cwd());
-    console.log('Ledger workspace selection cleared.');
+    console.log(formatStatusLine('info', 'Ledger workspace selection cleared.', prettyOut));
   } else if (command === 'workspace' && sub === 'storage' && value) {
     selectLedgerStorage(process.cwd(), value);
-    console.log('Ledger storage: ' + value);
+    console.log(formatStatusLine('ok', 'Ledger storage: ' + value, prettyOut));
   } else if (command === 'item' && sub === 'new' && value && slug) {
-    console.log(newItem(value, slug, workspace.repo, workspace.root));
+    console.log(formatStatusLine('ok', newItem(value, slug, workspace.repo, workspace.root), prettyOut));
   } else if (command === 'item' && sub === 'scaffold' && value && !value.startsWith('--')) {
     const files = scaffoldItem(value, workspace);
-    console.log(files.length ? 'Created ' + files.join(', ') : 'All item templates are already present.');
+    console.log(formatStatusLine(files.length ? 'ok' : 'info', files.length ? 'Created ' + files.join(', ') : 'All item templates are already present.', prettyOut));
   } else if (command === 'item' && sub === 'review' && value && !value.startsWith('--')) {
     const summary = option('--summary-file');
     if (!summary) throw new Error('item review requires --summary-file <json>.');
-    console.log(recordReviewSummary(value, JSON.parse(readFileSync(summary, 'utf8').replace(/^\uFEFF/, '')), workspace));
+    console.log(formatStatusLine('ok', recordReviewSummary(value, JSON.parse(readFileSync(summary, 'utf8').replace(/^\uFEFF/, '')), workspace), prettyOut));
   } else if (command === 'item' && sub === 'gate' && value && !value.startsWith('--')) {
     const item = findItem(value, workspace);
     const gate = evaluateItemGate(item.dir, { cwd: process.cwd(), requireActive: true });
     if (!gate.ok) {
       throw new Error(`Item gate failed for ${item.name}:\n- ${gate.reasons.join('\n- ')}`);
     }
-    console.log(`Gate OK (${gate.riskTier}): ${item.name}`);
+    console.log(formatStatusLine('ok', `Gate OK (${gate.riskTier}): ${item.name}`, prettyOut));
   } else if (command === 'item' && (sub === 'activate' || sub === 'deactivate')) {
     const cwd = process.cwd();
     const gitDir = worktreeGitDir(cwd);
@@ -132,10 +145,10 @@ try {
       if (!value || value.startsWith('--')) throw new Error('item activate requires an item slug.');
       const item = findItem(value, workspace);
       setActiveItem(gitDir, item.dir);
-      console.log('Active item: ' + item.name);
+      console.log(formatStatusLine('ok', 'Active item: ' + item.name, prettyOut));
     } else {
       clearActiveItem(gitDir);
-      console.log('Active item cleared.');
+      console.log(formatStatusLine('info', 'Active item cleared.', prettyOut));
     }
   } else if (command === 'tracker' && sub === 'configure' && value) {
     console.log(JSON.stringify(configureTracker({
@@ -165,43 +178,36 @@ try {
       throw new Error('Invalid tracker command. Run ego --help.');
     }
   } else if (command === 'memory' && sub === 'sync') {
-    console.log(syncMemory(option('--dir'), { apply }));
+    console.log(formatStatusLine('ok', syncMemory(option('--dir'), { apply }), prettyOut));
   } else if (command === 'memory' && sub === 'list') {
-    console.log(
-      listMemory(option('--root'), option('--scope'), args.includes('--untriaged'))
-        .map(e => `${e.scope}${e.project ? `/${e.project}` : ''}: ${e.path} — ${e.meta.description || ''}`)
-        .join('\n')
-    );
+    console.log(formatMemoryList(listMemory(option('--root'), option('--scope'), args.includes('--untriaged')), prettyOut));
   } else if (command === 'memory' && sub === 'audit') {
     const issues = auditMemory(option('--root'));
-    console.log(issues.length ? issues.join('\n') : 'Memory audit OK.');
+    console.log(issues.length ? issues.map(i => formatStatusLine('warn', i, prettyOut)).join('\n') : formatStatusLine('ok', 'Memory audit OK.', prettyOut));
     if (issues.length) process.exitCode = 1;
   } else if (command === 'memory' && sub === 'triage-html') {
-    console.log(triageHtml(option('--root'), option('--out'), option('--locale')));
+    console.log(formatStatusLine('ok', triageHtml(option('--root'), option('--out'), option('--locale')), prettyOut));
   } else if (command === 'memory' && sub === 'promote' && value) {
     const topic = option('--topic');
     if (!topic) throw new Error('promote requires --topic');
-    console.log(promote(value, topic, option('--root'), apply).join('\n'));
+    console.log(formatSync('ego memory promote', promote(value, topic, option('--root'), apply), prettyOut, apply));
   } else if (command === 'memory' && sub === 'apply' && value) {
-    console.log(applyDecisions(JSON.parse(readFileSync(value, 'utf8')), option('--root'), apply).join('\n'));
+    console.log(formatSync('ego memory apply', applyDecisions(JSON.parse(readFileSync(value, 'utf8')), option('--root'), apply), prettyOut, apply));
   } else if (command === 'ship-check' && sub) {
     const dryRun = args.includes('--dry-run');
     const rows = shipCheck(sub, { ...workspace, env: option('--env'), locale: option('--locale'), dryRun });
-    console.log(
-      rows.map(row => `${row.title}: ${row.classification} (${row.verificationSource})${row.reason ? ` — ${row.reason}` : ''}`)
-        .join('\n')
-    );
+    console.log(formatShipCheck(rows, prettyOut));
     if (!dryRun && rows.some(row => row.classification === 'FAILED' || row.classification === 'INCOMPLETE')) {
       process.exitCode = 1;
     } else if (!dryRun && rows.some(row => row.classification === 'TEST-ONLY (blocked by external credentials)')) {
       process.exitCode = 3;
     }
   } else if (command === 'build-plugin') {
-    console.log(buildPlugin({ root: option('--root'), check: args.includes('--check') }));
+    console.log(formatStatusLine('ok', buildPlugin({ root: option('--root'), check: args.includes('--check') }), prettyOut));
   } else {
     throw new Error('Invalid command. Run ego --help.');
   }
 } catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
+  process.stderr.write(formatError(error instanceof Error ? error.message : String(error), prettyErr) + '\n');
   process.exitCode = 2;
 }
