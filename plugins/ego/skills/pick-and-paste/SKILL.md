@@ -25,6 +25,15 @@ Files:
 3. Give the page a stable `meta.pageId` and `meta.revision`. Bump the revision when a question's meaning changes. Set `meta.locale` to `th` for Thai controls or `en` for English. English is the default. Write the questions in the reader's language.
 4. For each decision, explain the situation and why it matters, compare real options, state consequences, and give a recommendation with a one-line self-critique. Use `story`, option `pros`/`cons`/`consequence`, `recommendation`, diagrams and collapsed `evidence`.
 5. Preview at desktop and 390px width. Confirm each configured control renders, conditional questions appear only when triggered, the required counter updates, and `#data-error` stays hidden.
+6. Publish and link: if `report_publish_dir` and `report_base_url` are configured in `persona.toml`, copy the rendered HTML there and always return the clickable URL (or local file path when unconfigured) in the reply.
+
+## Overview-only mode
+
+Use a read-only overview page (for briefings, architecture summaries, or DDD maps) by setting `sections: []` and `items: []` while populating `pack.comparisonMatrix`, `meta.decided`, and `meta.informed`.
+
+## One-shot authorization
+
+When decisions trigger implementation, include a final question letting the owner pick the post-submit Run Mode (e.g., `Lock SPEC only` vs `Run-to-Merge-Gate`) so execution can proceed without extra round-trips.
 
 ## Pack shape
 

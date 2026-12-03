@@ -400,3 +400,94 @@ test('apply sync is isolated and preserves unrelated Codex configuration', () =>
   expect(config).toContain('[profiles.example]\nmodel_context_window = 123');
   expect(Bun.TOML.parse(config).mcp_servers).toEqual({ existing: { command: 'keep-me' } });
 });
+
+test('subcommand --help prints usage and exits 0', () => {
+  for (const argv of [['item', 'new', '--help'], ['tracker', '--help'], ['memory', '-h']]) {
+    const res = spawnSync(process.execPath, [join(import.meta.dir, '..', 'ego.ts'), ...argv], { encoding: 'utf8' });
+    expect(res.status).toBe(0);
+    expect(res.stdout).toContain('Usage:');
+  }
+});
+
+test('item gate enforces risk tier, TASKS.md, active binding, and Tier 3 pre-lock review', () => {
+  const repoDir = join(root, 'gate-repo');
+  const ledger = join(root, 'gate-ledger');
+  mkdirSync(repoDir, { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: repoDir });
+  spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'init'], { cwd: repoDir });
+
+  const itemDir = newItem('feat', 'gated-item', 'gate-repo', ledger);
+  const runCli = (...args: string[]) =>
+    spawnSync(process.execPath, [join(import.meta.dir, '..', 'ego.ts'), ...args, '--repo', 'gate-repo', '--root', ledger], {
+      cwd: repoDir,
+      encoding: 'utf8',
+    });
+
+  // Not active and blank Risk tier
+  expect(runCli('item', 'gate', 'gated-item').status).toBe(2);
+
+  // Activate succeeds cleanly (stderr empty; Risk tier enforced by ego item gate / ward write_gate)
+  const act = runCli('item', 'activate', 'gated-item');
+  expect(act.status).toBe(0);
+  expect(act.stderr).toBe('');
+
+  // Still fails gate because Risk tier is blank (only comment)
+  const failBlank = runCli('item', 'gate', 'gated-item');
+  expect(failBlank.status).toBe(2);
+  expect(failBlank.stderr).toContain('Risk tier');
+
+  // Set Tier 2 -> passes
+  writeFileSync(join(itemDir, 'SPEC.md'), '# feat-gated-item\n\n## Risk tier\nTier 2\n');
+  const passT2 = runCli('item', 'gate', 'gated-item');
+  expect(passT2.status).toBe(0);
+  expect(passT2.stdout).toContain('Gate OK (Tier 2)');
+
+  // Set Tier 3 without pre-lock review -> fails
+  writeFileSync(join(itemDir, 'SPEC.md'), '# feat-gated-item\n\n## Risk tier\nTier 3\n');
+  const failT3 = runCli('item', 'gate', 'gated-item');
+  expect(failT3.status).toBe(2);
+  expect(failT3.stderr).toContain('Tier 3');
+
+  // Add pre-lock review -> passes
+  writeFileSync(join(itemDir, 'SPEC.md'), '# feat-gated-item\n\n## Risk tier\nTier 3\n\nPre-lock review: approved.\n');
+  const passT3 = runCli('item', 'gate', 'gated-item');
+  expect(passT3.status).toBe(0);
+  expect(passT3.stdout).toContain('Gate OK (Tier 3)');
+});
+
+test('doctor flags missing hook executables in Claude settings and passes when present', () => {
+  const home = join(root, 'doctor-hooks-home');
+  const claudeDir = join(home, '.claude');
+  mkdirSync(claudeDir, { recursive: true });
+  const existingHook = join(home, 'existing-hook.sh');
+  writeFileSync(existingHook, '#!/bin/sh\n');
+  const missingHook = join(home, 'missing-hook.sh');
+
+  writeFileSync(
+    join(claudeDir, 'settings.json'),
+    JSON.stringify({
+      hooks: {
+        PostToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: `sh "${missingHook}"` }] },
+        ],
+      },
+    })
+  );
+  const badOut = doctor(home, root).join('\n');
+  expect(badOut).toContain('hook missing');
+  expect(badOut).toContain('missing-hook.sh');
+
+  writeFileSync(
+    join(claudeDir, 'settings.json'),
+    JSON.stringify({
+      hooks: {
+        PostToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: `sh "${existingHook}"` }] },
+        ],
+      },
+    })
+  );
+  const okOut = doctor(home, root).join('\n');
+  expect(okOut).toContain('hooks (');
+  expect(okOut).toContain(': OK');
+});

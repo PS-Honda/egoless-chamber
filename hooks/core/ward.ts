@@ -1,6 +1,7 @@
-import { lstatSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { loadPersona } from '../../cli/lib/persona';
+import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { activeItemDir, evaluateItemGate } from '../../cli/lib/active-item';
+import { defaultWorkspaceRoot, loadPersona } from '../../cli/lib/persona';
 
 export function containsLinks(path: string): boolean {
   const stat = lstatSync(path);
@@ -67,9 +68,94 @@ function isMcpPrefix(prefix: unknown): prefix is string {
   return typeof prefix === 'string' && /^mcp_[a-z0-9_.-]*$/i.test(prefix);
 }
 
+function resolveRealPath(target: string): string {
+  let current = resolve(target);
+  const tail: string[] = [];
+  while (!existsSync(current)) {
+    const parent = dirname(current);
+    if (parent === current) return resolve(target);
+    tail.unshift(current.slice(parent.length).replace(/^[\\/]+/, ''));
+    current = parent;
+  }
+  const realBase = realpathSync(current);
+  return tail.length ? join(realBase, ...tail) : realBase;
+}
+
+function isUnderDir(target: string, dir: string): boolean {
+  const resolvedTarget = resolveRealPath(target);
+  const resolvedDir = resolveRealPath(dir);
+  const normTarget = process.platform === 'win32' ? resolvedTarget.toLowerCase() : resolvedTarget;
+  const normDir = process.platform === 'win32' ? resolvedDir.toLowerCase() : resolvedDir;
+  const sep = process.platform === 'win32' ? '\\' : '/';
+  return normTarget === normDir || normTarget.startsWith(normDir.endsWith(sep) ? normDir : normDir + sep);
+}
+
+function isLedgerTarget(data: Record<string, unknown>, cwd: string, env: NodeJS.ProcessEnv): boolean {
+  const candidates = [data.file_path, data.TargetFile, data.path, data.Path]
+    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0);
+  if (!candidates.length) return false;
+  const workspaceRoot = defaultWorkspaceRoot(undefined, undefined, env);
+  return candidates.every(raw => {
+    const target = resolveRealPath(isAbsolute(raw) ? raw : resolve(cwd, raw));
+    return isUnderDir(target, workspaceRoot) || /(?:^|[\\/])\.ego-ledger(?:[\\/]|$)/i.test(target);
+  });
+}
+
+function evaluateWriteGate(input: Record<string, unknown>, env: NodeJS.ProcessEnv): WardDecision | null {
+  const tool = typeof input.tool_name === 'string' ? input.tool_name : '';
+  const data = isPlainObject(input.tool_input) ? input.tool_input : {};
+  const command = typeof data.command === 'string' ? data.command : '';
+  const isWriteTool = /write|edit|create|patch|delete|notebook|replace|save|diff/i.test(tool);
+  const isShellCall = /bash|shell|cmd|terminal|exec|run_command/i.test(tool) || command.length > 0;
+  if (!isWriteTool && !isShellCall) return null;
+
+  let writeGate: unknown = 'off';
+  try {
+    const policy = loadPersona(undefined, null, { env, strict: true }).policy;
+    if (policy !== undefined && !isPlainObject(policy)) throw new Error('Expected a policy table.');
+    writeGate = policy?.write_gate ?? 'off';
+  } catch {
+    return { decision: 'deny', reason: 'Cannot verify the Ward write_gate policy. Check [policy] in persona.toml.' };
+  }
+  if (writeGate !== 'off' && writeGate !== 'ask' && writeGate !== 'block') {
+    return { decision: 'deny', reason: 'Invalid write_gate in [policy]. Expected off, ask, or block.' };
+  }
+  if (writeGate === 'off') return null;
+
+  const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
+  try {
+    if (isWriteTool && isLedgerTarget(data, cwd, env)) return null;
+
+    const activeDir = activeItemDir(cwd);
+    if (!activeDir) {
+      return {
+        decision: writeGate === 'block' ? 'deny' : 'ask',
+        reason: 'No active EGO item. Run ego item activate <slug> and ego item gate <slug> before editing product files.',
+      };
+    }
+    const gate = evaluateItemGate(activeDir, { cwd, requireActive: false });
+    if (!gate.ok) {
+      return {
+        decision: writeGate === 'block' ? 'deny' : 'ask',
+        reason: 'Active EGO item failed gate: ' + gate.reasons.join('; '),
+      };
+    }
+    return null;
+  } catch (error) {
+    return {
+      decision: 'deny',
+      reason: `Cannot verify active EGO item gate: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+}
+
 export function evaluateWard(input: unknown, env: NodeJS.ProcessEnv = process.env): WardDecision {
   const reason = evaluateSafety(input);
   if (reason) return { decision: 'deny', reason };
+  if (isPlainObject(input)) {
+    const writeDecision = evaluateWriteGate(input, env);
+    if (writeDecision) return writeDecision;
+  }
   if (!isPlainObject(input) || typeof input.tool_name !== 'string' || !/^mcp_/i.test(input.tool_name)) return { decision: 'allow' };
   const tool = input.tool_name.toLowerCase();
 

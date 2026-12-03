@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { egoHome, loadPersona, repoRoot } from './persona';
+import { egoHome, expandHome, loadPersona, repoRoot } from './persona';
 import { CODEBASE_SEARCH_TOOLS } from './codebase-search';
 
 export const projectRoot = repoRoot;
@@ -18,7 +18,55 @@ export function getContextPolicy(home = homedir(), root = projectRoot): Record<s
   };
 }
 
-export function doctor(home = homedir()): string[] {
+export function checkHookExecutables(settingsPath: string, home = homedir()): string[] {
+  if (!existsSync(settingsPath)) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(settingsPath, 'utf8'));
+  } catch {
+    return [`hook config (${settingsPath}): INVALID JSON`];
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return [];
+  const hooks = (parsed as { hooks?: unknown }).hooks;
+  if (!hooks || typeof hooks !== 'object' || Array.isArray(hooks)) return [];
+
+  const commands: string[] = [];
+  for (const entries of Object.values(hooks as Record<string, unknown>)) {
+    if (!Array.isArray(entries)) continue;
+    for (const entry of entries) {
+      if (!entry || typeof entry !== 'object') continue;
+      const nested = (entry as { hooks?: unknown }).hooks;
+      if (Array.isArray(nested)) {
+        for (const item of nested) {
+          if (item && typeof item === 'object' && typeof (item as { command?: unknown }).command === 'string') {
+            commands.push((item as { command: string }).command);
+          }
+        }
+      } else if (typeof (entry as { command?: unknown }).command === 'string') {
+        commands.push((entry as { command: string }).command);
+      }
+    }
+  }
+  if (!commands.length) return [];
+
+  const missing: string[] = [];
+  let checked = 0;
+  for (const cmd of commands) {
+    if (/\$\{?CLAUDE_PLUGIN_ROOT\}?|\$\{?PLUGIN_ROOT\}?|\$env:PLUGIN_ROOT/i.test(cmd)) continue;
+    const tokens = cmd.match(/"[^"]+"|'[^']+'|\S+/g) ?? [];
+    for (const raw of tokens) {
+      const token = raw.replace(/^["']|["']$/g, '');
+      if (!/^(?:~[\\/]|\/|[A-Za-z]:[\\/])/.test(token)) continue;
+      checked++;
+      const resolved = expandHome(token, home);
+      if (!existsSync(resolved)) missing.push(`hook missing (${settingsPath}): ${token}`);
+    }
+  }
+  if (missing.length) return missing;
+  return checked > 0 ? [`hooks (${settingsPath}): OK`] : [];
+}
+
+export function doctor(home = homedir(), cwd = process.cwd()): string[] {
   const names = ['claude', 'codex', 'agy', 'grok', 'kiro-cli', 'opencode', 'bun', ...CODEBASE_SEARCH_TOOLS, 'docker'];
   const cmd = process.platform === 'win32' ? 'where' : 'which';
   const lines = names.map(name => `${name}: ${spawnSync(cmd, [name], { encoding: 'utf8' }).status === 0 ? 'available' : 'missing'}`);
@@ -43,6 +91,12 @@ export function doctor(home = homedir()): string[] {
       ),
     ].map(match => Number(match[1]));
     lines.push(`${path}: ${values.some(value => value > 450000) ? 'OVER LIMIT' : 'OK'}`);
+  }
+  for (const settingsPath of [
+    join(home, '.claude', 'settings.json'),
+    join(cwd, '.claude', 'settings.local.json'),
+  ]) {
+    lines.push(...checkHookExecutables(settingsPath, home));
   }
   return lines;
 }

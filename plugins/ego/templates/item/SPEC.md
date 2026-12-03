@@ -1,5 +1,12 @@
 # {{item}}
 
+## Risk tier
+
+<!-- Select one before locking:
+- Tier 1: isolated, reversible change with clear checks.
+- Tier 2: multi-component or nontrivial integration; requires integration suite + post-batch pressuring review.
+- Tier 3: auth/permissions, secrets/sensitive data, data integrity/migrations, irreversible or broad architectural impact; requires fresh-context pre-lock contract review + post-batch review + independent proof. -->
+
 ## Goal and scope
 
 <!-- Describe the outcome, included behavior, exclusions, and dependencies. -->
