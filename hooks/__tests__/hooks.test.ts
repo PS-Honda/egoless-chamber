@@ -99,6 +99,33 @@ test('sweep detects audit folders without deleting them', () => {
   expect(inspectHygiene(root).some(line => line.includes('.audit'))).toBe(true);
 });
 
+test('sweep --hook suppresses worktree spam and deduplicates audit warnings per session', () => {
+  const auditName = '.' + 'audit';
+  const repoDir = join(root, 'sweep-hook-repo');
+  mkdirSync(join(repoDir, 'node_modules', '.bin'), { recursive: true });
+  mkdirSync(join(repoDir, auditName), { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: repoDir });
+  spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'init'], { cwd: repoDir });
+  symlinkSync(join(repoDir, auditName), join(repoDir, 'node_modules', '.bin', 'link'), process.platform === 'win32' ? 'junction' : 'dir');
+
+  const runHook = (session_id: string) =>
+    spawnSync(process.execPath, ['run', join(import.meta.dir, '..', 'core', 'sweep.ts'), '--hook'], {
+      input: JSON.stringify({ cwd: repoDir, session_id }),
+      encoding: 'utf8',
+    });
+
+  const sid = `test-sweep-${Date.now()}`;
+  const first = JSON.parse(runHook(sid).stdout);
+  expect(first.systemMessage).toContain(`leftover ${auditName} directory`);
+  expect(first.systemMessage).not.toContain('skipping linked worktree');
+
+  const second = JSON.parse(runHook(sid).stdout);
+  expect(second).toEqual({});
+
+  mkdirSync(join(repoDir, 'node_modules', 'pkg', auditName), { recursive: true });
+  expect(findAuditDirs(repoDir)).toEqual([join(repoDir, auditName)]);
+});
+
 test('seal checks command, result, and incomplete reason', () => {
   const file = join(root, 'REPORT.md');
   expect(evaluateEvidence(file)).not.toBeNull();
