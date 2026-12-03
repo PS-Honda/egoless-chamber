@@ -20,7 +20,9 @@ Use the requested outcome to decide which steps below apply.
 - Keep `STATUS.md` under 100 lines with current state and canonical links.
 - With repo storage, keep handoff Markdown suitable for teammates. Keep raw evidence and generated reports out of Git.
 - Isolate concurrent owners and lanes by work item.
-- When tracked implementation starts in a worktree, run `ego item activate <slug>` to bind delivery evidence to the item. Use `--repo <name>` for a one-time workspace override. Run `ego item deactivate` when that work ends.
+- When tracked implementation starts in a worktree, run `ego item activate <slug>` to bind delivery evidence to the item, then run `ego item gate <slug>` before the first product file write outside the ledger (verifies `## Risk tier`, `TASKS.md`, active binding, and Tier 3 pre-lock review). Use `--repo <name>` for a one-time workspace override. Run `ego item deactivate` when that work ends.
+- Deadline pressure shrinks **scope** (fewer criteria), never **gates**.
+- In `Run-to-Merge-Gate` mode (Tier 1–2 opt-in; `Step-Gate` remains default for Tier 3), auto-advance across stages with `TASKS.md` Stage-Transition Heartbeat updates until an owner gate, blocker, or completion before commit/merge/push. End every checkpoint or phase transition with the 4-line Ball-in-Court Status Footer (`Stage`, `Ball in court`, `Blocker`, `Remaining & ETA`). Verify credentials/DB/permissions with a read-only probe before locking, and offer a `pap`/brief checkpoint after ~5 design turns.
 - Record locked scope and acceptance criteria before dispatch.
 - Link findings once rather than copying them into several documents.
 - Check the project mode with `ego tracker status <item>`. In local mode, keep the card and dated updates in the ledger. In Jira mode, link an existing issue or preview a separately written issue for the project.

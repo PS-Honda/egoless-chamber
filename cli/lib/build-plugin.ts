@@ -86,9 +86,22 @@ export function verifyPluginBundle(root = projectRoot): string[] {
     if (!existsSync(path)) errors.push(`Missing manifest: ${path}`);
     else {
       try {
-        const manifest = JSON.parse(readFileSync(path, 'utf8')) as { version?: string; plugins?: Array<{ name: string; version?: string }> };
+        const manifest = JSON.parse(readFileSync(path, 'utf8')) as {
+          $schema?: string;
+          displayName?: string;
+          version?: string;
+          plugins?: Array<{ name: string; version?: string }>;
+        };
         if (versionedManifests.includes(path) && manifest?.version !== version) {
           errors.push(`Expected plugin version ${version} in ${path}`);
+        }
+        if (path === join(bundle, 'plugin.json')) {
+          if (manifest?.$schema !== 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json') {
+            errors.push(`Expected Agent Plugins 1.1.0 $schema in ${path}`);
+          }
+          if ('displayName' in manifest) {
+            errors.push(`Unexpected displayName in ${path} (not in Agent Plugins 1.1.0 schema)`);
+          }
         }
         if (versionedMarketplaces.includes(path) && manifest?.plugins?.find(plugin => plugin.name === 'ego')?.version !== version) {
           errors.push(`Expected plugin version ${version} in ${path}`);
@@ -172,8 +185,8 @@ export function buildPlugin(options: { root?: string; check?: boolean } = {}): s
   });
 
   writeJson(join(bundle, 'plugin.json'), {
+    $schema: 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json',
     name: 'ego',
-    displayName: 'EGOLESS//CHAMBER (ego)',
     version,
     description,
     license: 'MIT',

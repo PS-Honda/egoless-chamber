@@ -19,6 +19,9 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
     expect(summary).toContain('8 command aliases');
     expect(summary).toContain('4 hooks');
     expect(verifyPluginBundle(source)).toEqual([]);
+    const rootManifest = JSON.parse(readFileSync(join(source, 'plugins', 'ego', 'plugin.json'), 'utf8'));
+    expect(rootManifest.$schema).toBe('https://agent-plugins.org/schemas/1.1.0/plugin.schema.json');
+    expect(rootManifest.displayName).toBeUndefined();
     const bundle = join(temp, 'installed ego');
     cpSync(join(source, 'plugins', 'ego'), bundle, { recursive: true });
     expect(readFileSync(join(bundle, 'commands', 'cor.md'), 'utf8')).toContain('skills/coring/SKILL.md');
@@ -160,4 +163,10 @@ test('pick-and-paste template validates section IDs, escapes s.id, and sanitizes
   expect(template).not.toContain('return document.importNode(root, true)');
   expect(template).toContain('document.documentElement.lang = locale');
   expect(template).toContain("replace(/url\\(\\s*(?!['\"]?#)[^)]*\\)/gi, \"none\")");
+  expect(Buffer.byteLength(template, 'utf8')).toBeLessThan(100_000);
+  const demo = readFileSync(
+    join(projectRoot, 'skills', 'standalone', 'pick-and-paste', 'examples', 'demo-pack.html'),
+    'utf8'
+  );
+  expect(Buffer.byteLength(demo, 'utf8')).toBeLessThan(100_000);
 });

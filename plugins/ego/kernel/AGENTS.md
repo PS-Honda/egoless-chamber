@@ -12,6 +12,12 @@
 - Use the configured `report_theme` (default: light `paper-theme`) for formal/shared reports and `pick-and-paste` forms.
 - Identify recommendations as recommendations and owner decisions as locked decisions.
 - Report lane scope and elapsed wall-clock time; assess outputs and proof against their contract.
+- Use explicit **Run modes**: `Step-Gate` (default for Tier 3) stops at each gate for review; `Run-to-Merge-Gate` (opt-in for Tier 1–2 once criteria are locked) auto-advances from `grounding` through implementation and review, stopping only at owner gates, out-of-scope blockers, or before commit/merge/push.
+- End every checkpoint or phase transition with a 4-line **Ball-in-Court Status Footer**: `Stage` (current → next), `Ball in court` (`Owner` with exact pending decision, or `Agent` continuing), `Blocker` (`None` or concrete blocker), and `Remaining & ETA`.
+- Emit a **Stage-Transition Heartbeat** by updating `TASKS.md` and reporting a 1–2 line milestone when moving between stages.
+- Deadline pressure shrinks **scope** (fewer criteria), never **risk-tier gates**.
+- Verify any credential, target DB/environment, or permission claim with a read-only probe before recommending or locking it (or mark it `UNVERIFIED` as a blocking dependency).
+- Offer a `pick-and-paste` (`pap`) or structured brief checkpoint automatically after ~5 design turns when a conversation grows long.
 
 ## Context and ledger
 - Keep context within the configured window policy. Warn at 350k, compact at 380k, and stay within 400k by default.

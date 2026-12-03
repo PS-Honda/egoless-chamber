@@ -4,7 +4,7 @@ import { doctor } from './lib/doctor';
 import { sync } from './lib/sync';
 import { mcpSync } from './lib/mcp-sync';
 import { findItem, initWorkspace, newItem, scaffoldItem } from './lib/workspace';
-import { clearActiveItem, setActiveItem, worktreeGitDir } from './lib/active-item';
+import { clearActiveItem, evaluateItemGate, setActiveItem, worktreeGitDir } from './lib/active-item';
 import { selectLedgerStorage, selectWorkspace } from './lib/workspace-resolver';
 import { syncMemory, listMemory, auditMemory } from './lib/memory';
 import { triageHtml, applyDecisions, promote } from './lib/triage';
@@ -24,6 +24,22 @@ function option(name: string): string | undefined {
   return args[i + 1];
 }
 
+const SUBCOMMAND_HELP: Record<string, string> = {
+  item: 'Usage:\n  ego item new <type> <slug> [--repo <name>] [--root <path>]\n  ego item scaffold <slug> [--repo <name>] [--root <path>]\n  ego item activate <slug> [--repo <name>] [--root <path>]\n  ego item deactivate\n  ego item gate <slug> [--repo <name>] [--root <path>]\n  ego item review <slug> --summary-file <json> [--repo <name>] [--root <path>]',
+  workspace: 'Usage:\n  ego workspace init [name] [--root <path>]\n  ego workspace use <name>\n  ego workspace clear\n  ego workspace storage <external|repo>',
+  tracker: 'Usage:\n  ego tracker configure <local|jira> [--site <url>] [--project <key>] [--cloud-id <uuid>]\n  ego tracker link <slug> --issue <KEY>\n  ego tracker status|check <slug>\n  ego tracker create <slug> --title <text> --type-id <id> --details-file <path> [--apply]\n  ego tracker comment <slug> --note-file <path> [--apply]',
+  memory: 'Usage:\n  ego memory sync [--dir <path>] [--apply]\n  ego memory list [--root <path>] [--scope <scope>] [--untriaged]\n  ego memory audit [--root <path>]\n  ego memory triage-html [--root <path>] [--out <path>] [--locale <en|th>]\n  ego memory promote <path> --topic <topic> [--root <path>] [--apply]\n  ego memory apply <decisions.json> [--root <path>] [--apply]',
+  lane: 'Usage:\n  ego lane open <branch> --worktree <path>\n  ego lane close <branch> --landed <commit>',
+  setup: 'Usage: ego setup [--host <h>] [--available <list>] [--models <spec>] [--proof-env <env>] [--codebase-search skip|guide|install] [--global-instructions on|off] [--code-worker auto|<harness>] [--lane-auto-clean on|off] [--dry-run] [--json]',
+  sync: 'Usage: ego sync [--target <harness>] [--skills auto|link|skip] [--apply] [--home <path>]',
+  mcp: 'Usage: ego mcp sync [--home <path>] [--mcp-file <path>] [--profile <name>] [--target <harness>] [--apply]',
+  route: 'Usage: ego route <scope> [--json] [--abstract]',
+  tierlist: 'Usage: ego tierlist [--abstract]',
+  doctor: 'Usage: ego doctor [--home <path>]',
+  'ship-check': 'Usage: ego ship-check <item> [--env <env>] [--locale <en|th>] [--dry-run] [--repo <name>] [--root <path>]',
+  'build-plugin': 'Usage: ego build-plugin [--root <path>] [--check]',
+};
+
 try {
   const [command, sub, value, slug] = args;
   const apply = args.includes('--apply');
@@ -32,13 +48,15 @@ try {
 
   if (!command || command === '--help' || command === '-h') {
     console.log(
-      'ego doctor | setup | sync | mcp sync | tierlist | route <scope> | workspace init [name] | workspace use <name> | workspace clear | workspace storage <external|repo> | item new <type> <slug> | item scaffold|activate <slug> | item deactivate | tracker configure|link|status|check|create|comment | memory list|audit|promote|triage-html|apply|sync | ship-check <item> | build-plugin [--check]'
+      'ego doctor | setup | sync | mcp sync | tierlist | route <scope> | workspace init [name] | workspace use <name> | workspace clear | workspace storage <external|repo> | item new <type> <slug> | item scaffold|activate|gate <slug> | item deactivate | tracker configure|link|status|check|create|comment | memory list|audit|promote|triage-html|apply|sync | ship-check <item> | build-plugin [--check]'
     );
     console.log('Optional setup tools: --codebase-search skip|guide|install (default: skip)');
     console.log('Optional setup rules and worker: --global-instructions on|off | --code-worker auto|<harness>');
     console.log('Skill sync mode: --skills auto|link|skip (default: auto)');
     console.log('Item review summary: ego item review <slug> --summary-file <json>');
     console.log('Lane cleanup: setup --lane-auto-clean on|off | lane open <branch> --worktree <path> | lane close <branch> --landed <commit>');
+  } else if ((args.includes('--help') || args.includes('-h')) && SUBCOMMAND_HELP[command]) {
+    console.log(SUBCOMMAND_HELP[command]);
   } else if (command === 'doctor') {
     console.log(doctor(option('--home')).join('\n'));
   } else if (command === 'setup') {
@@ -99,6 +117,13 @@ try {
     const summary = option('--summary-file');
     if (!summary) throw new Error('item review requires --summary-file <json>.');
     console.log(recordReviewSummary(value, JSON.parse(readFileSync(summary, 'utf8').replace(/^\uFEFF/, '')), workspace));
+  } else if (command === 'item' && sub === 'gate' && value && !value.startsWith('--')) {
+    const item = findItem(value, workspace);
+    const gate = evaluateItemGate(item.dir, { cwd: process.cwd(), requireActive: true });
+    if (!gate.ok) {
+      throw new Error(`Item gate failed for ${item.name}:\n- ${gate.reasons.join('\n- ')}`);
+    }
+    console.log(`Gate OK (${gate.riskTier}): ${item.name}`);
   } else if (command === 'item' && (sub === 'activate' || sub === 'deactivate')) {
     const cwd = process.cwd();
     const gitDir = worktreeGitDir(cwd);

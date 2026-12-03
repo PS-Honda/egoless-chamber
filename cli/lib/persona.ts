@@ -9,12 +9,19 @@ export type PersonaConfig = {
   memory_root?: string;
   locale?: string;
   report_theme?: string;
+  report_publish_dir?: string;
+  report_base_url?: string;
   interaction_mode?: string;
   proof_env?: string;
   proof_note?: string;
   context_policy?: Record<string, number>;
   hosts?: { primary?: string; secondary?: string };
-  policy?: { protected_branches?: string[]; online_mcp_mode?: 'blocker' | 'ask' | 'allowed'; online_mcp_prefixes?: string[] };
+  policy?: {
+    protected_branches?: string[];
+    online_mcp_mode?: 'blocker' | 'ask' | 'allowed';
+    online_mcp_prefixes?: string[];
+    write_gate?: 'off' | 'ask' | 'block';
+  };
   model_catalog?: Record<string, Record<string, string>>;
 };
 
@@ -51,12 +58,12 @@ export function loadPersona(home = homedir(), root: string | null = repoRoot, op
   return {};
 }
 
-export function defaultWorkspaceRoot(home = homedir(), root = repoRoot): string {
-  const persona = loadPersona(home, root);
+export function defaultWorkspaceRoot(home = homedir(), root = repoRoot, env: NodeJS.ProcessEnv = process.env): string {
+  const persona = loadPersona(home, root, { env });
   if (typeof persona.workspace_root === 'string' && persona.workspace_root.trim()) {
     return expandHome(persona.workspace_root.trim(), home);
   }
-  return join(egoHome(home), 'workspaces');
+  return join(egoHome(home, env), 'workspaces');
 }
 
 export function memoryLayout(home = homedir(), root = repoRoot): { memory: string; projects: string } {

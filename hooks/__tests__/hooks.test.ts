@@ -150,3 +150,52 @@ test('ward entrypoint returns block exit code on array or blocked command', () =
   });
   expect(arrayRes.status).toBe(2);
 });
+
+test('ward write_gate defaults to off, blocks/asks without gated active item, allows ledger writes and gated items', () => {
+  const home = join(root, 'write-gate-home');
+  const repoDir = join(root, 'write-gate-repo');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(repoDir, { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: repoDir });
+  spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'init'], { cwd: repoDir });
+
+  const env: NodeJS.ProcessEnv = { ...process.env, EGO_HOME: home };
+  const productEdit = { tool_name: 'Edit', tool_input: { file_path: join(repoDir, 'src', 'app.ts') }, cwd: repoDir };
+  const ledgerEdit = { tool_name: 'Write', tool_input: { file_path: join(home, 'workspaces', 'repo', 'SPEC.md') }, cwd: repoDir };
+
+  // Default off -> allow
+  expect(evaluateWard(productEdit, env)).toEqual({ decision: 'allow' });
+
+  // ask mode -> asks for product edit, allows ledger edit
+  writeFileSync(join(home, 'persona.toml'), '[policy]\nwrite_gate = "ask"\n');
+  expect(evaluateWard(productEdit, env).decision).toBe('ask');
+  expect(evaluateWard(ledgerEdit, env)).toEqual({ decision: 'allow' });
+
+  // block mode -> denies without active item, including persona.toml and shell commands
+  writeFileSync(join(home, 'persona.toml'), '[policy]\nwrite_gate = "block"\n');
+  expect(evaluateWard(productEdit, env).decision).toBe('deny');
+  expect(evaluateWard({ tool_name: 'Edit', tool_input: { file_path: join(home, 'persona.toml') }, cwd: repoDir }, env).decision).toBe('deny');
+  expect(evaluateWard({ tool_name: 'search_replace', tool_input: { file_path: join(repoDir, 'a.ts') }, cwd: repoDir }, env).decision).toBe('deny');
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'git apply x.patch' }, cwd: repoDir }, env).decision).toBe('deny');
+
+  // Create & activate item without Risk tier -> still denies
+  const itemDir = join(home, 'workspaces', 'write-gate-repo', 'items', 'feat-test');
+  mkdirSync(itemDir, { recursive: true });
+  writeFileSync(join(itemDir, 'SPEC.md'), '# feat-test\n\n## Risk tier\n<!-- blank -->\n');
+  writeFileSync(join(itemDir, 'TASKS.md'), '# Tasks\n');
+  const { setActiveItem } = require('../../cli/lib/active-item');
+  const { worktreeGitDir } = require('../../cli/lib/active-item');
+  const prevHome = process.env.EGO_HOME;
+  process.env.EGO_HOME = home;
+  try {
+    setActiveItem(worktreeGitDir(repoDir)!, itemDir);
+    expect(evaluateWard(productEdit, env).decision).toBe('deny');
+
+    // Fill Risk tier -> allows
+    writeFileSync(join(itemDir, 'SPEC.md'), '# feat-test\n\n## Risk tier\nTier 1\n');
+    expect(evaluateWard(productEdit, env)).toEqual({ decision: 'allow' });
+  } finally {
+    if (prevHome === undefined) delete process.env.EGO_HOME;
+    else process.env.EGO_HOME = prevHome;
+  }
+});
