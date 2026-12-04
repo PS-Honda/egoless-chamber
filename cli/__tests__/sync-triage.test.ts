@@ -8,7 +8,7 @@ import { sync } from '../lib/sync';
 import { listMemory, auditMemory, syncMemory } from '../lib/memory';
 import { triageHtml, applyDecisions } from '../lib/triage';
 import { routes, route } from '../lib/route';
-import { projectRoot } from '../lib/doctor';
+import { doctor, projectRoot } from '../lib/doctor';
 
 const root = mkdtempSync(join(tmpdir(), 'ego-full-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -338,4 +338,136 @@ test('profile selection and memory promotion and archive', () => {
   expect(existsSync(join(home, '.agents', 'memory', 'standard', 'promote.md'))).toBe(true);
   expect(existsSync(join(home, '.agents', 'memory', 'archive', 'inbox', 'drop.md'))).toBe(true);
   expect(auditMemory(home)).toEqual([]);
+});
+
+test('sync applies context policy to grok, opencode, kiro and reports agy manual guidance', () => {
+  const home = join(root, 'harness-context-sync');
+  const grokConfig = join(home, '.grok', 'config.toml');
+  const opencodeConfig = join(home, '.config', 'opencode', 'opencode.json');
+  const kiroConfig = join(home, '.kiro', 'settings', 'cli.json');
+  const agySettings = join(home, '.gemini', 'antigravity-cli', 'settings.json');
+
+  put(
+    grokConfig,
+    [
+      '[cli]',
+      'installer = "internal"',
+      '',
+      '[session]',
+      'auto_compact_threshold_percent = 93',
+      '',
+      '[model."grok-4.7"]',
+      'context_window = 450000',
+      '',
+      '[ui]',
+      'permission_mode = "always-approve"',
+      '',
+    ].join('\n')
+  );
+  put(
+    opencodeConfig,
+    JSON.stringify({
+      provider: {
+        p: {
+          options: { apiKey: 'secret-token' },
+          models: {
+            big: { name: 'big', limit: { context: 1000000, output: 131072 } },
+            small: { name: 'small', limit: { context: 128000, output: 32768 } },
+          },
+        },
+      },
+    })
+  );
+  put(
+    kiroConfig,
+    JSON.stringify({
+      'chat.agentEngine': 'v3',
+      'chat.enableContextUsageIndicator': false,
+      'chat.disableAutoCompaction': true,
+    })
+  );
+  put(agySettings, JSON.stringify({ colorScheme: 'dark' }));
+
+  const lines = sync({ home, skills: 'skip', apply: true });
+  expect(lines).toContain('agy: no native context-window cap in Antigravity CLI (use /context and /compact at 350000-380000)');
+
+  const grokParsed = Bun.TOML.parse(read(grokConfig)) as {
+    cli: { installer: string };
+    session: { auto_compact_threshold_percent: number };
+    model: Record<string, { context_window: number }>;
+    ui: { permission_mode: string };
+  };
+  expect(grokParsed.cli.installer).toBe('internal');
+  expect(grokParsed.session.auto_compact_threshold_percent).toBe(95);
+  expect(grokParsed.model['grok-4.7'].context_window).toBe(400000);
+  expect(grokParsed.ui.permission_mode).toBe('always-approve');
+
+  const opencodeParsed = JSON.parse(read(opencodeConfig));
+  expect(opencodeParsed.provider.p.options.apiKey).toBe('secret-token');
+  expect(opencodeParsed.provider.p.models.big.limit.context).toBe(400000);
+  expect(opencodeParsed.provider.p.models.small.limit.context).toBe(128000);
+  expect(opencodeParsed.compaction.auto).toBe(true);
+
+  const kiroParsed = JSON.parse(read(kiroConfig));
+  expect(kiroParsed['chat.agentEngine']).toBe('v3');
+  expect(kiroParsed['chat.enableContextUsageIndicator']).toBe(true);
+  expect(kiroParsed['chat.disableAutoCompaction']).toBe(false);
+
+  expect(JSON.parse(read(agySettings))).toEqual({ colorScheme: 'dark' });
+});
+
+test('sync applies the agy context warn hook without clobbering hooks.json', () => {
+  const home = join(root, 'agy-context-warn');
+  const hooksJson = join(home, '.gemini', 'config', 'hooks.json');
+  const hookScript = join(home, '.gemini', 'config', 'hooks', 'ego-context-warn.ts');
+  put(hooksJson, JSON.stringify({ 'existing-hook': { enabled: true } }, null, 2) + '\n');
+
+  const lines = sync({ home, skills: 'skip', apply: true, target: 'agy' });
+  expect(lines).toContain(`agy: context warn hook -> ${hooksJson} (warn 350000, compact 380000)`);
+
+  const merged = JSON.parse(read(hooksJson)) as {
+    'existing-hook': { enabled: boolean };
+    'ego-context-warn': { enabled: boolean; PreInvocation: Array<{ type: string; command: string; timeout: number }> };
+  };
+  expect(merged['existing-hook']).toEqual({ enabled: true });
+  expect(merged['ego-context-warn']).toEqual({
+    enabled: true,
+    PreInvocation: [{ type: 'command', command: 'bun ./hooks/ego-context-warn.ts', timeout: 5 }],
+  });
+  expect(read(hooksJson).endsWith('\n')).toBe(true);
+  expect(read(hookScript)).toContain('const WARN_TOKENS = 350000;');
+  expect(read(hookScript)).toContain('const COMPACT_TOKENS = 380000;');
+  expect(read(hookScript)).toContain('const MAX_TOKENS = 400000;');
+
+  const runHook = (name: string, record: { input_tokens: number; cache_read_tokens: number }) => {
+    const transcriptPath = join(home, `${name}.jsonl`);
+    put(transcriptPath, JSON.stringify({ type: 'PLANNER_RESPONSE', ...record }) + '\n');
+    const result = spawnSync('bun', [hookScript], {
+      input: JSON.stringify({ transcriptPath }),
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(0);
+    return JSON.parse(result.stdout) as {
+      injectSteps?: Array<{ systemMessage: { systemMessage: string; metadata: { user_markdown: string } } }>;
+      terminationBehavior?: string;
+    };
+  };
+
+  expect(runHook('under', { input_tokens: 10000, cache_read_tokens: 40000 })).toEqual({});
+
+  const warning = runHook('warn', { input_tokens: 10000, cache_read_tokens: 350000 });
+  expect(warning.injectSteps?.[0]?.systemMessage.systemMessage).toBe('');
+  expect(warning.injectSteps?.[0]?.systemMessage.metadata.user_markdown).toContain('Context Warning');
+  expect(warning.injectSteps?.[0]?.systemMessage.metadata.user_markdown).toContain('360k');
+  expect(warning.terminationBehavior).toBeUndefined();
+  expect(JSON.stringify(warning)).not.toContain('terminationBehavior');
+
+  const alert = runHook('alert', { input_tokens: 10000, cache_read_tokens: 380000 });
+  expect(alert.injectSteps?.[0]?.systemMessage.systemMessage).toBe('');
+  expect(alert.injectSteps?.[0]?.systemMessage.metadata.user_markdown).toContain('Context Alert');
+  expect(alert.injectSteps?.[0]?.systemMessage.metadata.user_markdown).toContain('390k');
+  expect(alert.terminationBehavior).toBeUndefined();
+  expect(JSON.stringify(alert)).not.toContain('terminationBehavior');
+
+  expect(doctor(home)).toContain('agy context warn hook: OK');
 });

@@ -90,7 +90,8 @@ export function doctor(home = homedir(), cwd = process.cwd()): string[] {
         /(?:model_context_window|max_context_window|context_window|CLAUDE_CODE_AUTO_COMPACT_WINDOW|"context")\s*["']?\s*[:=]\s*["']?(\d+)/g
       ),
     ].map(match => Number(match[1]));
-    lines.push(`${path}: ${values.some(value => value > 450000) ? 'OVER LIMIT' : 'OK'}`);
+    const maxAllowed = typeof limit === 'number' ? limit : 450000;
+    lines.push(`${path}: ${values.some(value => value > maxAllowed) ? 'OVER LIMIT' : 'OK'}`);
   }
   for (const settingsPath of [
     join(home, '.claude', 'settings.json'),
@@ -98,5 +99,29 @@ export function doctor(home = homedir(), cwd = process.cwd()): string[] {
   ]) {
     lines.push(...checkHookExecutables(settingsPath, home));
   }
+  lines.push(agyContextWarnStatus(home));
   return lines;
+}
+
+function agyContextWarnStatus(home: string): string {
+  const hooksJsonPath = join(home, '.gemini', 'config', 'hooks.json');
+  const hookScriptPath = join(home, '.gemini', 'config', 'hooks', 'ego-context-warn.ts');
+  const missing = 'agy context warn hook: missing (run ego sync --apply)';
+  if (!existsSync(hooksJsonPath) || !existsSync(hookScriptPath)) return missing;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(hooksJsonPath, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return missing;
+    const entry = (parsed as Record<string, unknown>)['ego-context-warn'];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return missing;
+    const hook = entry as { enabled?: unknown; PreInvocation?: unknown };
+    if (hook.enabled === false || !Array.isArray(hook.PreInvocation)) return missing;
+    const configured = hook.PreInvocation.some(item => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+      const handler = item as { type?: unknown; command?: unknown };
+      return handler.type === 'command' && typeof handler.command === 'string' && handler.command.length > 0;
+    });
+    return configured ? 'agy context warn hook: OK' : missing;
+  } catch {
+    return missing;
+  }
 }
