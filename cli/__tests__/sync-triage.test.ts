@@ -471,3 +471,21 @@ test('sync applies the agy context warn hook without clobbering hooks.json', () 
 
   expect(doctor(home)).toContain('agy context warn hook: OK');
 });
+
+test('sync reports AGY_CLI_AUTO_COMPACT_OVERRIDE and doctor reads it from the process env', () => {
+  const home = join(root, 'agy-auto-compact');
+  const previous = process.env.AGY_CLI_AUTO_COMPACT_OVERRIDE;
+  delete process.env.AGY_CLI_AUTO_COMPACT_OVERRIDE;
+  try {
+    const lines = sync({ home, skills: 'skip', apply: true, target: 'agy' });
+    expect(lines.some(line => line.includes('AGY_CLI_AUTO_COMPACT_OVERRIDE='))).toBe(true);
+    expect(doctor(home).join('\n')).toContain(
+      'agy auto-compact env (AGY_CLI_AUTO_COMPACT_OVERRIDE): unset (set 380000 or run ego sync --apply)'
+    );
+    process.env.AGY_CLI_AUTO_COMPACT_OVERRIDE = '380000';
+    expect(doctor(home)).toContain('agy auto-compact env (AGY_CLI_AUTO_COMPACT_OVERRIDE): 380000 OK');
+  } finally {
+    if (previous === undefined) delete process.env.AGY_CLI_AUTO_COMPACT_OVERRIDE;
+    else process.env.AGY_CLI_AUTO_COMPACT_OVERRIDE = previous;
+  }
+});

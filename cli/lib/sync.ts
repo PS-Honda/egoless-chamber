@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readlinkSync, unlinkSync, symlinkSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, toNamespacedPath } from 'node:path';
+import { dirname, join, resolve, toNamespacedPath } from 'node:path';
 import { homedir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { getContextPolicy, projectRoot } from './doctor';
 import { skillAliases } from './skill-aliases';
 
@@ -59,6 +60,18 @@ function syncSkills(target: string, skills: string, apply: boolean, lines: strin
     lines.push(`${target}: remove obsolete skill link ${obsolete}`);
     if (apply) unlinkSync(obsolete);
   }
+}
+
+/** Sets the User env var only for the real home directory, never a test temp home. */
+export function syncAgyAutoCompactEnv(limitTokens: number, home: string): void {
+  if (process.platform !== 'win32') return;
+  if (resolve(home) !== resolve(homedir())) return;
+  const value = String(limitTokens);
+  spawnSync(
+    'powershell',
+    ['-NoProfile', '-Command', `[Environment]::SetEnvironmentVariable('AGY_CLI_AUTO_COMPACT_OVERRIDE','${value}','User')`],
+    { encoding: 'utf8' }
+  );
 }
 
 function renderAgyContextWarn(warnTokens: number, compactTokens: number, maxTokens: number): string {
@@ -316,6 +329,11 @@ export function sync(options: { target?: string; skills?: string; apply?: boolea
       }
     } else if (target === 'agy') {
       lines.push(`agy: no native context-window cap in Antigravity CLI (use /context and /compact at ${policy.warn_tokens}-${policy.auto_compact_tokens})`);
+      lines.push(
+        process.platform === 'win32'
+          ? `agy: AGY_CLI_AUTO_COMPACT_OVERRIDE=${policy.auto_compact_tokens}`
+          : `agy: export AGY_CLI_AUTO_COMPACT_OVERRIDE=${policy.auto_compact_tokens}`
+      );
       const geminiConfigDir = join(home, '.gemini', 'config');
       const hooksDir = join(geminiConfigDir, 'hooks');
       const hookScriptPath = join(hooksDir, 'ego-context-warn.ts');
@@ -349,6 +367,7 @@ export function sync(options: { target?: string; skills?: string; apply?: boolea
           ],
         };
         writeFileSync(hooksJsonPath, JSON.stringify(hooks, null, 2) + '\n');
+        syncAgyAutoCompactEnv(policy.auto_compact_tokens, home);
       }
     } else {
       lines.push(`${target}: context policy requires native configuration (manual)`);

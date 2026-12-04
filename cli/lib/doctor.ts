@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { egoHome, expandHome, loadPersona, repoRoot } from './persona';
@@ -100,7 +100,30 @@ export function doctor(home = homedir(), cwd = process.cwd()): string[] {
     lines.push(...checkHookExecutables(settingsPath, home));
   }
   lines.push(agyContextWarnStatus(home));
+  lines.push(agyAutoCompactEnvStatus(home, policy));
   return lines;
+}
+
+function readAgyAutoCompactOverride(home: string): string | undefined {
+  const fromProcess = process.env.AGY_CLI_AUTO_COMPACT_OVERRIDE;
+  if (typeof fromProcess === 'string' && fromProcess.trim().length > 0) return fromProcess.trim();
+  if (process.platform !== 'win32' || resolve(home) !== resolve(homedir())) return undefined;
+  const result = spawnSync(
+    'powershell',
+    ['-NoProfile', '-Command', "[Environment]::GetEnvironmentVariable('AGY_CLI_AUTO_COMPACT_OVERRIDE','User')"],
+    { encoding: 'utf8' }
+  );
+  const value = (result.stdout ?? '').trim();
+  return value.length > 0 ? value : undefined;
+}
+
+function agyAutoCompactEnvStatus(home: string, policy: Record<string, number>): string {
+  const maxAllowed = typeof policy.max_context_window === 'number' ? policy.max_context_window : 450000;
+  const raw = readAgyAutoCompactOverride(home);
+  const value = raw === undefined ? Number.NaN : Number(raw);
+  const label = 'agy auto-compact env (AGY_CLI_AUTO_COMPACT_OVERRIDE)';
+  if (Number.isFinite(value) && value > 0 && value <= maxAllowed) return `${label}: ${raw} OK`;
+  return `${label}: unset (set ${policy.auto_compact_tokens} or run ego sync --apply)`;
 }
 
 function agyContextWarnStatus(home: string): string {
