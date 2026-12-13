@@ -1,0 +1,126 @@
+{
+  "title": "Service Blueprint — B2B Order & Fulfillment",
+  "subtitle": "End-to-end journey from customer inquiry to quotation approval, fulfillment, and invoicing",
+  "locale": "en",
+  "cols": [
+    { "label": "1. Inquiry\n& Scoping", "width": 250 },
+    { "label": "2. Quotation\n& Approval", "width": 380 },
+    { "label": "3. Customer\nReview", "width": 270 },
+    { "label": "4. Order\nConfirmation", "width": 250 },
+    { "label": "5. Warehouse\nFulfillment", "width": 270 },
+    { "label": "6. Delivery\n& Invoicing", "width": 260 }
+  ],
+  "rows": [
+    "Physical Evidence",
+    "Customer",
+    "Sales",
+    "Sales Manager",
+    "Operations &\nWarehouse",
+    "Support Systems"
+  ],
+  "lines": [
+    { "afterRow": "Customer", "label": "LINE OF INTERACTION", "color": "#0b6e6e" },
+    { "afterRow": "Sales", "label": "LINE OF VISIBILITY", "color": "#7a1f2b" },
+    { "afterRow": "Operations &\nWarehouse", "label": "LINE OF INTERNAL INTERACTION", "color": "#4b5563" }
+  ],
+  "systems": {
+    "CRM": "#c9631a",
+    "ERP": "#6d28d9"
+  },
+  "nodes": [
+    { "id": "e1", "col": 1, "row": "Physical Evidence", "label": "Inquiry Form /\nRFQ Email", "style": "evidence" },
+    { "id": "c1", "col": 1, "row": "Customer", "label": "Submit Product\nInquiry", "style": "customer" },
+    { "id": "s1", "col": 1, "row": "Sales", "label": "Log Lead &\nAssess Needs", "style": "staff", "sys": "CRM" },
+
+    { "id": "s2", "col": 2, "row": "Sales", "frac": 0.28, "label": "Draft Quote &\nPricing", "style": "staff", "sys": "CRM" },
+    { "id": "m2", "col": 2, "row": "Sales Manager", "frac": 0.65, "label": "Approve\nDiscount?", "kind": "diamond" },
+    { "id": "e2", "col": 2, "row": "Physical Evidence", "frac": 0.78, "label": "Approved Quote\nPDF", "style": "evidence" },
+
+    { "id": "c3", "col": 3, "row": "Customer", "frac": 0.45, "label": "Accept\nQuote?", "kind": "diamond" },
+
+    { "id": "e4", "col": 4, "row": "Physical Evidence", "label": "Signed PO /\nOrder Confirmation", "style": "evidence" },
+    { "id": "c4", "col": 4, "row": "Customer", "label": "Send Signed\nPurchase Order", "style": "customer" },
+    { "id": "s4", "col": 4, "row": "Sales", "label": "Convert Quote\nto Sales Order", "style": "staff", "sys": "CRM" },
+    { "id": "sys4", "col": 4, "row": "Support Systems", "label": "Sync Order &\nReserve Stock", "style": "system", "sys": "ERP" },
+
+    { "id": "o5", "col": 5, "row": "Operations &\nWarehouse", "label": "Pick, Pack &\nDispatch", "style": "staff", "sys": "ERP" },
+    { "id": "e5", "col": 5, "row": "Physical Evidence", "label": "Delivery Note &\nPacking List", "style": "evidence" },
+
+    { "id": "c6", "col": 6, "row": "Customer", "label": "Receive Goods &\nSign POD", "style": "customer" },
+    { "id": "o6", "col": 6, "row": "Operations &\nWarehouse", "label": "Issue Invoice &\nClose Order", "style": "staff", "sys": "ERP" },
+    { "id": "e6", "col": 6, "row": "Physical Evidence", "label": "Tax Invoice /\nReceipt", "style": "evidence" }
+  ],
+  "arrows": [
+    { "from": "c1", "to": "e1", "type": "flow" },
+    { "from": "c1", "to": "s1", "type": "flow" },
+    { "from": "s1", "to": "s2", "type": "flow" },
+    { "from": "s2", "to": "m2", "type": "flow", "fs": "B", "ts": "L" },
+    {
+      "from": "m2",
+      "to": "s2",
+      "type": "reject",
+      "label": "Reject -> Revise",
+      "fs": "T",
+      "ts": "B",
+      "tx": 30,
+      "via": ["nm2:0,ms2:42"]
+    },
+    {
+      "from": "m2",
+      "to": "e2",
+      "type": "approve",
+      "label": "Approve",
+      "fs": "R",
+      "ts": "B",
+      "via": ["c2:0.9,mm2:0"]
+    },
+    { "from": "e2", "to": "c3", "type": "flow", "fs": "R", "ts": "L" },
+    {
+      "from": "c3",
+      "to": "s2",
+      "type": "revise",
+      "label": "Negotiate -> Revise",
+      "fs": "T",
+      "ts": "T",
+      "via": ["nc3:0,r0:0.9", "g1:0,r0:0.9", "g1:0,ms2:-48"],
+      "onlong": true
+    },
+    { "from": "c3", "to": "c4", "type": "approve", "label": "Accept", "fs": "R", "ts": "L" },
+    { "from": "c4", "to": "e4", "type": "flow" },
+    { "from": "c4", "to": "s4", "type": "flow" },
+    { "from": "s4", "to": "sys4", "type": "flow" },
+    { "from": "sys4", "to": "o5", "type": "flow", "fs": "R", "ts": "L" },
+    {
+      "from": "o5",
+      "to": "e5",
+      "type": "flow",
+      "fs": "T",
+      "ts": "B",
+      "via": ["g4:8,mo5:-48", "g4:8,r0:0.85", "ne5:0,r0:0.85"]
+    },
+    { "from": "o5", "to": "c6", "type": "flow", "fs": "R", "ts": "L" },
+    { "from": "c6", "to": "o6", "type": "flow" },
+    {
+      "from": "o6",
+      "to": "e6",
+      "type": "flow",
+      "fs": "R",
+      "ts": "R",
+      "via": ["c6:0.9,mo6:0", "c6:0.9,me6:0"]
+    }
+  ],
+  "notes": [
+    {
+      "heading": "Main flow",
+      "text": "Customer submits an inquiry -> Sales logs the lead in CRM and drafts a quote -> Sales Manager approves any discount -> Customer reviews and signs PO -> ERP reserves stock and Warehouse dispatches goods -> Invoice issued upon POD."
+    },
+    {
+      "heading": "Return paths",
+      "text": "Manager rejection loops back to Sales quote drafting; customer negotiation routes above the interaction line back to Sales for quote revision."
+    },
+    {
+      "heading": "Placeholders",
+      "text": "Standard SLA targets ([2] business days for quote approval, [5] business days for fulfillment) are illustrative placeholders."
+    }
+  ]
+}

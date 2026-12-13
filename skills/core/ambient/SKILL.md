@@ -45,6 +45,13 @@ Choose depth by the next decision, uncertainty, and consequences. Use the risk t
 - Distinguish observations, assumptions, and decisions. Record only the evidence, constraints, and unknowns that affect the plan.
 - Verify any credential, target DB/environment, or permission claim with a read-only probe before recommending or locking it; if probing is unavailable, mark it `UNVERIFIED` as a blocking dependency rather than assuming from names.
 
+## Necessity and seam triage
+
+- Before locking a slice, apply [build or reuse](references/build-or-reuse.md): is the code needed, does equivalent code, a platform feature, or an installed dependency already do it, and what do the unbuilt options cost.
+- Hunt the real-use cases the spec or BRD missed. Sort each into Support, Block at seam, or Skip so downstream code stays small. Record the result in `SPEC.md`.
+- Judge a proposed dependency by the nature of the feature, not by release frequency alone.
+- If the triage shows a smaller or no-code route, bring it to the owner as a recommendation before locking.
+
 ## Adaptive framing
 
 - For routine, reversible choices within the requested scope, choose an evidence-backed default and proceed. State assumptions that affect the outcome and give the owner an easy way to correct them.

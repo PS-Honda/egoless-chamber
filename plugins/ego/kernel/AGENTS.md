@@ -12,7 +12,7 @@
 - Use the configured `report_theme` (default: light `paper-theme`) for formal/shared reports and `pick-and-paste` forms.
 - Identify recommendations as recommendations and owner decisions as locked decisions.
 - Report lane scope and elapsed wall-clock time; assess outputs and proof against their contract.
-- Use explicit **Run modes**: `Step-Gate` (default for Tier 3) stops at each gate for review; `Run-to-Merge-Gate` (opt-in for Tier 1–2 once criteria are locked) auto-advances from `grounding` through implementation and review, stopping only at owner gates, out-of-scope blockers, or before commit/merge/push.
+- Use explicit **Run modes**: `Step-Gate` (default for Tier 3) stops at each gate for review; `Run-to-Merge-Gate` (opt-in for Tier 1–2 once criteria are locked) auto-advances from `grounding` through implementation and review, stopping only at owner gates, out-of-scope blockers, or before merging or pushing to a shared branch (`develop`, `release`, `main`).
 - End every checkpoint or phase transition with a 4-line **Ball-in-Court Status Footer**: `Stage` (current → next), `Ball in court` (`Owner` with exact pending decision, or `Agent` continuing), `Blocker` (`None` or concrete blocker), and `Remaining & ETA`.
 - Emit a **Stage-Transition Heartbeat** by updating `TASKS.md` and reporting a 1–2 line milestone when moving between stages.
 - Deadline pressure shrinks **scope** (fewer criteria), never **risk-tier gates**.
@@ -27,6 +27,7 @@
 
 ## Git and safety
 - Local commits may be made freely when the task permits them.
+- Merging completed lanes into the working branch the work created (`feat/*`, `improve/*`, `fix/*`, ticket or issue branch), pushing it to `origin` as backup, and closing lane worktrees are allowed once checks pass.
 - Never merge or push to `develop`, `release`, or `main` until the owner asks.
 - Resolve merge conflicts per hunk, regenerate derived files, and build.
 - For an authorized release merge, use `--no-ff` for affected services; do not merge release back into integration.

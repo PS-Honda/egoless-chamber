@@ -1,6 +1,7 @@
 import { existsSync, lstatSync, readlinkSync, unlinkSync, symlinkSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, toNamespacedPath } from 'node:path';
+import { dirname, join, resolve, toNamespacedPath } from 'node:path';
 import { homedir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { getContextPolicy, projectRoot } from './doctor';
 import { skillAliases } from './skill-aliases';
 
@@ -61,6 +62,102 @@ function syncSkills(target: string, skills: string, apply: boolean, lines: strin
   }
 }
 
+/** Sets the User env var only for the real home directory, never a test temp home. */
+export function syncAgyAutoCompactEnv(limitTokens: number, home: string): void {
+  if (process.platform !== 'win32') return;
+  if (resolve(home) !== resolve(homedir())) return;
+  const value = String(limitTokens);
+  spawnSync(
+    'powershell',
+    ['-NoProfile', '-Command', `[Environment]::SetEnvironmentVariable('AGY_CLI_AUTO_COMPACT_OVERRIDE','${value}','User')`],
+    { encoding: 'utf8' }
+  );
+}
+
+function renderAgyContextWarn(warnTokens: number, compactTokens: number, maxTokens: number): string {
+  return `import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs';
+
+const WARN_TOKENS = ${warnTokens};
+const COMPACT_TOKENS = ${compactTokens};
+const MAX_TOKENS = ${maxTokens};
+const TAIL_BYTES = 65536;
+
+function emit(payload: unknown): void {
+  process.stdout.write(JSON.stringify(payload));
+}
+
+try {
+  const input = JSON.parse(await new Response(Bun.stdin.stream()).text()) as { transcriptPath?: unknown };
+  const transcriptPath = input.transcriptPath;
+  if (typeof transcriptPath !== 'string' || transcriptPath.length === 0 || !existsSync(transcriptPath)) {
+    emit({});
+    process.exit(0);
+  }
+  const size = statSync(transcriptPath).size;
+  const length = Math.min(TAIL_BYTES, size);
+  const buffer = Buffer.alloc(length);
+  const start = size - length;
+  const fd = openSync(transcriptPath, 'r');
+  try {
+    if (length > 0) readSync(fd, buffer, 0, length, start);
+  } finally {
+    closeSync(fd);
+  }
+  let text = buffer.toString('utf8');
+  if (start > 0) {
+    const newline = text.indexOf('\\n');
+    text = newline >= 0 ? text.slice(newline + 1) : '';
+  }
+  let totalTokens: number | null = null;
+  const lines = text.split(/\\r?\\n/);
+  for (let index = lines.length - 1; index >= 0; index--) {
+    const line = lines[index]?.trim() ?? '';
+    if (!line.startsWith('{')) continue;
+    let parsed: { input_tokens?: unknown; cache_read_tokens?: unknown };
+    try {
+      parsed = JSON.parse(line) as { input_tokens?: unknown; cache_read_tokens?: unknown };
+    } catch {
+      continue;
+    }
+    if (typeof parsed.input_tokens !== 'number' || !Number.isFinite(parsed.input_tokens)) continue;
+    const cache = typeof parsed.cache_read_tokens === 'number' && Number.isFinite(parsed.cache_read_tokens) ? parsed.cache_read_tokens : 0;
+    totalTokens = parsed.input_tokens + cache;
+    break;
+  }
+  if (totalTokens === null) {
+    emit({});
+  } else if (totalTokens >= COMPACT_TOKENS) {
+    emit({
+      injectSteps: [{
+        systemMessage: {
+          systemMessage: '',
+          metadata: {
+            user_markdown: '⚠️ **Context Alert (ego policy):** ~' + Math.round(totalTokens / 1000) + 'k / ' + Math.round(MAX_TOKENS / 1000) + 'k tokens — แนะนำพิมพ์ \`/compact\` ตอนนี้เพื่อประหยัด quota',
+          },
+        },
+      }],
+    });
+  } else if (totalTokens >= WARN_TOKENS) {
+    emit({
+      injectSteps: [{
+        systemMessage: {
+          systemMessage: '',
+          metadata: {
+            user_markdown: '⚠️ **Context Warning (ego policy):** ~' + Math.round(totalTokens / 1000) + 'k / ' + Math.round(MAX_TOKENS / 1000) + 'k tokens (เตือนที่ ' + Math.round(WARN_TOKENS / 1000) + 'k, แนะนำ \`/compact\` ที่ ' + Math.round(COMPACT_TOKENS / 1000) + 'k)',
+          },
+        },
+      }],
+    });
+  } else {
+    emit({});
+  }
+} catch {
+  emit({});
+}
+process.exit(0);
+`;
+}
+
 function syncOpenCodeCommands(base: string, apply: boolean, lines: string[]): void {
   const commands = join(base, 'commands');
   const folder = join(commands, 'ego');
@@ -108,6 +205,7 @@ export function sync(options: { target?: string; skills?: string; apply?: boolea
     throw new Error('Invalid context policy.');
   }
   const lines = [`${options.apply ? 'Apply' : 'Dry run'}: context policy max ${policy.max_context_window}, compact ${policy.auto_compact_tokens}`];
+  const compactPct = Math.max(1, Math.floor(policy.auto_compact_tokens * 100 / policy.max_context_window));
 
   for (const target of targets.filter(name => selected === 'all' || selected === name)) {
     const base = target === 'opencode'
@@ -149,9 +247,127 @@ export function sync(options: { target?: string; skills?: string; apply?: boolea
         settings.env = {
           ...settings.env,
           CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(policy.max_context_window),
-          CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: String(Math.max(1, Math.floor(policy.auto_compact_tokens * 100 / policy.max_context_window))),
+          CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: String(compactPct),
         };
         writeFileSync(config, JSON.stringify(settings, null, 2) + '\n');
+      }
+    } else if (target === 'grok') {
+      const config = join(base, 'config.toml');
+      lines.push(`${target}: context policy -> ${config}`);
+      if (options.apply) {
+        mkdirSync(base, { recursive: true });
+        const content = existsSync(config) ? readFileSync(config, 'utf8') : '';
+        const allLines = content ? content.split(/\r?\n/) : [];
+        let inModelSection = false;
+        const updated = allLines.map(line => {
+          if (/^\s*\[/.test(line)) {
+            inModelSection = /^\s*\[model\b/.test(line);
+            return line;
+          }
+          if (inModelSection && /^\s*context_window\s*=\s*\d+/.test(line)) {
+            return `context_window = ${policy.max_context_window}`;
+          }
+          return line;
+        });
+        const sessionStart = updated.findIndex(line => /^\s*\[session\]\s*(?:#.*)?$/.test(line));
+        const thresholdLine = `auto_compact_threshold_percent = ${compactPct}`;
+        if (sessionStart >= 0) {
+          let sessionEnd = updated.findIndex((line, idx) => idx > sessionStart && /^\s*\[/.test(line));
+          if (sessionEnd < 0) sessionEnd = updated.length;
+          const thresholdIdx = updated.findIndex(
+            (line, idx) => idx > sessionStart && idx < sessionEnd && /^\s*auto_compact_threshold_percent\s*=/.test(line)
+          );
+          if (thresholdIdx >= 0) {
+            updated[thresholdIdx] = thresholdLine;
+          } else {
+            updated.splice(sessionStart + 1, 0, thresholdLine);
+          }
+        } else {
+          if (updated.length > 0 && updated[updated.length - 1] !== '') updated.push('');
+          updated.push('[session]', thresholdLine);
+        }
+        const output = updated.join('\n');
+        writeFileSync(config, output.endsWith('\n') ? output : `${output}\n`);
+      }
+    } else if (target === 'opencode') {
+      const config = join(base, 'opencode.json');
+      if (!existsSync(config)) {
+        lines.push(`${target}: context policy skipped (no opencode.json)`);
+      } else {
+        lines.push(`${target}: context policy -> ${config}`);
+        if (options.apply) {
+          const settings = JSON.parse(readFileSync(config, 'utf8')) as {
+            provider?: Record<string, { models?: Record<string, { limit?: { context?: unknown } }> }>;
+            compaction?: Record<string, unknown>;
+          };
+          if (settings.provider && typeof settings.provider === 'object') {
+            for (const provider of Object.values(settings.provider)) {
+              if (!provider?.models || typeof provider.models !== 'object') continue;
+              for (const model of Object.values(provider.models)) {
+                if (model?.limit && typeof model.limit === 'object' && typeof model.limit.context === 'number' && model.limit.context > policy.max_context_window) {
+                  model.limit.context = policy.max_context_window;
+                }
+              }
+            }
+          }
+          settings.compaction = { ...(settings.compaction ?? {}), auto: true };
+          writeFileSync(config, JSON.stringify(settings, null, 2) + '\n');
+        }
+      }
+    } else if (target === 'kiro') {
+      const config = join(base, 'settings', 'cli.json');
+      if (!existsSync(config)) {
+        lines.push(`${target}: context policy skipped (no settings/cli.json; no native token cap)`);
+      } else {
+        lines.push(`${target}: context policy -> ${config} (auto-compaction enabled; no native token cap)`);
+        if (options.apply) {
+          const settings = JSON.parse(readFileSync(config, 'utf8')) as Record<string, unknown>;
+          settings['chat.enableContextUsageIndicator'] = true;
+          settings['chat.disableAutoCompaction'] = false;
+          writeFileSync(config, JSON.stringify(settings, null, 2) + '\n');
+        }
+      }
+    } else if (target === 'agy') {
+      lines.push(`agy: no native context-window cap in Antigravity CLI (use /context and /compact at ${policy.warn_tokens}-${policy.auto_compact_tokens})`);
+      lines.push(
+        process.platform === 'win32'
+          ? `agy: AGY_CLI_AUTO_COMPACT_OVERRIDE=${policy.auto_compact_tokens}`
+          : `agy: export AGY_CLI_AUTO_COMPACT_OVERRIDE=${policy.auto_compact_tokens}`
+      );
+      const geminiConfigDir = join(home, '.gemini', 'config');
+      const hooksDir = join(geminiConfigDir, 'hooks');
+      const hookScriptPath = join(hooksDir, 'ego-context-warn.ts');
+      const hooksJsonPath = join(geminiConfigDir, 'hooks.json');
+      lines.push(`agy: context warn hook -> ${hooksJsonPath} (warn ${policy.warn_tokens}, compact ${policy.auto_compact_tokens})`);
+      if (options.apply) {
+        if (!Number.isSafeInteger(policy.warn_tokens) || policy.warn_tokens <= 0) {
+          throw new Error('Invalid context policy.');
+        }
+        mkdirSync(hooksDir, { recursive: true });
+        writeFileSync(hookScriptPath, renderAgyContextWarn(policy.warn_tokens, policy.auto_compact_tokens, policy.max_context_window));
+        let hooks: Record<string, unknown> = {};
+        if (existsSync(hooksJsonPath)) {
+          const raw = readFileSync(hooksJsonPath, 'utf8').trim();
+          if (raw.length > 0) {
+            const parsed: unknown = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+              throw new Error(`Refusing to replace non-object hooks config: ${hooksJsonPath}`);
+            }
+            hooks = parsed as Record<string, unknown>;
+          }
+        }
+        hooks['ego-context-warn'] = {
+          enabled: true,
+          PreInvocation: [
+            {
+              type: 'command',
+              command: 'bun ./hooks/ego-context-warn.ts',
+              timeout: 5,
+            },
+          ],
+        };
+        writeFileSync(hooksJsonPath, JSON.stringify(hooks, null, 2) + '\n');
+        syncAgyAutoCompactEnv(policy.auto_compact_tokens, home);
       }
     } else {
       lines.push(`${target}: context policy requires native configuration (manual)`);

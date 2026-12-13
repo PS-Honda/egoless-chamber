@@ -1,4 +1,4 @@
-import { test, expect, afterAll } from 'bun:test';
+import { test, expect, afterAll, describe } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -96,6 +96,52 @@ test('item review replaces old summaries and preserves delivery across Markdown 
   writeFileSync(report, before + delivery + trailing);
   expect(run(latest).exitCode).toBe(0);
   expect(readFileSync(report, 'utf8')).toContain(trailing + '\r\n## PR & Security Review');
+});
+
+describe('item review findings', () => {
+  let n = 0;
+  const setup = () => {
+    const slug = `findings-report-${n++}`;
+    const item = newItem('improve', slug, 'findings-repo', root);
+    const report = join(item, 'REPORT.md');
+    const input = join(root, 'findings-summary.json');
+    const run = (summary: object) => {
+      writeFileSync(input, JSON.stringify(summary));
+      return Bun.spawnSync([process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'item', 'review', slug,
+        '--repo', 'findings-repo', '--root', root, '--summary-file', input]);
+    };
+    return { report, run };
+  };
+  const base = { pr: 'changes requested', security: 'no findings', reviewed: ['svc at head1'], open: [], evidence: [] };
+
+  test('renders line-anchored findings and replaces them next round', () => {
+    const { report, run } = setup();
+    expect(run({ ...base, findings: [
+      { path: 'src/a.ts', startLine: 10, endLine: 14, severity: 'must-fix', summary: 'unguarded empty input', evidence: 'repro.log' },
+      { path: 'src/b.ts', startLine: 3, severity: 'should-fix', summary: 'duplicate guard', status: 'intended' },
+      { path: 'src/c.ts', severity: 'nice-to-have', summary: 'collapse cases' },
+    ] }).exitCode).toBe(0);
+    const text = readFileSync(report, 'utf8');
+    expect(text).toContain('[must-fix] src/a.ts:L10-L14 (open)');
+    expect(text).toContain('Evidence: repro.log');
+    expect(text).toContain('[should-fix] src/b.ts:L3 (intended)');
+    expect(text).toContain('[nice-to-have] src/c.ts (open)');
+    expect(run({ ...base, pr: 'approved' }).exitCode).toBe(0);
+    expect(readFileSync(report, 'utf8')).not.toContain('src/a.ts');
+  });
+
+  test.each([
+    ['invalid severity', { path: 'a.ts', severity: 'bad', summary: 's' }],
+    ['endLine before startLine', { path: 'a.ts', startLine: 5, endLine: 2, severity: 'must-fix', summary: 's' }],
+    ['endLine without startLine', { path: 'a.ts', endLine: 2, severity: 'must-fix', summary: 's' }],
+    ['newline in summary', { path: 'a.ts', severity: 'must-fix', summary: 'x\n## Delivery' }],
+  ])('rejects %s without writing', (_name, finding) => {
+    const { report, run } = setup();
+    expect(run(base).exitCode).toBe(0);
+    const before = readFileSync(report, 'utf8');
+    expect(run({ ...base, findings: [finding] }).exitCode).toBe(2);
+    expect(readFileSync(report, 'utf8')).toBe(before);
+  });
 });
 
 test('sync defaults to a no-write preview', () => {

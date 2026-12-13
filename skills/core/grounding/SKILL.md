@@ -22,7 +22,7 @@ Use the requested outcome to decide which steps below apply.
 - Isolate concurrent owners and lanes by work item.
 - When tracked implementation starts in a worktree, run `ego item activate <slug>` to bind delivery evidence to the item, then run `ego item gate <slug>` before the first product file write outside the ledger (verifies `## Risk tier`, `TASKS.md`, active binding, and Tier 3 pre-lock review). Use `--repo <name>` for a one-time workspace override. Run `ego item deactivate` when that work ends.
 - Deadline pressure shrinks **scope** (fewer criteria), never **gates**.
-- In `Run-to-Merge-Gate` mode (Tier 1–2 opt-in; `Step-Gate` remains default for Tier 3), auto-advance across stages with `TASKS.md` Stage-Transition Heartbeat updates until an owner gate, blocker, or completion before commit/merge/push. End every checkpoint or phase transition with the 4-line Ball-in-Court Status Footer (`Stage`, `Ball in court`, `Blocker`, `Remaining & ETA`). Verify credentials/DB/permissions with a read-only probe before locking, and offer a `pap`/brief checkpoint after ~5 design turns.
+- In `Run-to-Merge-Gate` mode (Tier 1–2 opt-in; `Step-Gate` remains default for Tier 3), auto-advance across stages with `TASKS.md` Stage-Transition Heartbeat updates until an owner gate, blocker, or completion before merging or pushing to a shared branch (`develop`, `release`, `main`). End every checkpoint or phase transition with the 4-line Ball-in-Court Status Footer (`Stage`, `Ball in court`, `Blocker`, `Remaining & ETA`). Verify credentials/DB/permissions with a read-only probe before locking, and offer a `pap`/brief checkpoint after ~5 design turns.
 - Record locked scope and acceptance criteria before dispatch.
 - Link findings once rather than copying them into several documents.
 - Check the project mode with `ego tracker status <item>`. In local mode, keep the card and dated updates in the ledger. In Jira mode, link an existing issue or preview a separately written issue for the project.
@@ -36,6 +36,11 @@ Use the requested outcome to decide which steps below apply.
 - When estimating, give a range for effort and cost and a separate elapsed-time range accounting for dependencies, waiting, and parallel work. State the basis, exclusions, and assumptions that could move the ranges. Use comparable actuals when available.
 - Identify what can happen in parallel for research, test preparation, and implementation. Confirm disjoint file ownership before parallel edits. Assign one owner or sequence the edits when slices share files.
 - Forbid unsolicited features, refactors, and other extras.
+- Before slicing, run the prior-art check in [build or reuse](../ambient/references/build-or-reuse.md): necessity, existing code by function and by domain, platform feature, installed dependency. Approve a new dependency only after its fitness check.
+- Name the upstream seam that blocks each margin case, so downstream lanes do not add duplicate defensive code.
+- Tell lanes to test the normal flow, reachable branches, and seam blockers; skip pass-through wiring; and collapse three or more cases with the same arrange-act-assert shape into a data-driven test.
+- Alternative proposal: when planning or a lane finds the change unnecessary, a smaller or reused path, or a better upstream blocker, send the lead a short proposal (option, reason, effect on criteria and risk). Do not change locked scope silently.
+- After each lane or round, run a small `pressuring` micro-audit of that round's diff so the final review stays small.
 - Split long lists into roughly 12–16 items per lane.
 - Give each lane targeted tests and any required build. Select implementation models from the configured route based on the work in each lane. Verify the bound model before dispatch and record why any escalation is needed.
 - Apply the risk-based delivery gates in `kernel/DELEGATION.md`. Check the Tier 3 pre-implementation review before dispatch when applicable.
@@ -49,10 +54,11 @@ Use the requested outcome to decide which steps below apply.
 - Have the lane report commands, outcomes, evidence, and elapsed wall-clock time.
 - Evaluate the output against its contract rather than policing private steps.
 - Create one squashed conventional commit per lane when the task permits commits.
+- Owned working branches (`feat/*`, `improve/*`, `fix/*`, or the ticket or issue branch the work created): when a lane passes its targeted checks and micro-audit, the lead may merge it into that branch, push the branch to `origin` as backup, and close the lane worktree with `ego lane close`.
 - Do not commit when a narrower owner instruction forbids it.
 - Resolve integration conflicts per hunk according to ownership.
 - Regenerate generated files from their source and build.
-- Merge the batch only when authorized.
+- Merge into a shared branch only when authorized.
 - Run the applicable integration checks from the delegation contract once for the integrated batch. Invoke `pressuring` when the tier or repository requires it.
 - Ask before merging or pushing to `develop`, `release`, or `main`.
 - After the worker stops and its merged parent commit is pushed to `origin`, run `ego lane close <branch> --landed <commit>` from the parent checkout. Record the result and leave skipped lanes for inspection.
