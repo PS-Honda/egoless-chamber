@@ -19,7 +19,7 @@
 8. Give independent reviewers the diff, artifact, and raw evidence. Start a fresh context and use a different model family when available. Record the level of independence actually used.
 9. Investigate unfamiliar domains and primary sources before asking abstract design questions.
 10. Mark recommendations separately from owner-locked decisions. A question is not a decision; do not ask again about settled policy.
-11. Local commits are free; ask before merging or pushing to shared `develop`, `release`, or `main` branches.
+11. Local commits are free. Merging completed lanes into, and pushing as backup, a working branch the work itself created (`feat/*`, `improve/*`, `fix/*`, ticket or issue branch) is allowed once checks pass; ask before merging or pushing to shared `develop`, `release`, or `main` branches.
 12. Use neutral third-person language in formal and team documents; follow `persona.toml` for conversation locale.
 13. Report actual lane wall-clock time and scope, not arguments about human man-days.
 14. Judge deliverables against their contracts and proof, not prescribed internal steps, except explicit safety and tooling rules.
@@ -59,7 +59,7 @@
 - Use the configured `report_theme` (default: light `paper-theme`) for formal/shared reports and `pick-and-paste` forms.
 - Identify recommendations as recommendations and owner decisions as locked decisions.
 - Report lane scope and elapsed wall-clock time; assess outputs and proof against their contract.
-- Use explicit **Run modes**: `Step-Gate` (default for Tier 3) stops at each gate for review; `Run-to-Merge-Gate` (opt-in for Tier 1–2 once criteria are locked) auto-advances from `grounding` through implementation and review, stopping only at owner gates, out-of-scope blockers, or before commit/merge/push.
+- Use explicit **Run modes**: `Step-Gate` (default for Tier 3) stops at each gate for review; `Run-to-Merge-Gate` (opt-in for Tier 1–2 once criteria are locked) auto-advances from `grounding` through implementation and review, stopping only at owner gates, out-of-scope blockers, or before merging or pushing to a shared branch (`develop`, `release`, `main`).
 - End every checkpoint or phase transition with a 4-line **Ball-in-Court Status Footer**: `Stage` (current → next), `Ball in court` (`Owner` with exact pending decision, or `Agent` continuing), `Blocker` (`None` or concrete blocker), and `Remaining & ETA`.
 - Emit a **Stage-Transition Heartbeat** by updating `TASKS.md` and reporting a 1–2 line milestone when moving between stages.
 - Deadline pressure shrinks **scope** (fewer criteria), never **risk-tier gates**.
@@ -74,6 +74,7 @@
 
 ## Git and safety
 - Local commits may be made freely when the task permits them.
+- Merging completed lanes into the working branch the work created (`feat/*`, `improve/*`, `fix/*`, ticket or issue branch), pushing it to `origin` as backup, and closing lane worktrees are allowed once checks pass.
 - Never merge or push to `develop`, `release`, or `main` until the owner asks.
 - Resolve merge conflicts per hunk, regenerate derived files, and build.
 - For an authorized release merge, use `--no-ff` for affected services; do not merge release back into integration.
@@ -114,7 +115,7 @@
 - Split long lists into lanes of approximately 12–16 items when practical.
 - Each lane lands as one squashed conventional commit when authorized; resolve conflicts per hunk.
 - Integrate when authorized and apply the checks for the selected risk tier.
-- Local commits are permitted; shared-branch merges and pushes require an owner request.
+- Local commits are permitted. On an owned working branch (`feat/*`, `improve/*`, `fix/*`, ticket or issue branch created for the work), the lead may merge a lane that passed its checks and micro-audit, push the branch to `origin` as backup, and close the lane worktree. Merges and pushes to shared `develop`, `release`, or `main` require an owner request.
 
 ## Delivery gates
 - **Cross-Model Review** uses a fresh context and a different model family when available. Verify the actual review and implementation models before starting. Record the independence available when reusing a model family.

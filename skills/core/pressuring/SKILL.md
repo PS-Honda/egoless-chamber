@@ -8,6 +8,7 @@ description: Review a proposed contract or delivered change in an independent co
 ## Select review scope
 
 - Use the risk gates in `kernel/DELEGATION.md`. A Tier 1 change normally closes with targeted and required repository checks. Tier 2 gets a scoped independent post-batch review. Tier 3 also gets a fresh pre-implementation check and a broader post-batch review of the affected risk boundaries.
+- A micro-audit after each lane or round reviews only that round's diff with moderate effort, so the final review stays small. Record it like any other review.
 - Resolve `ego route blind_review --json` and pin a suitable bound reviewer. For Tier 2, start with focused scope and moderate effort where the harness supports it, even if the route suggests maximum effort. Use deeper effort for Tier 3 or a named unresolved risk that needs it. Check the actual model and effort when available and record material escalation.
 
 ## Independence
@@ -42,6 +43,9 @@ description: Review a proposed contract or delivered change in an independent co
 - Look for silent fallback, hidden failures, and symptom-only repairs.
 - Check changed comments and docs against behavior. Check whether new types enforce the invariants callers rely on.
 - Check unnecessary flags, abstractions, and unrequested additions.
+- Check for real-use cases the spec missed that have no blocker at a flow seam, and for downstream handling that duplicates what an upstream blocker already guarantees.
+- Check test proportion: seam blockers and branches are covered, and three or more cases with the same arrange-act-assert shape are a data-driven test.
+- Give each actionable finding a location (`path:Lstart-Lend`), severity (`must-fix`, `should-fix`, `nice-to-have`), a concrete trigger, the smallest fix, impact, and evidence.
 - Check that generated outputs have appropriate sources.
 - Use concrete locations and evidence for each actionable finding.
 - Block on evidence that the diff violates an agreed criterion or required gate, introduces or worsens material harm, or newly exposes an existing issue on the changed path. Block when a required check lacks evidence and release depends on it. Record unchanged legacy debt as a follow-up unless an applicable gate requires remediation. State impact and evidence before requesting a fix.
@@ -70,7 +74,7 @@ description: Review a proposed contract or delivered change in an independent co
 - Return findings to the lead for resolution and recheck affected changes.
 - Record a no-findings result only for the reviewed scope.
 - For Tier 2–3, record separate PR and security verdicts with reviewed scope and any skipped checks.
-- After each Tier 2–3 post-batch review, record the current results with `ego item review <slug> --summary-file <json>` for the resolved item. Use a temporary JSON file with `pr` (`approved`, `changes requested`, or `not assessed`), `security` (`no findings`, `changes requested`, or `not assessed`), and string arrays `reviewed`, `open`, and `evidence`. Include only current refs, open blocker or decision IDs, and evidence links. Use empty arrays for no open IDs or evidence. Qualify refs by repo for cross-repo scope or link the pinned diff list for a large batch.
+- After each Tier 2–3 post-batch review, record the current results with `ego item review <slug> --summary-file <json>` for the resolved item. Use a temporary JSON file with `pr` (`approved`, `changes requested`, or `not assessed`), `security` (`no findings`, `changes requested`, or `not assessed`), and string arrays `reviewed`, `open`, and `evidence`. Add an optional `findings` array of `{path, severity, summary, startLine?, endLine?, evidence?, status?}` (`severity`: `must-fix`, `should-fix`, `nice-to-have`; `status`: `open`, `fixed`, `intended`, `false-positive`, default `open`) to keep line-anchored findings in the report without opening a PR. Keep rejected findings with `intended` or `false-positive` so later rounds do not repeat them without a new concrete case. Include only current refs, open blocker or decision IDs, and evidence links. Use empty arrays for no open IDs or evidence. Qualify refs by repo for cross-repo scope or link the pinned diff list for a large batch.
 - The command replaces the item's `## PR & Security Review` section. Keep prior rounds and detailed findings in PR threads or item evidence. If the command fails, report the failure and leave the report for retry.
 - State missing evidence and remaining limits explicitly.
 - Do not call work Proven; independent runtime proof belongs to `crystallized`.

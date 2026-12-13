@@ -12,6 +12,8 @@
 | --- | --- |
 | <claim> | <path:line and observation> |
 
+Record prior art (functional and domain matches, platform feature, installed dependency) and the upstream seam that blocks each margin case.
+
 ## Locked acceptance criteria
 1. <observable criterion and spec source>
 2. <observable criterion and spec source>
@@ -21,6 +23,8 @@
 - Tests derive their expected results from the locked criteria, not the implementation.
 - Targeted fail-to-pass check: <command and baseline method, or reason unavailable>
 - Targeted tests and build: <commands>
+- Test normal flow, reachable branches, and seam blockers; skip pass-through wiring; collapse three or more cases with the same arrange-act-assert shape into a data-driven test.
+- If a smaller, reused, or upstream-blocker path exists, send an alternative proposal to the lead instead of changing locked scope.
 - Worktree safety: inspect baseline without stash; remove any symlinks/junctions safely before `git worktree remove --force`.
 - Commit policy: <one squashed conventional commit if authorized; otherwise no commit>
 
@@ -30,4 +34,5 @@
 - Commands: <exact command → PASS/FAIL/NOT RUN and relevant output or reason>
 - Changes: <concise description>
 - Risks, blockers, and deviations: <facts or none>
+- Alternative proposals: <proposal with criteria impact, or none>
 - Lane wall-clock time: <start, end, elapsed, and time zone>

@@ -15,6 +15,9 @@ const bundleResources = [
   'templates/delivery-report/paper-theme.css',
   'skills/pick-and-paste/templates/pick-and-paste.html',
   'skills/pick-and-paste/references/mermaid-svg.md',
+  'skills/ambient/references/build-or-reuse.md',
+  'skills/service-blueprint/scripts/render-blueprint.ts',
+  'skills/service-blueprint/examples/order-fulfillment.json',
 ];
 
 function writeJson(path: string, value: unknown): void {
@@ -115,8 +118,10 @@ export function verifyPluginBundle(root = projectRoot): string[] {
     if (!existsSync(join(bundle, 'skills', skill, 'SKILL.md'))) errors.push(`Missing skill: ${skill}`);
     if (!existsSync(join(bundle, 'commands', `${alias}.md`))) errors.push(`Missing alias command: ${alias}`);
   }
-  if (!existsSync(join(bundle, 'skills', 'pick-and-paste', 'SKILL.md'))) {
-    errors.push('Missing standalone skill: pick-and-paste');
+  for (const standaloneSkill of ['pick-and-paste', 'service-blueprint']) {
+    if (!existsSync(join(bundle, 'skills', standaloneSkill, 'SKILL.md'))) {
+      errors.push(`Missing standalone skill: ${standaloneSkill}`);
+    }
   }
   for (const hook of HOOK_FILES) {
     if (!existsSync(join(bundle, 'hooks', 'core', hook))) errors.push(`Missing hook: ${hook}`);
@@ -253,10 +258,12 @@ export function buildPlugin(options: { root?: string; check?: boolean } = {}): s
   writeFileSync(join(bundle, 'rules', 'AGENTS.md'), rulesText + '\n');
 
   mkdirSync(join(bundle, 'skills'), { recursive: true });
+  let skillCount = 0;
   for (const category of ['core', 'standalone']) {
     const catDir = join(root, 'skills', category);
-    for (const name of readdirSync(catDir)) {
-      cpSync(join(catDir, name), join(bundle, 'skills', name), { recursive: true, dereference: true });
+    for (const entry of readdirSync(catDir, { withFileTypes: true })) {
+      if (entry.isDirectory()) skillCount++;
+      cpSync(join(catDir, entry.name), join(bundle, 'skills', entry.name), { recursive: true, dereference: true });
     }
   }
   cpSync(join(root, 'templates'), join(bundle, 'templates'), { recursive: true, dereference: true });
@@ -271,5 +278,5 @@ export function buildPlugin(options: { root?: string; check?: boolean } = {}): s
 
   const errors = verifyPluginBundle(root);
   if (errors.length) throw new Error(errors.join('\n'));
-  return `Built plugin bundle at ${bundle} (9 skills, ${skillAliases.length} command aliases, ${HOOK_FILES.length} hooks, 4 harness manifests).`;
+  return `Built plugin bundle at ${bundle} (${skillCount} skills, ${skillAliases.length} command aliases, ${HOOK_FILES.length} hooks, 4 harness manifests).`;
 }

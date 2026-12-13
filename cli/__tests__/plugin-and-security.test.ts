@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { projectRoot } from '../lib/doctor';
 import { buildPlugin, verifyPluginBundle } from '../lib/build-plugin';
+import { renderBlueprint, type BlueprintConfig } from '../../skills/standalone/service-blueprint/scripts/render-blueprint';
 
 test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliases', () => {
   const temp = mkdtempSync(join(tmpdir(), 'ego-installed-plugin-'));
@@ -15,7 +16,7 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
       cpSync(join(projectRoot, path), join(source, path), { recursive: true });
     }
     const summary = buildPlugin({ root: source });
-    expect(summary).toContain('9 skills');
+    expect(summary).toContain('10 skills');
     expect(summary).toContain('8 command aliases');
     expect(summary).toContain('4 hooks');
     expect(verifyPluginBundle(source)).toEqual([]);
@@ -169,4 +170,38 @@ test('pick-and-paste template validates section IDs, escapes s.id, and sanitizes
     'utf8'
   );
   expect(Buffer.byteLength(demo, 'utf8')).toBeLessThan(100_000);
+});
+
+test('service-blueprint renders generic example cleanly offline and detects geometry issues', () => {
+  const examplePath = join(
+    projectRoot,
+    'skills',
+    'standalone',
+    'service-blueprint',
+    'examples',
+    'order-fulfillment.json'
+  );
+  const cfg = JSON.parse(readFileSync(examplePath, 'utf8')) as BlueprintConfig;
+  const result = renderBlueprint(cfg);
+  expect(result.issues).toEqual([]);
+  expect(result.html).not.toMatch(/https?:\/\/(?!www\.w3\.org\/2000\/svg)/i);
+  expect(result.html).toContain('download-svg');
+  expect(result.svg).toContain('LINE OF INTERACTION');
+
+  const colliding = renderBlueprint({
+    title: 'Collision <Test>',
+    cols: [{ label: 'Step 1', width: 220 }, { label: 'Step 2', width: 220 }],
+    rows: ['Customer', 'Staff'],
+    nodes: [
+      { id: 'a', col: 1, row: 'Customer', frac: 0.5, label: 'Start' },
+      { id: 'b', col: 1, row: 'Customer', frac: 0.6, label: 'Overlap' },
+      { id: 'c', col: 2, row: 'Customer', frac: 0.5, label: 'Target' },
+    ],
+    arrows: [
+      { from: 'a', to: 'c', type: 'flow' },
+    ],
+  });
+  expect(colliding.html).toContain('Collision &lt;Test&gt;');
+  expect(colliding.issues.some(i => i.type === 'node-overlap')).toBe(true);
+  expect(colliding.issues.some(i => i.type === 'through' && i.nodeId === 'b')).toBe(true);
 });

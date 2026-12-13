@@ -9,11 +9,11 @@
 
 ## Goal and scope
 
-<!-- Describe the outcome, included behavior, exclusions, and dependencies. -->
+<!-- Describe the outcome, included behavior, exclusions, and dependencies. State why code is needed rather than deleting code, configuring, or reusing an existing flow. -->
 
 ## Behavior and interfaces
 
-<!-- Record the main flow, failure behavior, data and integration contracts. For multi-step, stateful, or cross-component flows, add a small diagram or link the flow in DDD.md. -->
+<!-- Record the main flow, failure behavior, data and integration contracts. For multi-step, stateful, or cross-component flows, add a small diagram or link the flow in DDD.md. Triage missed real-use cases as Support, Block at seam (name the seam), or Skip. -->
 
 ## Acceptance criteria
 

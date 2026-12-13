@@ -19,7 +19,7 @@
 8. Give independent reviewers the diff, artifact, and raw evidence. Start a fresh context and use a different model family when available. Record the level of independence actually used.
 9. Investigate unfamiliar domains and primary sources before asking abstract design questions.
 10. Mark recommendations separately from owner-locked decisions. A question is not a decision; do not ask again about settled policy.
-11. Local commits are free; ask before merging or pushing to shared `develop`, `release`, or `main` branches.
+11. Local commits are free. Merging completed lanes into, and pushing as backup, a working branch the work itself created (`feat/*`, `improve/*`, `fix/*`, ticket or issue branch) is allowed once checks pass; ask before merging or pushing to shared `develop`, `release`, or `main` branches.
 12. Use neutral third-person language in formal and team documents; follow `persona.toml` for conversation locale.
 13. Report actual lane wall-clock time and scope, not arguments about human man-days.
 14. Judge deliverables against their contracts and proof, not prescribed internal steps, except explicit safety and tooling rules.

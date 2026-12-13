@@ -2,7 +2,7 @@
 
 This note records the boundary between **Universal Core** (tracked in `egoless-chamber`) and **Optional Work / Persona Packs** (configured per user/team outside Core).
 
-## 1. Universal Core (8 Core Skills + 1 Standalone Skill + 4 Hooks)
+## 1. Universal Core (8 Core Skills + 2 Standalone Skills + 4 Hooks)
 | Component | Role |
 |---|---|
 | `ambient` (`/ego:amb`) | Research, adaptive framing, DDD-Lite, tech design |
@@ -14,6 +14,7 @@ This note records the boundary between **Universal Core** (tracked in `egoless-c
 | `polishing` (`/ego:pol`) | Mode A (faithful UX brief) & Mode B (restrained UI draft) |
 | `echo-chamber` (`/ego:ech`) | `ego` CLI, `setup`, harness sync, memory & plugin management |
 | `pick-and-paste` | Standalone 11-type HTML decision & triage form |
+| `service-blueprint` | Standalone offline HTML+SVG service blueprint generator with geometry linter |
 | `ward` / `sweep` / `seal` / `bearing` | Deterministic 0-token safety, hygiene, evidence, and pointer hooks |
 
 ## 2. Persona & Local Environment Boundary

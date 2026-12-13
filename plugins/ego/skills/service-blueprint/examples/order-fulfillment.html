@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Service Blueprint — B2B Order &amp; Fulfillment</title>
+<style>
+  :root {
+    --paper-bg: #faf8f4;
+    --paper-card: #ffffff;
+    --paper-border: #dfd8cb;
+    --ink: #1f2328;
+    --muted: #59606a;
+    --maroon: #7a1f2b;
+    --teal: #0b6e6e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper-bg);
+    color: var(--ink);
+    font-family: 'Sarabun', 'Noto Sans Thai', 'IBM Plex Sans Thai', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+    padding: 24px 28px 48px;
+  }
+  .header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .title {
+    margin: 0 0 4px;
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--maroon);
+  }
+  .subtitle {
+    margin: 0;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .btn {
+    background: var(--paper-card);
+    color: var(--teal);
+    border: 1px solid var(--teal);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .btn:hover { background: #eef6f6; }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+    margin: 8px 0 12px;
+    font-size: 13px;
+    align-items: center;
+  }
+  .leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sw {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    border: 1.5px solid;
+  }
+  .wrap {
+    overflow: auto;
+    background: var(--paper-card);
+    border: 1px solid var(--paper-border);
+    border-radius: 8px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  }
+  .notes {
+    margin-top: 14px;
+    padding: 12px 16px;
+    background: var(--paper-card);
+    border: 1px solid var(--paper-border);
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.65;
+    max-width: 1200px;
+  }
+  .notes p { margin: 4px 0; }
+  .notes b { color: var(--maroon); }
+</style>
+</head>
+<body>
+<div class="header">
+  <div>
+    <h1 class="title">Service Blueprint — B2B Order &amp; Fulfillment</h1>
+    <p class="subtitle">End-to-end journey from customer inquiry to quotation approval, fulfillment, and invoicing</p>
+  </div>
+  <button type="button" class="btn" id="download-svg">Download SVG</button>
+</div>
+<div class="legend"><b>Arrows:</b><span class="leg-item"><svg width="34" height="10" aria-hidden="true"><line x1="0" y1="5" x2="34" y2="5" stroke="#1e3a8a" stroke-width="2.4"/></svg>Normal Flow</span><span class="leg-item"><svg width="34" height="10" aria-hidden="true"><line x1="0" y1="5" x2="34" y2="5" stroke="#dc2626" stroke-width="2.4" stroke-dasharray="8 5"/></svg>Rejected / Return</span><span class="leg-item"><svg width="34" height="10" aria-hidden="true"><line x1="0" y1="5" x2="34" y2="5" stroke="#15803d" stroke-width="2.4"/></svg>Approved</span><span class="leg-item"><svg width="34" height="10" aria-hidden="true"><line x1="0" y1="5" x2="34" y2="5" stroke="#d97706" stroke-width="2.4" stroke-dasharray="6 4"/></svg>Revise / Negotiate</span></div>
+<div class="legend"><b>Nodes:</b><span class="leg-item"><span class="sw" style="background:#ffffff;border-color:#9aa3b5"></span>Physical Evidence</span><span class="leg-item"><span class="sw" style="background:#dcfce7;border-color:#16a34a"></span>Customer Action</span><span class="leg-item"><span class="sw" style="background:#fffdf0;border-color:#c9b44a"></span>Staff Action</span><span class="leg-item"><span class="sw" style="background:#eef2ff;border-color:#818cf8"></span>Support System</span></div>
+<div class="wrap"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2139 888" width="2139" height="888" font-family="'Sarabun', 'Noto Sans Thai', 'IBM Plex Sans Thai', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif" role="img" aria-label="Service Blueprint — B2B Order &amp; Fulfillment"><defs><marker id="m_flow" markerWidth="9" markerHeight="9" refX="7" refY="3.5" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L7,3.5 L0,7 Z" fill="#1e3a8a"/></marker><marker id="m_approve" markerWidth="9" markerHeight="9" refX="7" refY="3.5" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L7,3.5 L0,7 Z" fill="#15803d"/></marker><marker id="m_reject" markerWidth="9" markerHeight="9" refX="7" refY="3.5" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L7,3.5 L0,7 Z" fill="#dc2626"/></marker><marker id="m_revise" markerWidth="9" markerHeight="9" refX="7" refY="3.5" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L7,3.5 L0,7 Z" fill="#d97706"/></marker></defs><rect width="2139" height="888" fill="#ffffff"/><line x1="0" y1="78" x2="2139" y2="78" stroke="#e5e7eb"/><line x1="0" y1="208" x2="2139" y2="208" stroke="#e5e7eb"/><line x1="0" y1="338" x2="2139" y2="338" stroke="#e5e7eb"/><line x1="0" y1="468" x2="2139" y2="468" stroke="#e5e7eb"/><line x1="0" y1="598" x2="2139" y2="598" stroke="#e5e7eb"/><line x1="0" y1="728" x2="2139" y2="728" stroke="#e5e7eb"/><line x1="0" y1="858" x2="2139" y2="858" stroke="#e5e7eb"/><rect x="199" y="78" width="250" height="780" fill="#fafafa"/><rect x="489" y="78" width="380" height="780" fill="#fafafa"/><rect x="909" y="78" width="270" height="780" fill="#fafafa"/><rect x="1219" y="78" width="250" height="780" fill="#fafafa"/><rect x="1509" y="78" width="270" height="780" fill="#fafafa"/><rect x="1819" y="78" width="260" height="780" fill="#fafafa"/><rect x="199" y="0" width="250" height="62" rx="4" fill="#f6d24a"/><text text-anchor="middle" font-size="14" font-weight="700" fill="#1a1a2e"><tspan x="324" y="27">1. Inquiry</tspan><tspan x="324" y="45">&amp; Scoping</tspan></text><rect x="489" y="0" width="380" height="62" rx="4" fill="#f6d24a"/><text text-anchor="middle" font-size="14" font-weight="700" fill="#1a1a2e"><tspan x="679" y="27">2. Quotation</tspan><tspan x="679" y="45">&amp; Approval</tspan></text><rect x="909" y="0" width="270" height="62" rx="4" fill="#f6d24a"/><text text-anchor="middle" font-size="14" font-weight="700" fill="#1a1a2e"><tspan x="1044" y="27">3. Customer</tspan><tspan x="1044" y="45">Review</tspan></text><rect x="1219" y="0" width="250" height="62" rx="4" fill="#f6d24a"/><text text-anchor="middle" font-size="14" font-weight="700" fill="#1a1a2e"><tspan x="1344" y="27">4. Order</tspan><tspan x="1344" y="45">Confirmation</tspan></text><rect x="1509" y="0" width="270" height="62" rx="4" fill="#f6d24a"/><text text-anchor="middle" font-size="14" font-weight="700" fill="#1a1a2e"><tspan x="1644" y="27">5. Warehouse</tspan><tspan x="1644" y="45">Fulfillment</tspan></text><rect x="1819" y="0" width="260" height="62" rx="4" fill="#f6d24a"/><text text-anchor="middle" font-size="14" font-weight="700" fill="#1a1a2e"><tspan x="1949" y="27">6. Delivery</tspan><tspan x="1949" y="45">&amp; Invoicing</tspan></text><line x1="175" y1="338" x2="2139" y2="338" stroke="#0b6e6e" stroke-width="2" stroke-dasharray="10 6"/><rect x="181" y="329" width="143" height="18" rx="9" fill="#0b6e6e"/><text x="188" y="342" font-size="10.5" font-weight="700" fill="#ffffff">LINE OF INTERACTION</text><line x1="175" y1="468" x2="2139" y2="468" stroke="#7a1f2b" stroke-width="2" stroke-dasharray="10 6"/><rect x="181" y="459" width="136" height="18" rx="9" fill="#7a1f2b"/><text x="188" y="472" font-size="10.5" font-weight="700" fill="#ffffff">LINE OF VISIBILITY</text><line x1="175" y1="728" x2="2139" y2="728" stroke="#4b5563" stroke-width="2" stroke-dasharray="10 6"/><rect x="181" y="719" width="204" height="18" rx="9" fill="#4b5563"/><text x="188" y="732" font-size="10.5" font-weight="700" fill="#ffffff">LINE OF INTERNAL INTERACTION</text><polyline points="324,238 324,178" fill="none" stroke="#1e3a8a" stroke-width="2" marker-end="url(#m_flow)"/><polyline points="324,308 324,368" fill="none" stroke="#1e3a8a" stroke-width="2" marker-end="url(#m_flow)"/><polyline points="409,403 510,403" fill="none" stroke="#1e3a8a" stroke-width="2" marker-end="url(#m_flow)"/><polyline points="595,438 595,533 684,533" fill="none" stroke="#1e3a8a" stroke-width="2" marker-end="url(#m_flow)"/><polyline points="736,487 736,445 736,438 625,438" fill="none" stroke="#dc2626" stroke-width="2.4" stroke-dasharray="8 5" marker-end="url(#m_reject)"/><polyline points="788,533 831,533 785,533 785,178" fill="none" stroke="#15803d" stroke-width="2.2" marker-end="url(#m_approve)"/><polyline points="870,143 979,143 979,273" fill="none" stroke="#1e3a8a" stroke-width="2" marker-end="url(#m_flow)"/><polyline points="1031,227 1031,195 469,195 469,355 469,368 595,368" fill="none" stroke="#d97706" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#m_revise)"/><polyline points="1083,273 1259,273" fill="none" stroke="#15803d" stroke-width="2.2" marker-end="url(#m_approve)"/><polyline points="1344,238 1344,178" fill="none" stroke="#1e3a8a" stroke-width="2" marker-end="url(#m_flow)"/><polyline points="1344,308 1344,368" fill="none" stroke="#1e3a8a" stroke-width="2" marker-end="url(#m_flow)"/><polyline points="1344,438 1344,758" fill="none" stroke="#1e3a8a" stroke-width="2" marker-end="url(#m_flow)"/><polyline points="1429,793 1559,793 1559,663" fill="none" stroke="#1e3a8a" stroke-width="2" marker-end="url(#m_flow)"/><polyline points="1644,628 1644,615 1497,615 1497,189 1644,189 1644,178" fill="none" stroke="#1e3a8a" stroke-width="2" marker-end="url(#m_flow)"/><polyline points="1729,663 1864,663 1864,273" fill="none" stroke="#1e3a8a" stroke-width="2" marker-end="url(#m_flow)"/><polyline points="1949,308 1949,628" fill="none" stroke="#1e3a8a" stroke-width="2" marker-end="url(#m_flow)"/><polyline points="2034,663 2053,663 2053,143 2034,143" fill="none" stroke="#1e3a8a" stroke-width="2" marker-end="url(#m_flow)"/><rect x="239" y="108" width="170" height="70" rx="8" fill="#ffffff" stroke="#9aa3b5" stroke-width="1.4"/><text text-anchor="middle" font-size="11.2" font-weight="600" fill="#374151"><tspan x="324" y="140">Inquiry Form /</tspan><tspan x="324" y="154">RFQ Email</tspan></text><rect x="239" y="238" width="170" height="70" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/><text text-anchor="middle" font-size="11.2" font-weight="600" fill="#052e16"><tspan x="324" y="270">Submit Product</tspan><tspan x="324" y="284">Inquiry</tspan></text><rect x="239" y="368" width="170" height="70" rx="8" fill="#fffdf0" stroke="#c9b44a" stroke-width="1.4"/><text text-anchor="middle" font-size="11.2" font-weight="600" fill="#241f00"><tspan x="324" y="394">Log Lead &amp;</tspan><tspan x="324" y="408">Assess Needs</tspan></text><text x="324" y="430" text-anchor="middle" font-size="9" font-weight="700" fill="#c9631a" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">CRM</text><rect x="510" y="368" width="170" height="70" rx="8" fill="#fffdf0" stroke="#c9b44a" stroke-width="1.4"/><text text-anchor="middle" font-size="11.2" font-weight="600" fill="#241f00"><tspan x="595" y="394">Draft Quote &amp;</tspan><tspan x="595" y="408">Pricing</tspan></text><text x="595" y="430" text-anchor="middle" font-size="9" font-weight="700" fill="#c9631a" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">CRM</text><polygon points="736,487 788,533 736,579 684,533" fill="#ffffff" stroke="#6b7280" stroke-width="1.6"/><text text-anchor="middle" font-size="10.6" font-weight="600" fill="#111827"><tspan x="736" y="530">Approve</tspan><tspan x="736" y="544">Discount?</tspan></text><rect x="700" y="108" width="170" height="70" rx="8" fill="#ffffff" stroke="#9aa3b5" stroke-width="1.4"/><text text-anchor="middle" font-size="11.2" font-weight="600" fill="#374151"><tspan x="785" y="140">Approved Quote</tspan><tspan x="785" y="154">PDF</tspan></text><polygon points="1030.5,227 1082.5,273 1030.5,319 978.5,273" fill="#ffffff" stroke="#6b7280" stroke-width="1.6"/><text text-anchor="middle" font-size="10.6" font-weight="600" fill="#111827"><tspan x="1031" y="270">Accept</tspan><tspan x="1031" y="284">Quote?</tspan></text><rect x="1259" y="108" width="170" height="70" rx="8" fill="#ffffff" stroke="#9aa3b5" stroke-width="1.4"/><text text-anchor="middle" font-size="11.2" font-weight="600" fill="#374151"><tspan x="1344" y="140">Signed PO /</tspan><tspan x="1344" y="154">Order Confirmation</tspan></text><rect x="1259" y="238" width="170" height="70" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/><text text-anchor="middle" font-size="11.2" font-weight="600" fill="#052e16"><tspan x="1344" y="270">Send Signed</tspan><tspan x="1344" y="284">Purchase Order</tspan></text><rect x="1259" y="368" width="170" height="70" rx="8" fill="#fffdf0" stroke="#c9b44a" stroke-width="1.4"/><text text-anchor="middle" font-size="11.2" font-weight="600" fill="#241f00"><tspan x="1344" y="394">Convert Quote</tspan><tspan x="1344" y="408">to Sales Order</tspan></text><text x="1344" y="430" text-anchor="middle" font-size="9" font-weight="700" fill="#c9631a" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">CRM</text><rect x="1259" y="758" width="170" height="70" rx="8" fill="#eef2ff" stroke="#818cf8" stroke-width="1.4"/><text text-anchor="middle" font-size="11.2" font-weight="600" fill="#1e1b4b"><tspan x="1344" y="784">Sync Order &amp;</tspan><tspan x="1344" y="798">Reserve Stock</tspan></text><text x="1344" y="820" text-anchor="middle" font-size="9" font-weight="700" fill="#6d28d9" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">ERP</text><rect x="1559" y="628" width="170" height="70" rx="8" fill="#fffdf0" stroke="#c9b44a" stroke-width="1.4"/><text text-anchor="middle" font-size="11.2" font-weight="600" fill="#241f00"><tspan x="1644" y="654">Pick, Pack &amp;</tspan><tspan x="1644" y="668">Dispatch</tspan></text><text x="1644" y="690" text-anchor="middle" font-size="9" font-weight="700" fill="#6d28d9" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">ERP</text><rect x="1559" y="108" width="170" height="70" rx="8" fill="#ffffff" stroke="#9aa3b5" stroke-width="1.4"/><text text-anchor="middle" font-size="11.2" font-weight="600" fill="#374151"><tspan x="1644" y="140">Delivery Note &amp;</tspan><tspan x="1644" y="154">Packing List</tspan></text><rect x="1864" y="238" width="170" height="70" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/><text text-anchor="middle" font-size="11.2" font-weight="600" fill="#052e16"><tspan x="1949" y="270">Receive Goods &amp;</tspan><tspan x="1949" y="284">Sign POD</tspan></text><rect x="1864" y="628" width="170" height="70" rx="8" fill="#fffdf0" stroke="#c9b44a" stroke-width="1.4"/><text text-anchor="middle" font-size="11.2" font-weight="600" fill="#241f00"><tspan x="1949" y="654">Issue Invoice &amp;</tspan><tspan x="1949" y="668">Close Order</tspan></text><text x="1949" y="690" text-anchor="middle" font-size="9" font-weight="700" fill="#6d28d9" font-family="'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">ERP</text><rect x="1864" y="108" width="170" height="70" rx="8" fill="#ffffff" stroke="#9aa3b5" stroke-width="1.4"/><text text-anchor="middle" font-size="11.2" font-weight="600" fill="#374151"><tspan x="1949" y="140">Tax Invoice /</tspan><tspan x="1949" y="154">Receipt</tspan></text><rect x="679" y="457" width="114" height="17" rx="8" fill="#ffffff" stroke="#dc2626" stroke-width="1"/><text x="736" y="470" text-anchor="middle" font-size="10.5" font-weight="700" fill="#dc2626">Reject -&gt; Revise</text><rect x="781" y="524" width="57" height="17" rx="8" fill="#ffffff" stroke="#15803d" stroke-width="1"/><text x="810" y="537" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">Approve</text><rect x="683" y="186" width="134" height="17" rx="8" fill="#ffffff" stroke="#d97706" stroke-width="1"/><text x="750" y="199" text-anchor="middle" font-size="10.5" font-weight="700" fill="#d97706">Negotiate -&gt; Revise</text><rect x="1146" y="264" width="50" height="17" rx="8" fill="#ffffff" stroke="#15803d" stroke-width="1"/><text x="1171" y="277" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">Accept</text><rect x="0" y="78" width="175" height="780" fill="#f3f4f6"/><line x1="175" y1="78" x2="175" y2="858" stroke="#d1d5db" stroke-width="1.4"/><text font-size="12.5" font-weight="700" fill="#1f2a5a"><tspan x="14" y="147">Physical Evidence</tspan></text><text font-size="12.5" font-weight="700" fill="#1f2a5a"><tspan x="14" y="277">Customer</tspan></text><text font-size="12.5" font-weight="700" fill="#1f2a5a"><tspan x="14" y="407">Sales</tspan></text><text font-size="12.5" font-weight="700" fill="#1f2a5a"><tspan x="14" y="537">Sales Manager</tspan></text><text font-size="12.5" font-weight="700" fill="#1f2a5a"><tspan x="14" y="660">Operations &amp;</tspan><tspan x="14" y="675">Warehouse</tspan></text><text font-size="12.5" font-weight="700" fill="#1f2a5a"><tspan x="14" y="797">Support Systems</tspan></text></svg></div>
+<section class="notes"><p><b>Main flow:</b> Customer submits an inquiry -&gt; Sales logs the lead in CRM and drafts a quote -&gt; Sales Manager approves any discount -&gt; Customer reviews and signs PO -&gt; ERP reserves stock and Warehouse dispatches goods -&gt; Invoice issued upon POD.</p><p><b>Return paths:</b> Manager rejection loops back to Sales quote drafting; customer negotiation routes above the interaction line back to Sales for quote revision.</p><p><b>Placeholders:</b> Standard SLA targets ([2] business days for quote approval, [5] business days for fulfillment) are illustrative placeholders.</p></section>
+<script>
+document.getElementById('download-svg').addEventListener('click', function () {
+  var svgEl = document.querySelector('.wrap svg');
+  if (!svgEl) return;
+  var blob = new Blob([svgEl.outerHTML], { type: 'image/svg+xml;charset=utf-8' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = 'service-blueprint.svg';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+});
+</script>
+</body>
+</html>

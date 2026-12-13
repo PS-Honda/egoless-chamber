@@ -29,7 +29,7 @@
 - Split long lists into lanes of approximately 12–16 items when practical.
 - Each lane lands as one squashed conventional commit when authorized; resolve conflicts per hunk.
 - Integrate when authorized and apply the checks for the selected risk tier.
-- Local commits are permitted; shared-branch merges and pushes require an owner request.
+- Local commits are permitted. On an owned working branch (`feat/*`, `improve/*`, `fix/*`, ticket or issue branch created for the work), the lead may merge a lane that passed its checks and micro-audit, push the branch to `origin` as backup, and close the lane worktree. Merges and pushes to shared `develop`, `release`, or `main` require an owner request.
 
 ## Delivery gates
 - **Cross-Model Review** uses a fresh context and a different model family when available. Verify the actual review and implementation models before starting. Record the independence available when reusing a model family.
