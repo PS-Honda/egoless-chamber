@@ -224,3 +224,26 @@ test('service-blueprint rejects non-numeric arrow width and flags same-endpoint 
   const twin = renderBlueprint({ ...base, arrows: [{ from: 'a', to: 'c' }, { from: 'a', to: 'c' }] } as BlueprintConfig);
   expect(twin.issues.some(i => i.type === 'overlap-h' || i.type === 'overlap-v')).toBe(true);
 });
+
+const injected = '2" onmouseover="alert(1)';
+test.each([
+  ['nodeW', { nodeW: injected }],
+  ['headerH', { headerH: injected }],
+  ['colGap', { colGap: injected }],
+  ['cols[0].width', { cols: [{ label: 'A', width: injected }, { label: 'B', width: 220 }] }],
+  ['arrow type w', { arrowTypes: { flow: { name: 'x', color: '#000', w: injected } } }],
+  ['node frac', { nodes: [{ id: 'a', col: 1, row: 'Customer', frac: injected, label: 'A' }, { id: 'c', col: 2, row: 'Customer', label: 'C' }] }],
+])('service-blueprint rejects non-numeric %s', (_name, override) => {
+  const config = {
+    title: 'T',
+    cols: [{ label: 'A', width: 220 }, { label: 'B', width: 220 }],
+    rows: ['Customer'],
+    nodes: [
+      { id: 'a', col: 1, row: 'Customer', label: 'A' },
+      { id: 'c', col: 2, row: 'Customer', label: 'C' },
+    ],
+    arrows: [{ from: 'a', to: 'c' }],
+    ...override,
+  } as unknown as BlueprintConfig;
+  expect(() => renderBlueprint(config)).toThrow(/must be (a positive|a finite) number/);
+});

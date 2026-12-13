@@ -202,16 +202,28 @@ export function renderBlueprint(config: BlueprintConfig): RenderResult {
   if (!Array.isArray(config.arrows)) throw new Error('Config requires an "arrows" array.');
 
   const locale: Locale = config.locale === 'th' ? 'th' : 'en';
-  const headerH = config.headerH ?? 62;
-  const labelW = config.labelW ?? 175;
+  // Seam blocker: every number below is written into SVG attributes, so reject anything but finite positive numbers.
+  const positive = (value: unknown, name: string, fallback: number): number => {
+    const v = value ?? fallback;
+    if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) throw new Error(`"${name}" must be a positive number.`);
+    return v;
+  };
+  const headerH = positive(config.headerH, 'headerH', 62);
+  const labelW = positive(config.labelW, 'labelW', 175);
   const x0 = labelW + 24;
-  const rowH = config.rowH ?? 130;
+  const rowH = positive(config.rowH, 'rowH', 130);
   const top = headerH + 16;
-  const nodeW = config.nodeW ?? 170;
-  const nodeH = config.nodeH ?? 70;
-  const diamondW = config.diamondW ?? 104;
-  const diamondH = config.diamondH ?? 92;
-  const colGap = config.colGap ?? 40;
+  const nodeW = positive(config.nodeW, 'nodeW', 170);
+  const nodeH = positive(config.nodeH, 'nodeH', 70);
+  const diamondW = positive(config.diamondW, 'diamondW', 104);
+  const diamondH = positive(config.diamondH, 'diamondH', 92);
+  const colGap = positive(config.colGap, 'colGap', 40);
+  config.cols.forEach((col, i) => positive(col.width, `cols[${i}].width`, 1));
+  config.nodes.forEach(n => {
+    if (n.frac !== undefined && (typeof n.frac !== 'number' || !Number.isFinite(n.frac))) {
+      throw new Error(`Node "${n.id}" frac must be a finite number.`);
+    }
+  });
 
   const styleFill: Record<string, [string, string, string]> = {
     ...DEFAULT_STYLE_FILL,
