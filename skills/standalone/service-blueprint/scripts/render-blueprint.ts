@@ -115,6 +115,7 @@ interface Segment {
   a: Point;
   b: Point;
   key: string;
+  id: number;
 }
 
 const DEFAULT_STYLE_FILL: Record<string, [string, string, string]> = {
@@ -369,7 +370,7 @@ export function renderBlueprint(config: BlueprintConfig): RenderResult {
   let edgesSvg = '';
   let labelsSvg = '';
 
-  for (const arrow of config.arrows) {
+  for (const [arrowId, arrow] of config.arrows.entries()) {
     const typeKey = arrow.type ?? 'flow';
     const spec = arrowTypes[typeKey];
     if (!spec) throw new Error(`Arrow ${arrow.from}->${arrow.to} uses unknown type "${typeKey}".`);
@@ -386,12 +387,16 @@ export function renderBlueprint(config: BlueprintConfig): RenderResult {
           issues.push({ type: 'through', from: arrow.from, to: arrow.to, nodeId: node.id });
         }
       }
-      segments.push({ a: p, b: q, key: arrowKey });
+      segments.push({ a: p, b: q, key: arrowKey, id: arrowId });
     }
 
     const pointsAttr = pts.map(p => `${p.x.toFixed(0)},${p.y.toFixed(0)}`).join(' ');
+    const strokeWidth = spec.w ?? 2;
+    if (typeof strokeWidth !== 'number' || !Number.isFinite(strokeWidth) || strokeWidth <= 0) {
+      throw new Error(`Arrow type "${typeKey}" w must be a positive number.`);
+    }
     const dashAttr = spec.dash ? ` stroke-dasharray="${escapeXml(spec.dash)}"` : '';
-    edgesSvg += `<polyline points="${pointsAttr}" fill="none" stroke="${escapeXml(spec.color)}" stroke-width="${spec.w ?? 2}"${dashAttr} marker-end="url(#m_${escapeXml(typeKey)})"/>`;
+    edgesSvg += `<polyline points="${pointsAttr}" fill="none" stroke="${escapeXml(spec.color)}" stroke-width="${strokeWidth}"${dashAttr} marker-end="url(#m_${escapeXml(typeKey)})"/>`;
 
     if (arrow.label) {
       let lx: number;
@@ -429,7 +434,7 @@ export function renderBlueprint(config: BlueprintConfig): RenderResult {
     for (let j = i + 1; j < segments.length; j++) {
       const s1 = segments[i]!;
       const s2 = segments[j]!;
-      if (s1.key === s2.key) continue;
+      if (s1.id === s2.id) continue;
       if (
         Math.abs(s1.a.y - s1.b.y) < 0.5 &&
         Math.abs(s2.a.y - s2.b.y) < 0.5 &&

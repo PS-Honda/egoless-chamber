@@ -205,3 +205,22 @@ test('service-blueprint renders generic example cleanly offline and detects geom
   expect(colliding.issues.some(i => i.type === 'node-overlap')).toBe(true);
   expect(colliding.issues.some(i => i.type === 'through' && i.nodeId === 'b')).toBe(true);
 });
+
+test('service-blueprint rejects non-numeric arrow width and flags same-endpoint overlaps', () => {
+  const base = {
+    title: 'T',
+    cols: [{ label: 'A', width: 220 }, { label: 'B', width: 220 }],
+    rows: ['Customer'],
+    nodes: [
+      { id: 'a', col: 1, row: 'Customer', frac: 0.5, label: 'A' },
+      { id: 'c', col: 2, row: 'Customer', frac: 0.5, label: 'C' },
+    ],
+  };
+  expect(() => renderBlueprint({
+    ...base,
+    arrowTypes: { flow: { name: 'x', color: '#000', w: '2" onmouseover="alert(1)' as unknown as number } },
+    arrows: [{ from: 'a', to: 'c', type: 'flow' }],
+  } as BlueprintConfig)).toThrow(/positive number/);
+  const twin = renderBlueprint({ ...base, arrows: [{ from: 'a', to: 'c' }, { from: 'a', to: 'c' }] } as BlueprintConfig);
+  expect(twin.issues.some(i => i.type === 'overlap-h' || i.type === 'overlap-v')).toBe(true);
+});
