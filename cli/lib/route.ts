@@ -64,7 +64,7 @@ export function route(name: string, json = false, options: RouteOptions = {}): s
   }
 
   const cliHint = routeHint(item.primary);
-  if (!options.abstract && item.primary.harness !== 'setup-required') {
+  if (!options.abstract && item.primary.harness !== 'setup-required' && !isUnboundModel(item.primary)) {
     try {
       recordRouteReceipt(
         options.cwd ?? process.cwd(),

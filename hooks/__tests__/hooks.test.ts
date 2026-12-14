@@ -285,6 +285,7 @@ test('ward guards non-force protected branch pushes and allows read-only shell u
     ['bun run cli/ego.ts route raw_research --json', 'allow'],
     ['git apply x.patch', 'deny'],
     ['git diff --output=target.patch', 'deny'],
+    ['git -c diff.external=sh diff --ext-diff', 'deny'],
     ['git remote add evil https://example.com/repo.git', 'deny'],
     ['git branch new-branch', 'deny'],
     ['git tag v1.0', 'deny'],
@@ -318,6 +319,7 @@ test('ward route_gate intercepts unrouted lane launches and Agent calls until ro
     'bash scripts/run-lane.sh',
     'ego route bogus; codex exec "review"',
     'ego route bogus $(codex exec "review")',
+    'ego route bogus <(codex exec "review")',
   ]) {
     expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: cmd }, cwd: repoDir }, env).decision).toBe('ask');
   }

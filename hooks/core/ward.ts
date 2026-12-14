@@ -127,7 +127,7 @@ function splitShellSegments(command: string): string[] | null {
       current += ch;
       continue;
     }
-    if (ch === '`' || (ch === '$' && next === '(') || ch === '>') {
+    if (ch === '`' || ((ch === '$' || ch === '<' || ch === '>') && next === '(') || ch === '>') {
       return null;
     }
     if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
@@ -138,10 +138,10 @@ function splitShellSegments(command: string): string[] | null {
       i++;
       continue;
     }
-    if (ch === ';' || ch === '|') {
+    if (ch === ';' || ch === '|' || ch === '\n' || ch === '\r') {
       const trimmed = current.trim();
-      if (!trimmed) return null;
-      segments.push(trimmed);
+      if (trimmed) segments.push(trimmed);
+      else if (ch === ';' || ch === '|') return null;
       current = '';
       continue;
     }
@@ -158,7 +158,8 @@ function isReadOnlyGitSegment(tokens: string[]): boolean {
   let i = 1;
   while (i < tokens.length) {
     const t = tokens[i];
-    if (t === '-C' || t === '-c' || t === '--git-dir' || t === '--work-tree') {
+    if (t === '-c' || t.startsWith('-c=') || t === '--config-env' || t.startsWith('--config-env=')) return false;
+    if (t === '-C' || t === '--git-dir' || t === '--work-tree') {
       i += 2;
       continue;
     }
@@ -172,7 +173,7 @@ function isReadOnlyGitSegment(tokens: string[]): boolean {
   if (!sub) return false;
   const rest = tokens.slice(i + 1);
   if (sub === 'diff' || sub === 'log' || sub === 'show') {
-    return !rest.some(a => a === '--output' || a.startsWith('--output='));
+    return !rest.some(a => a === '--output' || a.startsWith('--output=') || a === '--ext-diff');
   }
   if (['status', 'rev-parse', 'ls-files', 'ls-tree', 'check-ignore', 'merge-base'].includes(sub)) {
     return true;
@@ -199,7 +200,6 @@ function isReadOnlyGitSegment(tokens: string[]): boolean {
     return rest.length === 0 || rest.every(a => a === '-l' || a === '--list' || a.startsWith('--list=') || a === '-n');
   }
   if (sub === 'worktree') return rest[0] === 'list';
-  if (sub === 'fetch') return rest.includes('--dry-run');
   return false;
 }
 
@@ -226,7 +226,7 @@ function isReadOnlyEgoSegment(tokens: string[]): boolean {
 
 const READ_ONLY_COMMANDS = new Set([
   'ls', 'dir', 'pwd', 'cat', 'head', 'tail', 'wc', 'grep', 'rg', 'tgrep',
-  'ast-grep', 'find', 'which', 'where', 'echo', 'get-childitem', 'get-content', 'select-string',
+  'ast-grep', 'which', 'where', 'echo', 'get-childitem', 'get-content', 'select-string',
 ]);
 
 export function isReadOnlyOrEgoShell(command: string): boolean {
