@@ -388,9 +388,43 @@ test('seal enforces Ball-in-Court footer and fresh ship-check for Proven claims'
     evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
   ).toContain('ship-check');
 
-  // With passing DELIVERY-REPORT.md -> allows
+  // Forged DELIVERY-REPORT.md without SPEC.md, proof-report.json, and cited evidence -> blocks
   writeFileSync(join(itemDir, 'DELIVERY-REPORT.md'), '| AC-1 | REAL-PROVEN | evidence/log.txt |\n');
   expect(
     evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
+  ).toContain('ship-check');
+
+  // Valid SPEC.md + proof-report.json + evidence file + fresh DELIVERY-REPORT.md -> allows
+  mkdirSync(join(itemDir, 'evidence'), { recursive: true });
+  writeFileSync(join(itemDir, 'evidence', 'log.txt'), 'ok\n');
+  writeFileSync(join(itemDir, 'SPEC.md'), '# feat-seal\n\n## Acceptance criteria\n- AC-1: Verify seal\n- AC-2: Verify proof\n');
+  writeFileSync(
+    join(itemDir, 'proof-report.json'),
+    JSON.stringify({
+      acceptanceCriteria: [
+        { id: 'AC-1', classification: 'REAL-PROVEN', evidence: 'evidence/log.txt' },
+        { id: 'AC-2', classification: 'TEST-ONLY (blocked by external credentials)', evidence: ['evidence/log.txt'] },
+      ],
+    })
+  );
+  // Missing AC-2 in DELIVERY-REPORT.md -> still blocks
+  writeFileSync(join(itemDir, 'DELIVERY-REPORT.md'), '| AC-1 | REAL-PROVEN | [log](./evidence/log.txt) |\n');
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
+  ).toContain('ship-check');
+
+  // All locked ACs present and DELIVERY-REPORT.md newer than inputs -> allows
+  writeFileSync(
+    join(itemDir, 'DELIVERY-REPORT.md'),
+    '| Criterion | Classification | Evidence |\n| --- | --- | --- |\n| AC-1: Verify seal | REAL-PROVEN | [log](./evidence/log.txt) |\n| AC-2: Verify proof | TEST-ONLY (blocked by external credentials) | [log](./evidence/log.txt) |\n'
+  );
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
   ).toBeNull();
+
+  // Deleting cited evidence invalidates PROVEN claim -> blocks
+  rmSync(join(itemDir, 'evidence', 'log.txt'));
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
+  ).toContain('ship-check');
 });
