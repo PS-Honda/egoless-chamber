@@ -280,7 +280,8 @@ export function evaluateProtectedBranchPush(input: Record<string, unknown>, env:
   }
   if (mode === 'off') return null;
 
-  for (const [, pushArgs] of matches) {
+  for (const match of matches) {
+    const pushArgs = match[1];
     const tokens = (pushArgs.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(arg => arg.replace(/^["']|["']$/g, ''));
     const positional: string[] = [];
     let hasExplicitRepo = false;
@@ -308,9 +309,13 @@ export function evaluateProtectedBranchPush(input: Record<string, unknown>, env:
     let hitsProtected = pushAll || destinations.some(dest => dest !== 'HEAD' && branchMatchesPattern(dest, patterns));
     if (!hitsProtected && (destinations.length === 0 || destinations.includes('HEAD'))) {
       if (destinations.length === 0) {
-        const pushDefault = spawnSync('git', ['-C', cwd, 'config', '--get', 'push.default'], { encoding: 'utf8' });
-        if (pushDefault.status === 0 && pushDefault.stdout.trim() === 'matching') {
+        if (/push\.default\s*=\s*matching\b/i.test(match[0])) {
           hitsProtected = true;
+        } else {
+          const pushDefault = spawnSync('git', ['-C', cwd, 'config', '--get', 'push.default'], { encoding: 'utf8' });
+          if (pushDefault.status === 0 && pushDefault.stdout.trim() === 'matching') {
+            hitsProtected = true;
+          }
         }
       }
       if (!hitsProtected) {

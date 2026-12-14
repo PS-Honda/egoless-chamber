@@ -277,6 +277,7 @@ test('ward guards non-force protected branch pushes and allows read-only shell u
     ['git push origin --matching', 'ask'],
     ['git push origin :', 'ask'],
     ['git push --repo=origin HEAD:main', 'ask'],
+    ['git -c push.default=matching push origin', 'ask'],
     ['git push origin HEAD', 'ask'],
     ['git push', 'ask'],
     ['git status && git diff --stat', 'allow'],
