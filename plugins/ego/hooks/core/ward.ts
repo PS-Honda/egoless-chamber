@@ -138,10 +138,10 @@ function splitShellSegments(command: string): string[] | null {
       i++;
       continue;
     }
-    if (ch === ';' || ch === '|' || ch === '\n' || ch === '\r') {
+    if (ch === ';' || ch === '|' || ch === '&' || ch === '\n' || ch === '\r') {
       const trimmed = current.trim();
       if (trimmed) segments.push(trimmed);
-      else if (ch === ';' || ch === '|') return null;
+      else if (ch === ';' || ch === '|' || ch === '&') return null;
       current = '';
       continue;
     }
@@ -305,8 +305,8 @@ export function evaluateProtectedBranchPush(input: Record<string, unknown>, env:
     const refspecs = hasExplicitRepo ? positional : positional.slice(1);
     const pushAll = tokens.some(t => t === '--all' || t === '--mirror' || t === '--matching') || refspecs.some(r => r === ':');
     const destinations = refspecs.map(refspec => refspec.replace(/^\+/, '').split(':').at(-1) ?? '').filter(Boolean);
-    let hitsProtected = pushAll || destinations.some(dest => branchMatchesPattern(dest, patterns));
-    if (!hitsProtected && destinations.length === 0) {
+    let hitsProtected = pushAll || destinations.some(dest => dest !== 'HEAD' && branchMatchesPattern(dest, patterns));
+    if (!hitsProtected && (destinations.length === 0 || destinations.includes('HEAD'))) {
       const head = spawnSync('git', ['-C', cwd, 'symbolic-ref', '--quiet', '--short', 'HEAD'], { encoding: 'utf8' });
       if (head.status === 0 && head.stdout.trim()) {
         hitsProtected = branchMatchesPattern(head.stdout.trim(), patterns);

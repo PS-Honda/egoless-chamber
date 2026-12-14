@@ -277,6 +277,7 @@ test('ward guards non-force protected branch pushes and allows read-only shell u
     ['git push origin --matching', 'ask'],
     ['git push origin :', 'ask'],
     ['git push --repo=origin HEAD:main', 'ask'],
+    ['git push origin HEAD', 'ask'],
     ['git push', 'ask'],
     ['git status && git diff --stat', 'allow'],
     ['git branch --show-current', 'allow'],
@@ -292,6 +293,7 @@ test('ward guards non-force protected branch pushes and allows read-only shell u
     ['bun run cli/ego.ts item stage feat-x grounding', 'deny'],
     ['echo "$(touch marker)"', 'deny'],
     ['echo hi > file.txt', 'deny'],
+    ['echo hi & touch marker', 'deny'],
   ] as const) {
     expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: cmd }, cwd: repoDir }, env).decision).toBe(expected);
   }
@@ -320,6 +322,7 @@ test('ward route_gate intercepts unrouted lane launches and Agent calls until ro
     'ego route bogus; codex exec "review"',
     'ego route bogus $(codex exec "review")',
     'ego route bogus <(codex exec "review")',
+    'ego route bogus & codex exec "review"',
   ]) {
     expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: cmd }, cwd: repoDir }, env).decision).toBe('ask');
   }
@@ -354,7 +357,8 @@ test('seal enforces Ball-in-Court footer and fresh ship-check for Proven claims'
   const env: NodeJS.ProcessEnv = { ...process.env, EGO_HOME: home };
   setActiveItem(worktreeGitDir(repoDir)!, itemDir, env);
 
-  // Missing footer or incomplete 2-line footer -> blocks
+  // Missing footer, empty last_assistant_message, or incomplete 2-line footer -> blocks
+  expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: '' }, { env })).toContain('Ball-in-Court footer');
   expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: 'All done.' }, { env })).toContain('Ball-in-Court footer');
   expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: 'Stage: verify\nBall in court: Owner' }, { env })).toContain('Ball-in-Court footer');
   // Stop hook active -> allows to avoid loop

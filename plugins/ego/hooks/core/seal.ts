@@ -71,8 +71,9 @@ export function evaluateStopChecks(
     return 'Invalid footer_gate in [policy]. Expected on or off.';
   }
 
+  const hasLastMessageField = 'last_assistant_message' in input;
   const lastMessage = typeof input.last_assistant_message === 'string' ? input.last_assistant_message : '';
-  if (footerGate === 'on' && lastMessage.trim().length > 0 && !hasFooter(lastMessage)) {
+  if (footerGate === 'on' && hasLastMessageField && !hasFooter(lastMessage)) {
     return 'Active EGO item requires the 4-line Ball-in-Court footer (Stage, Ball in court, Blocker, Remaining & ETA). Run ego item stage if the stage changed.';
   }
 
