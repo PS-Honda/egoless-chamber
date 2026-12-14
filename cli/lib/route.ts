@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
+import { recordRouteReceipt } from './active-item';
 import { projectRoot } from './doctor';
 import { defaultModelsLocalPath } from './persona';
 import { isUnboundModel, loadScopesRegistry, researchRoute, type Adapted, type Choice, type Routing } from './setup';
@@ -10,6 +11,8 @@ export type RouteOptions = {
   root?: string;
   home?: string;
   configPath?: string;
+  cwd?: string;
+  env?: NodeJS.ProcessEnv;
 };
 
 export function routes(options: RouteOptions = {}): Record<string, Routing> {
@@ -61,6 +64,24 @@ export function route(name: string, json = false, options: RouteOptions = {}): s
   }
 
   const cliHint = routeHint(item.primary);
+  if (!options.abstract && item.primary.harness !== 'setup-required' && !isUnboundModel(item.primary)) {
+    try {
+      recordRouteReceipt(
+        options.cwd ?? process.cwd(),
+        {
+          scope: normalized,
+          harness: item.primary.harness,
+          fallbacks: item.fallbacks.map(f => f.harness),
+          model: item.primary.model,
+          effort: item.primary.effort,
+          at: new Date().toISOString(),
+        },
+        options.env
+      );
+    } catch {
+      // Outside a git worktree or read-only gitDir should not fail ego route.
+    }
+  }
   const result = { scope: normalized, ...item, cli_hint: cliHint };
   if (json) return JSON.stringify(result, null, 2);
   return [

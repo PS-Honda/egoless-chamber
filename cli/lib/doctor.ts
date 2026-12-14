@@ -101,7 +101,27 @@ export function doctor(home = homedir(), cwd = process.cwd()): string[] {
   }
   lines.push(agyContextWarnStatus(home));
   lines.push(agyAutoCompactEnvStatus(home, policy));
+  lines.push(claudeGlobalInstructionsStatus(home));
+  lines.push(personaStatus(home));
   return lines;
+}
+
+function claudeGlobalInstructionsStatus(home: string): string {
+  const claudeMd = join(home, '.claude', 'CLAUDE.md');
+  if (!existsSync(claudeMd)) {
+    return 'claude global instructions: missing (run ego setup --global-instructions on)';
+  }
+  const content = readFileSync(claudeMd, 'utf8');
+  return content.includes('egoless-chamber:global-instructions')
+    ? 'claude global instructions: OK'
+    : 'claude global instructions: missing marker (run ego setup --global-instructions on)';
+}
+
+function personaStatus(home: string): string {
+  const path = join(egoHome(home), 'persona.toml');
+  return existsSync(path)
+    ? 'persona.toml: OK'
+    : 'persona.toml: missing (defaults active; create persona.toml for locale/delivery/policy)';
 }
 
 function readAgyAutoCompactOverride(home: string): string | undefined {

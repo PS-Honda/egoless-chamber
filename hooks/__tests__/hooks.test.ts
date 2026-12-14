@@ -5,8 +5,10 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { evaluateSafety, evaluateWard } from '../core/ward';
 import { findAuditDirs, inspectHygiene } from '../core/sweep';
-import { evaluateEvidence } from '../core/seal';
-import { workspacePointer } from '../core/bearing';
+import { evaluateEvidence, evaluateStopChecks } from '../core/seal';
+import { buildBearingContext, workspacePointer } from '../core/bearing';
+import { hasRecentRouteReceipt, recordRouteReceipt, setActiveItem, setItemStage, worktreeGitDir } from '../../cli/lib/active-item';
+import { shipCheck } from '../../cli/lib/ship-check';
 
 const root = mkdtempSync(join(tmpdir(), 'ego-hooks-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -225,4 +227,238 @@ test('ward write_gate defaults to off, blocks/asks without gated active item, al
     if (prevHome === undefined) delete process.env.EGO_HOME;
     else process.env.EGO_HOME = prevHome;
   }
+});
+
+test('bearing resolves active item first, emits anchor/delivery, and adds POST-COMPACT on compact', () => {
+  const home = join(root, 'bearing-anchor-home');
+  const repoDir = join(root, 'bearing-anchor-repo');
+  const itemDir = join(home, 'workspaces', 'custom-ws', 'items', 'improve-anchor');
+  mkdirSync(itemDir, { recursive: true });
+  mkdirSync(repoDir, { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: repoDir });
+  spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'init'], { cwd: repoDir });
+
+  writeFileSync(join(home, 'persona.toml'), 'locale = "th"\nreport_theme = "paper-theme"\n[delivery]\npap_single_page = true\n');
+  writeFileSync(join(itemDir, 'SPEC.md'), '# improve-anchor\n\n## Risk tier\nTier 2\n');
+  writeFileSync(join(itemDir, 'TASKS.md'), '# Tasks\n');
+
+  const env: NodeJS.ProcessEnv = { ...process.env, EGO_HOME: home };
+  setActiveItem(worktreeGitDir(repoDir)!, itemDir, env);
+  setItemStage(itemDir, { stage: 'grounding', runMode: 'Run-to-Merge-Gate', ballInCourt: 'Agent' });
+
+  const normal = buildBearingContext({ cwd: repoDir, home, env, source: 'startup' });
+  expect(normal).toContain(join(home, 'workspaces', 'custom-ws', 'STATUS.md'));
+  expect(normal).toContain('ACTIVE ITEM: improve-anchor | Tier: Tier 2 | Stage: grounding | Mode: Run-to-Merge-Gate | Ball: Agent');
+  expect(normal).toContain('DELIVERY: locale=th | theme=paper-theme | pap_single_page=true');
+  expect(normal).toContain('EGO RULES:');
+  expect(normal).toContain('Lead updates top-down');
+  expect(normal).not.toContain('POST-COMPACT:');
+
+  const compacted = buildBearingContext({ cwd: repoDir, home, env, source: 'compact' });
+  expect(compacted).toContain('POST-COMPACT:');
+});
+
+test('ward guards non-force protected branch pushes and allows read-only shell under write_gate', () => {
+  const home = join(root, 'ward-push-home');
+  const repoDir = join(root, 'ward-push-repo');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(repoDir, { recursive: true });
+  spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: repoDir });
+  spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'init'], { cwd: repoDir });
+
+  const env: NodeJS.ProcessEnv = { ...process.env, EGO_HOME: home };
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'git push origin feat/my-branch' }, cwd: repoDir }, env).decision).toBe('allow');
+
+  writeFileSync(join(home, 'persona.toml'), '[policy]\nwrite_gate = "block"\n');
+
+  for (const [cmd, expected] of [
+    ['git push origin main', 'ask'],
+    ['git push origin HEAD:develop', 'ask'],
+    ['git push origin --all', 'ask'],
+    ['git push origin --matching', 'ask'],
+    ['git push origin :', 'ask'],
+    ['git push --repo=origin HEAD:main', 'ask'],
+    ['git -c push.default=matching push origin', 'ask'],
+    ['git push origin HEAD', 'ask'],
+    ['git push', 'ask'],
+    ['git status && git diff --stat', 'allow'],
+    ['git branch --show-current', 'allow'],
+    ['git remote -v', 'allow'],
+    ['git tag -l', 'allow'],
+    ['bun run cli/ego.ts route raw_research --json', 'allow'],
+    ['git apply x.patch', 'deny'],
+    ['git diff --output=target.patch', 'deny'],
+    ['git -c diff.external=sh diff --ext-diff', 'deny'],
+    ['rg --pre=sh pattern', 'deny'],
+    ['rg --pre sh pattern', 'deny'],
+    ['ast-grep -r x -U foo', 'deny'],
+    ['git remote add evil https://example.com/repo.git', 'deny'],
+    ['git branch new-branch', 'deny'],
+    ['git tag v1.0', 'deny'],
+    ['bun run cli/ego.ts item stage feat-x grounding', 'deny'],
+    ['echo "$(touch marker)"', 'deny'],
+    ['echo hi > file.txt', 'deny'],
+    ['echo hi & touch marker', 'deny'],
+    ['echo (Set-Content file text)', 'deny'],
+  ] as const) {
+    expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: cmd }, cwd: repoDir }, env).decision).toBe(expected);
+  }
+
+  writeFileSync(join(home, 'persona.toml'), '[policy]\nprotected_branch_push = "block"\n');
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'git push origin release-1.0' }, cwd: repoDir }, env).decision).toBe('deny');
+
+  // Feature branch tracking origin/main: upstream mode guards, current mode allows
+  writeFileSync(join(home, 'persona.toml'), '[policy]\nprotected_branch_push = "ask"\n');
+  spawnSync('git', ['checkout', '-qb', 'feat/upstream-main'], { cwd: repoDir });
+  spawnSync('git', ['config', 'push.default', 'upstream'], { cwd: repoDir });
+  spawnSync('git', ['config', 'branch.feat/upstream-main.merge', 'refs/heads/main'], { cwd: repoDir });
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'git push' }, cwd: repoDir }, env).decision).toBe('ask');
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'git push origin' }, cwd: repoDir }, env).decision).toBe('ask');
+  spawnSync('git', ['config', 'push.default', 'current'], { cwd: repoDir });
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'git push origin' }, cwd: repoDir }, env).decision).toBe('allow');
+});
+
+test('ward route_gate intercepts unrouted lane launches and Agent calls until routed or dispatched', () => {
+  const home = join(root, 'ward-route-home');
+  const repoDir = join(root, 'ward-route-repo');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(repoDir, { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: repoDir });
+  spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'init'], { cwd: repoDir });
+
+  const env: NodeJS.ProcessEnv = { ...process.env, EGO_HOME: home };
+
+  for (const cmd of [
+    'kiro-cli chat "inspect"',
+    'codex exec "review"',
+    'opencode run "check"',
+    'claude -p "plan"',
+    'agy run "check"',
+    'bash scripts/run-lane.sh',
+    'ego route bogus; codex exec "review"',
+    'ego route bogus $(codex exec "review")',
+    'ego route bogus <(codex exec "review")',
+    'ego route bogus & codex exec "review"',
+  ]) {
+    expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: cmd }, cwd: repoDir }, env).decision).toBe('ask');
+  }
+
+  expect(evaluateWard({ tool_name: 'Agent', tool_input: { model: 'opus' }, cwd: repoDir }, env).decision).toBe('ask');
+  expect(evaluateWard({ tool_name: 'Agent', tool_input: { model: 'sonnet' }, cwd: repoDir }, env).decision).toBe('ask');
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'bun run cli/ego.ts lane run raw_research --brief b.md' }, cwd: repoDir }, env).decision).toBe('allow');
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'codex exec "review"' }, cwd: repoDir }, { ...env, EGO_LANE_DISPATCH: '1' }).decision).toBe('allow');
+
+  recordRouteReceipt(repoDir, { scope: 'blind_review', harness: 'codex', fallbacks: ['opencode'], model: 'gpt-6-sol', at: new Date().toISOString() }, env);
+  expect(hasRecentRouteReceipt(repoDir, { harness: 'codex', env })).toBe(true);
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'codex exec "review"' }, cwd: repoDir }, env).decision).toBe('allow');
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'opencode run "check"' }, cwd: repoDir }, env).decision).toBe('allow');
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'kiro-cli chat "inspect"' }, cwd: repoDir }, env).decision).toBe('ask');
+  expect(evaluateWard({ tool_name: 'Agent', tool_input: { model: 'sonnet' }, cwd: repoDir }, env).decision).toBe('allow');
+  expect(evaluateWard({ tool_name: 'Agent', tool_input: { model: 'opus' }, cwd: repoDir }, env).decision).toBe('ask');
+
+  writeFileSync(join(home, 'persona.toml'), '[policy]\nroute_gate = "off"\n');
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'kiro-cli chat "inspect"' }, cwd: repoDir }, env).decision).toBe('allow');
+});
+
+test('seal enforces Ball-in-Court footer and fresh ship-check for Proven claims', () => {
+  const home = join(root, 'seal-checks-home');
+  const repoDir = join(root, 'seal-checks-repo');
+  const itemDir = join(home, 'workspaces', 'seal-checks-repo', 'items', 'feat-seal');
+  mkdirSync(itemDir, { recursive: true });
+  mkdirSync(repoDir, { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: repoDir });
+  spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'init'], { cwd: repoDir });
+  writeFileSync(join(itemDir, 'REPORT.md'), '- `bun test` PASS\n');
+
+  const env: NodeJS.ProcessEnv = { ...process.env, EGO_HOME: home };
+  setActiveItem(worktreeGitDir(repoDir)!, itemDir, env);
+
+  // Missing footer, empty last_assistant_message, empty values, or incomplete 2-line footer -> blocks
+  expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: '' }, { env })).toContain('Ball-in-Court footer');
+  expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: 'All done.' }, { env })).toContain('Ball-in-Court footer');
+  expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: 'Stage:\nBall in court:\nBlocker:\nRemaining:' }, { env })).toContain('Ball-in-Court footer');
+  expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: 'Stage: verify\nBall in court: Owner' }, { env })).toContain('Ball-in-Court footer');
+  // Stop hook active -> allows to avoid loop
+  expect(evaluateStopChecks({ cwd: repoDir, stop_hook_active: true, last_assistant_message: 'All done.' }, { env })).toBeNull();
+  // With footer -> allows
+  const validFooter = 'Summary.\n\nStage: verify -> done\nBall in court: Owner\nBlocker: None\nRemaining & ETA: 0m';
+  expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: validFooter }, { env })).toBeNull();
+
+  // Claiming Proven without DELIVERY-REPORT.md -> blocks (both labeled and plain PROVEN)
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `Status: PROVEN\n\n${validFooter}` }, { env })
+  ).toContain('ship-check');
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `This is PROVEN.\n\n${validFooter}` }, { env })
+  ).toContain('ship-check');
+
+  // With empty or FAILED DELIVERY-REPORT.md -> blocks
+  writeFileSync(join(itemDir, 'DELIVERY-REPORT.md'), '');
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
+  ).toContain('ship-check');
+  writeFileSync(join(itemDir, 'DELIVERY-REPORT.md'), '| AC-1 | FAILED | |\n');
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
+  ).toContain('ship-check');
+
+  // Forged DELIVERY-REPORT.md (missing revision, checks, and real ship-check output) -> blocks
+  mkdirSync(join(itemDir, 'evidence'), { recursive: true });
+  writeFileSync(join(itemDir, 'evidence', 'log.txt'), 'ok\n');
+  writeFileSync(join(itemDir, 'SPEC.md'), '# feat-seal\n\n## Acceptance criteria\n- AC-1: Verify seal\n- AC-2: Verify proof\n');
+  writeFileSync(
+    join(itemDir, 'proof-report.json'),
+    JSON.stringify({
+      acceptanceCriteria: [
+        { id: 'AC-1', title: 'Verify seal', classification: 'REAL-PROVEN', evidence: ['evidence/log.txt'] },
+        { id: 'AC-2', title: 'Verify proof', classification: 'TEST-ONLY (blocked by external credentials)', evidence: ['evidence/log.txt'] },
+      ],
+    })
+  );
+  writeFileSync(join(itemDir, 'DELIVERY-REPORT.md'), '| AC-1 | REAL-PROVEN | evidence/log.txt |\n');
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
+  ).toContain('ship-check');
+
+  // Complete proof-report.json with revision + passing checks + real shipCheck() output -> allows
+  writeFileSync(
+    join(itemDir, 'proof-report.json'),
+    JSON.stringify({
+      revision: 'abc1234',
+      acceptanceCriteria: [
+        {
+          id: 'AC-1',
+          title: 'Verify seal',
+          classification: 'REAL-PROVEN',
+          evidence: ['evidence/log.txt'],
+          checks: [{ title: 'Verify seal', result: 'PASS', evidence: ['evidence/log.txt'] }],
+        },
+        {
+          id: 'AC-2',
+          title: 'Verify proof',
+          classification: 'TEST-ONLY (blocked by external credentials)',
+          evidence: ['evidence/log.txt'],
+        },
+      ],
+    })
+  );
+  shipCheck('feat-seal', { repo: 'seal-checks-repo', root: join(home, 'workspaces'), env: 'staging', locale: 'en' });
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
+  ).toBeNull();
+
+  // Downgraded local-container ship-check blocks claiming REAL-PROVEN, allows LOCAL-CONTAINER-PROVEN
+  shipCheck('feat-seal', { repo: 'seal-checks-repo', root: join(home, 'workspaces'), env: 'local-container', locale: 'en' });
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
+  ).toContain('ship-check');
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `LOCAL-CONTAINER-PROVEN\n\n${validFooter}` }, { env })
+  ).toBeNull();
+
+  // Deleting cited evidence invalidates PROVEN claim -> blocks
+  rmSync(join(itemDir, 'evidence', 'log.txt'));
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
+  ).toContain('ship-check');
 });

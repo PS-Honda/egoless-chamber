@@ -9,6 +9,7 @@
 
 ## Communication and presentation
 - Follow the locale and tone configured in `~/.egoless-chamber/persona.toml` (default: concise, neutral third-person prose for formal/shared documents).
+- Use **Top-Down (Big Picture → Smaller Picture)** ordering for status updates, bug/incident reports, and checkpoints: lead with (1) overall impact/verdict and affected scope, then (2) grouped progress (`X/Y` done and what remains), then (3) root cause or key decision, and place file/line/log details last or on demand. Match abstraction level to the audience (owner: impact & decision; reviewer: contract & trade-offs; implementer: code & logs).
 - Use the configured `report_theme` (default: light `paper-theme`) for formal/shared reports and `pick-and-paste` forms.
 - Identify recommendations as recommendations and owner decisions as locked decisions.
 - Report lane scope and elapsed wall-clock time; assess outputs and proof against their contract.

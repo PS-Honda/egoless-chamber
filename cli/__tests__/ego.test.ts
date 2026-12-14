@@ -536,4 +536,31 @@ test('doctor flags missing hook executables in Claude settings and passes when p
   const okOut = doctor(home, root).join('\n');
   expect(okOut).toContain('hooks (');
   expect(okOut).toContain(': OK');
+  expect(okOut).toContain('claude global instructions:');
+  expect(okOut).toContain('persona.toml:');
+});
+
+test('item stage updates state.json and TASKS.md heartbeat, and item decisions lists SPEC decisions', () => {
+  const item = newItem('improve', 'stage-decisions', 'repo', root);
+  writeFileSync(
+    join(item, 'SPEC.md'),
+    '# improve-stage-decisions\n\n## Risk tier\nTier 1\n\n## Decisions and constraints\n- Keep Slice 3 deferred.\n- Default route_gate is ask.\n'
+  );
+
+  const runCli = (...args: string[]) =>
+    spawnSync(process.execPath, ['run', join(import.meta.dir, '..', 'ego.ts'), ...args, '--repo', 'repo', '--root', root], {
+      encoding: 'utf8',
+    });
+
+  const stageRes = runCli('item', 'stage', 'stage-decisions', 'grounding', '--mode', 'Run-to-Merge-Gate', '--ball', 'Agent');
+  expect(stageRes.status).toBe(0);
+  expect(stageRes.stdout).toContain('Stage: grounding | Mode: Run-to-Merge-Gate | Ball: Agent');
+  const tasks = readFileSync(join(item, 'TASKS.md'), 'utf8');
+  expect(tasks).toContain('<!-- ego:stage:start -->');
+  expect(tasks).toContain('Stage: grounding | Mode: Run-to-Merge-Gate | Ball: Agent');
+
+  const decRes = runCli('item', 'decisions', 'stage-decisions');
+  expect(decRes.status).toBe(0);
+  expect(decRes.stdout).toContain('- Keep Slice 3 deferred.');
+  expect(decRes.stdout).toContain('- Default route_gate is ask.');
 });

@@ -21,6 +21,14 @@ export type PersonaConfig = {
     online_mcp_mode?: 'blocker' | 'ask' | 'allowed';
     online_mcp_prefixes?: string[];
     write_gate?: 'off' | 'ask' | 'block';
+    route_gate?: 'off' | 'ask' | 'block';
+    protected_branch_push?: 'off' | 'ask' | 'block';
+    footer_gate?: 'on' | 'off';
+  };
+  delivery?: {
+    pap_single_page?: boolean;
+    pap_default_view?: string;
+    reply_locale?: string;
   };
   model_catalog?: Record<string, Record<string, string>>;
 };

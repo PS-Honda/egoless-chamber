@@ -27,7 +27,7 @@ description: Review a proposed contract or delivered change in an independent co
 - Use the proposed contract and raw design artifacts as the review target.
 - Identify security, data integrity, irreversible, and broad architectural risks.
 - Check whether acceptance criteria cover observable outcomes.
-- Expose contradictions and unverified claims in the proposed boundaries.
+- Expose contradictions and unverified claims in the proposed boundaries, including negative claims ("no callers", "unused", "owned by repo X") and unprobed external infra-boundary assumptions (LB/TLS/ingress/DNS/redirects) — require runtime evidence or an explicit `UNVERIFIED` tag.
 - Identify failure modes and unsafe recovery paths.
 - Assess whether a smaller design can satisfy the same goal.
 - Return findings before the implementation contract is locked.
@@ -57,7 +57,7 @@ description: Review a proposed contract or delivered change in an independent co
 - Trace each criterion to the delivered artifact and relevant raw evidence.
 - Check test expectations against the specification, not implementation details.
 - Check that tests would fail for the original defect and cover important error paths, boundaries, and retries.
-- Identify missing paths, contradictory behavior, and unsupported claims.
+- Identify missing paths, contradictory behavior, and unsupported claims (especially code-only negative claims about callers/usage lacking runtime proof or `UNVERIFIED` tag).
 - Do not invent new scope or treat a question as a locked requirement.
 - Record any criterion that cannot be assessed.
 - Classify findings by impact and describe a reproducible trigger.
