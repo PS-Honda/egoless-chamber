@@ -294,6 +294,7 @@ test('ward guards non-force protected branch pushes and allows read-only shell u
     ['echo "$(touch marker)"', 'deny'],
     ['echo hi > file.txt', 'deny'],
     ['echo hi & touch marker', 'deny'],
+    ['echo (Set-Content file text)', 'deny'],
   ] as const) {
     expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: cmd }, cwd: repoDir }, env).decision).toBe(expected);
   }

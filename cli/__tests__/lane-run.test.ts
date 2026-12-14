@@ -31,6 +31,7 @@ test('validateLaneBrief enforces acceptance criteria, boundaries, and negative-c
     ['untagged negative claim', '## Goal and boundaries\n- Forbidden paths: docs/\n## Verified facts\n- V1 has no callers (grep)\n## Locked acceptance criteria\n1. Works', 'UNVERIFIED'],
     ['untagged no live traffic', '## Goal and boundaries\n- Forbidden paths: docs/\n## Verified facts\n- Endpoint has no live traffic (code)\n## Locked acceptance criteria\n1. Works', 'UNVERIFIED'],
     ['untagged not owned by', '## Goal and boundaries\n- Forbidden paths: docs/\n## Verified facts\n- Service is not owned by this repo (guess)\n## Locked acceptance criteria\n1. Works', 'UNVERIFIED'],
+    ['runtime in claim with code evidence class', '## Goal and boundaries\n- Forbidden paths: docs/\n## Verified facts\n| Claim | Evidence class | Verification |\n| --- | --- | --- |\n| no runtime traffic | code | grep only |\n## Locked acceptance criteria\n1. Works', 'UNVERIFIED'],
   ] as const) {
     const res = validateLaneBrief(brief);
     expect(res.ok, label).toBe(false);

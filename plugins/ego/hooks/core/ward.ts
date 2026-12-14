@@ -127,7 +127,7 @@ function splitShellSegments(command: string): string[] | null {
       current += ch;
       continue;
     }
-    if (ch === '`' || ((ch === '$' || ch === '<' || ch === '>') && next === '(') || ch === '>') {
+    if (ch === '`' || ch === '(' || ch === ')' || ch === '>') {
       return null;
     }
     if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
@@ -307,9 +307,17 @@ export function evaluateProtectedBranchPush(input: Record<string, unknown>, env:
     const destinations = refspecs.map(refspec => refspec.replace(/^\+/, '').split(':').at(-1) ?? '').filter(Boolean);
     let hitsProtected = pushAll || destinations.some(dest => dest !== 'HEAD' && branchMatchesPattern(dest, patterns));
     if (!hitsProtected && (destinations.length === 0 || destinations.includes('HEAD'))) {
-      const head = spawnSync('git', ['-C', cwd, 'symbolic-ref', '--quiet', '--short', 'HEAD'], { encoding: 'utf8' });
-      if (head.status === 0 && head.stdout.trim()) {
-        hitsProtected = branchMatchesPattern(head.stdout.trim(), patterns);
+      if (destinations.length === 0) {
+        const pushDefault = spawnSync('git', ['-C', cwd, 'config', '--get', 'push.default'], { encoding: 'utf8' });
+        if (pushDefault.status === 0 && pushDefault.stdout.trim() === 'matching') {
+          hitsProtected = true;
+        }
+      }
+      if (!hitsProtected) {
+        const head = spawnSync('git', ['-C', cwd, 'symbolic-ref', '--quiet', '--short', 'HEAD'], { encoding: 'utf8' });
+        if (head.status === 0 && head.stdout.trim()) {
+          hitsProtected = branchMatchesPattern(head.stdout.trim(), patterns);
+        }
       }
     }
     if (hitsProtected) {
