@@ -41,9 +41,8 @@ export function buildBearingContext(options: {
 }): string {
   const home = options.home ?? homedir();
   const env = options.env ?? process.env;
-  const lines = [workspacePointer(options.cwd, options.root, home, options.repo)];
   if (!options.source) {
-    return lines.join('\n');
+    return workspacePointer(options.cwd, options.root, home, options.repo);
   }
 
   let activeDir: string | undefined;
@@ -52,6 +51,19 @@ export function buildBearingContext(options: {
   } catch {
     activeDir = undefined;
   }
+
+  let statusLine: string;
+  if (!options.root && !options.repo && activeDir && existsSync(activeDir) && basename(dirname(activeDir)) === 'items') {
+    const wsPath = dirname(dirname(activeDir));
+    const wsName = basename(wsPath);
+    const status = join(wsPath, 'STATUS.md');
+    const memory = join(memoryLayout(home).projects, wsName, 'memory', 'MEMORY.md');
+    statusLine = `STATUS: ${status}${existsSync(memory) ? ` | MEMORY: ${memory}` : ''}`;
+  } else {
+    statusLine = workspacePointer(options.cwd, options.root, home, options.repo);
+  }
+
+  const lines = [statusLine];
   if (activeDir && existsSync(activeDir)) {
     const slug = basename(activeDir);
     const gate = evaluateItemGate(activeDir, { cwd: options.cwd, requireActive: false });

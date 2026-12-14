@@ -246,7 +246,7 @@ test('bearing resolves active item first, emits anchor/delivery, and adds POST-C
   setItemStage(itemDir, { stage: 'grounding', runMode: 'Run-to-Merge-Gate', ballInCourt: 'Agent' });
 
   const normal = buildBearingContext({ cwd: repoDir, home, env, source: 'startup' });
-  expect(normal).toContain(join(home, '.egoless-chamber', 'workspaces', 'bearing-anchor-repo', 'STATUS.md'));
+  expect(normal).toContain(join(home, 'workspaces', 'custom-ws', 'STATUS.md'));
   expect(normal).toContain('ACTIVE ITEM: improve-anchor | Tier: Tier 2 | Stage: grounding | Mode: Run-to-Merge-Gate | Ball: Agent');
   expect(normal).toContain('DELIVERY: locale=th | theme=paper-theme | pap_single_page=true');
   expect(normal).toContain('EGO RULES:');
@@ -273,10 +273,17 @@ test('ward guards non-force protected branch pushes and allows read-only shell u
   for (const [cmd, expected] of [
     ['git push origin main', 'ask'],
     ['git push origin HEAD:develop', 'ask'],
+    ['git push origin --all', 'ask'],
     ['git push', 'ask'],
     ['git status && git diff --stat', 'allow'],
+    ['git branch --show-current', 'allow'],
+    ['git tag -l', 'allow'],
     ['bun run cli/ego.ts route raw_research --json', 'allow'],
     ['git apply x.patch', 'deny'],
+    ['git branch new-branch', 'deny'],
+    ['git tag v1.0', 'deny'],
+    ['bun run cli/ego.ts item stage feat-x grounding', 'deny'],
+    ['echo "$(touch marker)"', 'deny'],
     ['echo hi > file.txt', 'deny'],
   ] as const) {
     expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: cmd }, cwd: repoDir }, env).decision).toBe(expected);
@@ -337,8 +344,9 @@ test('seal enforces Ball-in-Court footer and fresh ship-check for Proven claims'
   const env: NodeJS.ProcessEnv = { ...process.env, EGO_HOME: home };
   setActiveItem(worktreeGitDir(repoDir)!, itemDir, env);
 
-  // Missing footer -> blocks
+  // Missing footer or incomplete 2-line footer -> blocks
   expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: 'All done.' }, { env })).toContain('Ball-in-Court footer');
+  expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: 'Stage: verify\nBall in court: Owner' }, { env })).toContain('Ball-in-Court footer');
   // Stop hook active -> allows to avoid loop
   expect(evaluateStopChecks({ cwd: repoDir, stop_hook_active: true, last_assistant_message: 'All done.' }, { env })).toBeNull();
   // With footer -> allows

@@ -30,7 +30,9 @@ function claimsProven(text: string): boolean {
 
 function hasFooter(message: string): boolean {
   return /(?:^|\n)\s*(?:[-*]\s*)?\*{0,2}Stage\*{0,2}\s*:/i.test(message) &&
-    /(?:^|\n)\s*(?:[-*]\s*)?\*{0,2}Ball in court\*{0,2}\s*:/i.test(message);
+    /(?:^|\n)\s*(?:[-*]\s*)?\*{0,2}Ball in court\*{0,2}\s*:/i.test(message) &&
+    /(?:^|\n)\s*(?:[-*]\s*)?\*{0,2}Blocker\*{0,2}\s*:/i.test(message) &&
+    /(?:^|\n)\s*(?:[-*]\s*)?\*{0,2}Remaining(?:\s*&\s*ETA)?\*{0,2}\s*:/i.test(message);
 }
 
 /** Run Stop-hook checks: REPORT.md evidence, Ball-in-Court footer, and Proven ship-check freshness. */

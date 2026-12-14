@@ -62,7 +62,7 @@ export function validateLaneBrief(text: string): LaneBriefValidation {
 
   const verifiedFacts = sectionContent(text, /^##\s+Verified\s+facts\b/i);
   if (verifiedFacts) {
-    const negativeClaimRe = /\b(?:no\s+callers?|unused|not\s+called|no\s+references?|not\s+used)\b|ไม่มีผู้เรียก|ไม่มีคนเรียก/i;
+    const negativeClaimRe = /\b(?:no\s+callers?|no\s+(?:live\s+)?traffic|unused|not\s+called|never\s+called|no\s+references?|not\s+used|not\s+owned\s+by|no\s+owner)\b|ไม่มีผู้เรียก|ไม่มีคนเรียก|ไม่มีการใช้งาน|ไม่ได้ใช้งาน/i;
     const taggedRe = /\b(?:runtime|UNVERIFIED)\b/i;
     for (const row of verifiedFacts.split(/\r?\n/)) {
       if (negativeClaimRe.test(row) && !taggedRe.test(row)) {

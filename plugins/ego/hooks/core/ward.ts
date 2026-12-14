@@ -110,6 +110,9 @@ function splitShellSegments(command: string): string[] | null {
     const ch = command[i];
     const next = command[i + 1];
     if (quote) {
+      if (quote === '"' && (ch === '`' || (ch === '$' && next === '('))) {
+        return null;
+      }
       if (ch === '\\' && quote === '"' && next !== undefined) {
         current += ch + next;
         i++;
@@ -171,8 +174,24 @@ function isReadOnlyGitSegment(tokens: string[]): boolean {
   if (['status', 'diff', 'log', 'show', 'rev-parse', 'ls-files', 'ls-tree', 'remote', 'check-ignore', 'merge-base'].includes(sub)) {
     return true;
   }
-  if (sub === 'branch') return !rest.some(a => /^-(?:d|D|m|M|-delete|-move|-copy)$/.test(a));
-  if (sub === 'tag') return !rest.some(a => /^-(?:d|-delete)$/.test(a));
+  if (sub === 'branch') {
+    const allowedFlags = new Set(['-a', '--all', '-r', '--remotes', '-v', '-vv', '--verbose', '--list', '--show-current', '--abbrev', '--no-abbrev', '-l']);
+    const allowedWithArg = new Set(['--contains', '--no-contains', '--merged', '--no-merged', '--points-at', '--format', '--sort']);
+    for (let j = 0; j < rest.length; j++) {
+      const a = rest[j];
+      if (allowedFlags.has(a)) continue;
+      if (allowedWithArg.has(a)) {
+        j++;
+        continue;
+      }
+      if (allowedWithArg.has(a.split('=')[0])) continue;
+      return false;
+    }
+    return true;
+  }
+  if (sub === 'tag') {
+    return rest.length === 0 || rest.every(a => a === '-l' || a === '--list' || a.startsWith('--list=') || a === '-n');
+  }
   if (sub === 'worktree') return rest[0] === 'list';
   if (sub === 'fetch') return rest.includes('--dry-run');
   return false;
@@ -190,7 +209,8 @@ function isReadOnlyEgoSegment(tokens: string[]): boolean {
   const cmd = tokens[offset];
   const sub = tokens[offset + 1];
   if (!cmd) return true;
-  if (['route', 'tierlist', 'doctor', 'item', 'workspace'].includes(cmd)) return true;
+  if (['route', 'tierlist', 'doctor'].includes(cmd)) return true;
+  if (cmd === 'item' && (sub === 'decisions' || sub === 'gate')) return true;
   if (cmd === 'tracker' && (sub === 'status' || sub === 'check')) return true;
   if (cmd === 'memory' && (sub === 'list' || sub === 'audit')) return true;
   if (cmd === 'ship-check' && tokens.includes('--dry-run')) return true;
@@ -266,8 +286,9 @@ export function evaluateProtectedBranchPush(input: Record<string, unknown>, env:
       if (token.startsWith('-')) continue;
       positional.push(token);
     }
+    const pushAll = tokens.some(t => t === '--all' || t === '--mirror');
     const destinations = positional.slice(1).map(refspec => refspec.replace(/^\+/, '').split(':').at(-1) ?? '').filter(Boolean);
-    let hitsProtected = destinations.some(dest => branchMatchesPattern(dest, patterns));
+    let hitsProtected = pushAll || destinations.some(dest => branchMatchesPattern(dest, patterns));
     if (!hitsProtected && destinations.length === 0) {
       const head = spawnSync('git', ['-C', cwd, 'symbolic-ref', '--quiet', '--short', 'HEAD'], { encoding: 'utf8' });
       if (head.status === 0 && head.stdout.trim()) {
