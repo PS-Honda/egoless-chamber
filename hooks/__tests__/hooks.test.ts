@@ -276,6 +276,7 @@ test('ward guards non-force protected branch pushes and allows read-only shell u
     ['git push origin --all', 'ask'],
     ['git push origin --matching', 'ask'],
     ['git push origin :', 'ask'],
+    ['git push --repo=origin HEAD:main', 'ask'],
     ['git push', 'ask'],
     ['git status && git diff --stat', 'allow'],
     ['git branch --show-current', 'allow'],
@@ -283,6 +284,7 @@ test('ward guards non-force protected branch pushes and allows read-only shell u
     ['git tag -l', 'allow'],
     ['bun run cli/ego.ts route raw_research --json', 'allow'],
     ['git apply x.patch', 'deny'],
+    ['git diff --output=target.patch', 'deny'],
     ['git remote add evil https://example.com/repo.git', 'deny'],
     ['git branch new-branch', 'deny'],
     ['git tag v1.0', 'deny'],
@@ -315,6 +317,7 @@ test('ward route_gate intercepts unrouted lane launches and Agent calls until ro
     'agy run "check"',
     'bash scripts/run-lane.sh',
     'ego route bogus; codex exec "review"',
+    'ego route bogus $(codex exec "review")',
   ]) {
     expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: cmd }, cwd: repoDir }, env).decision).toBe('ask');
   }

@@ -171,7 +171,10 @@ function isReadOnlyGitSegment(tokens: string[]): boolean {
   const sub = tokens[i]?.toLowerCase();
   if (!sub) return false;
   const rest = tokens.slice(i + 1);
-  if (['status', 'diff', 'log', 'show', 'rev-parse', 'ls-files', 'ls-tree', 'check-ignore', 'merge-base'].includes(sub)) {
+  if (sub === 'diff' || sub === 'log' || sub === 'show') {
+    return !rest.some(a => a === '--output' || a.startsWith('--output='));
+  }
+  if (['status', 'rev-parse', 'ls-files', 'ls-tree', 'check-ignore', 'merge-base'].includes(sub)) {
     return true;
   }
   if (sub === 'remote') {
@@ -280,17 +283,28 @@ export function evaluateProtectedBranchPush(input: Record<string, unknown>, env:
   for (const [, pushArgs] of matches) {
     const tokens = (pushArgs.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(arg => arg.replace(/^["']|["']$/g, ''));
     const positional: string[] = [];
+    let hasExplicitRepo = false;
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
-      if (token === '-o' || token === '--push-option' || token === '--repo' || token === '--receive-pack' || token === '--exec') {
+      if (token === '--repo') {
+        hasExplicitRepo = true;
+        i++;
+        continue;
+      }
+      if (token.startsWith('--repo=')) {
+        hasExplicitRepo = true;
+        continue;
+      }
+      if (token === '-o' || token === '--push-option' || token === '--receive-pack' || token === '--exec') {
         i++;
         continue;
       }
       if (token.startsWith('-')) continue;
       positional.push(token);
     }
-    const pushAll = tokens.some(t => t === '--all' || t === '--mirror' || t === '--matching') || positional.slice(1).some(r => r === ':');
-    const destinations = positional.slice(1).map(refspec => refspec.replace(/^\+/, '').split(':').at(-1) ?? '').filter(Boolean);
+    const refspecs = hasExplicitRepo ? positional : positional.slice(1);
+    const pushAll = tokens.some(t => t === '--all' || t === '--mirror' || t === '--matching') || refspecs.some(r => r === ':');
+    const destinations = refspecs.map(refspec => refspec.replace(/^\+/, '').split(':').at(-1) ?? '').filter(Boolean);
     let hitsProtected = pushAll || destinations.some(dest => branchMatchesPattern(dest, patterns));
     if (!hitsProtected && destinations.length === 0) {
       const head = spawnSync('git', ['-C', cwd, 'symbolic-ref', '--quiet', '--short', 'HEAD'], { encoding: 'utf8' });
@@ -308,23 +322,28 @@ export function evaluateProtectedBranchPush(input: Record<string, unknown>, env:
   return null;
 }
 
+function detectLanePattern(text: string): { matched: boolean; harness?: string } {
+  if (/\bkiro-cli(?:\.exe)?\s+chat\b/i.test(text)) return { matched: true, harness: 'kiro-cli' };
+  if (/\bcodex(?:\.exe)?\s+exec\b/i.test(text)) return { matched: true, harness: 'codex' };
+  if (/\bopencode(?:\.exe)?\s+run\b/i.test(text)) return { matched: true, harness: 'opencode' };
+  if (/\bclaude(?:\.exe)?\s+(?:-p|--print)\b/i.test(text)) return { matched: true, harness: 'claude' };
+  if (/\bagy(?:\.exe)?\s+(?:run|chat|exec)\b/i.test(text)) return { matched: true, harness: 'agy' };
+  if (/(?:^|[\s/\\])run-lanes?\.sh\b/i.test(text)) return { matched: true };
+  return { matched: false };
+}
+
 function detectSingleSegmentLaneLaunch(segment: string): { matched: boolean; harness?: string } {
   if (/^\s*(?:bun\s+run\s+[^\s]*ego(?:\.ts)?|ego(?:\.exe)?)\s+(?:lane\s+run|route)\b/i.test(segment)) {
     return { matched: false };
   }
-  if (/\bkiro-cli(?:\.exe)?\s+chat\b/i.test(segment)) return { matched: true, harness: 'kiro-cli' };
-  if (/\bcodex(?:\.exe)?\s+exec\b/i.test(segment)) return { matched: true, harness: 'codex' };
-  if (/\bopencode(?:\.exe)?\s+run\b/i.test(segment)) return { matched: true, harness: 'opencode' };
-  if (/\bclaude(?:\.exe)?\s+(?:-p|--print)\b/i.test(segment)) return { matched: true, harness: 'claude' };
-  if (/\bagy(?:\.exe)?\s+(?:run|chat|exec)\b/i.test(segment)) return { matched: true, harness: 'agy' };
-  if (/(?:^|[\s/\\])run-lanes?\.sh\b/i.test(segment)) return { matched: true };
-  return { matched: false };
+  return detectLanePattern(segment);
 }
 
 function detectExternalLaneLaunch(command: string): { matched: boolean; harness?: string } {
   const segments = splitShellSegments(command);
   if (!segments) {
-    return detectSingleSegmentLaneLaunch(command.replace(/^\s*(?:bun\s+run\s+[^\s]*ego(?:\.ts)?|ego(?:\.exe)?)\s+(?:lane\s+run|route)\b[^;&|]*/i, ''));
+    // Unparseable shell syntax (e.g. command substitution $(...) or redirection) must not get an ego prefix exemption.
+    return detectLanePattern(command);
   }
   for (const segment of segments) {
     const res = detectSingleSegmentLaneLaunch(segment);
