@@ -56,6 +56,7 @@
 
 ## Communication and presentation
 - Follow the locale and tone configured in `~/.egoless-chamber/persona.toml` (default: concise, neutral third-person prose for formal/shared documents).
+- Use **Top-Down (Big Picture → Smaller Picture)** ordering for status updates, bug/incident reports, and checkpoints: lead with (1) overall impact/verdict and affected scope, then (2) grouped progress (`X/Y` done and what remains), then (3) root cause or key decision, and place file/line/log details last or on demand. Match abstraction level to the audience (owner: impact & decision; reviewer: contract & trade-offs; implementer: code & logs).
 - Use the configured `report_theme` (default: light `paper-theme`) for formal/shared reports and `pick-and-paste` forms.
 - Identify recommendations as recommendations and owner decisions as locked decisions.
 - Report lane scope and elapsed wall-clock time; assess outputs and proof against their contract.
@@ -101,14 +102,14 @@
 ## Risk tiers
 1. **Tier 1** covers reversible, isolated changes with clear checks. Run targeted verification and required repository checks. Invoke independent review when required by the repository or owner, or when the change is reclassified.
 2. **Tier 2** covers multiple components or nontrivial integration. Run the required integration suite once and use one scoped independent post-batch `pressuring` review of standards, spec, and applicable security concerns. Record separate PR and security verdicts.
-3. **Tier 3** covers security-sensitive changes, data integrity, irreversible behavior, or broad architectural impact. Review the proposed contract and recovery in a fresh context before locking it, then run the required integration suite and independent post-batch standards, spec, and security review. Plan independent system proof for the affected flow.
+3. **Tier 3** covers security-sensitive changes, data integrity, irreversible behavior, or broad architectural impact, including changes whose behavior depends on external infrastructure boundaries outside the repo (load balancer, TLS termination, ingress, API gateway, DNS, redirects, CDN) until a read-only runtime probe verifies live topology. Review the proposed contract and recovery in a fresh context before locking it, then run the required integration suite and independent post-batch standards, spec, and security review. Plan independent system proof for the affected flow.
 - Classify by the changed behavior, its consequences, and reversibility. Inspect the affected boundary before escalating uncertainty. Reclassify when consequential impact remains unclear. Honor required repository and owner gates at every tier.
 - Risk tiers govern verification. Model tiers govern reasoning cost. Managed Tier 4 refers to worktree isolation.
 
 ## Brief and workspace
 - Check each named path, type, limit, and claimed existing behavior against real code before writing the brief.
 - Lock acceptance criteria and evidence requirements before work begins; prohibit unrequested extras.
-- Give each implementation lane disjoint ownership, targeted tests, and any required build. Use `templates/lane-brief.md` for delegated lanes.
+- Give each implementation lane disjoint ownership, targeted tests, and any required build. Use `templates/lane-brief.md` for delegated lanes, tag each verified fact's evidence class (`code`, `git`, `runtime`, `doc`, or `UNVERIFIED`), and dispatch external lanes via `ego lane run <scope> --brief <file>` (or `ego route <scope> --json`).
 - Use managed worktrees when delegated writes need isolation. Follow `grounding` for managed Tier 4 lanes and keep skipped worktrees for inspection.
 - Do not use `git stash` to establish a baseline; inspect state without changing it.
 - Close stdin when launching non-interactive background workers where the harness requires it.

@@ -8,11 +8,11 @@
 - Baseline revision and worktree: <verified values>
 
 ## Verified facts
-| Claim: path, type, limit, or existing behavior | Code location and verification |
-| --- | --- |
-| <claim> | <path:line and observation> |
+| Claim: path, type, limit, or existing behavior | Evidence class (`code` / `git` / `runtime` / `doc` / `UNVERIFIED`) | Code location and verification |
+| --- | --- | --- |
+| <claim> | <code | git | runtime | doc | UNVERIFIED> | <path:line and observation> |
 
-Record prior art (functional and domain matches, platform feature, installed dependency) and the upstream seam that blocks each margin case.
+Code-only negative claims about callers, live traffic, or repo ownership must be tagged `UNVERIFIED` until backed by `runtime` evidence. Record prior art (functional and domain matches, platform feature, installed dependency) and the upstream seam that blocks each margin case.
 
 ## Locked acceptance criteria
 1. <observable criterion and spec source>

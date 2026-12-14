@@ -4,7 +4,7 @@ import { doctor } from './lib/doctor';
 import { sync } from './lib/sync';
 import { mcpSync } from './lib/mcp-sync';
 import { findItem, initWorkspace, newItem, scaffoldItem } from './lib/workspace';
-import { clearActiveItem, evaluateItemGate, setActiveItem, worktreeGitDir } from './lib/active-item';
+import { clearActiveItem, evaluateItemGate, listItemDecisions, setActiveItem, setItemStage, worktreeGitDir } from './lib/active-item';
 import { selectLedgerStorage, selectWorkspace } from './lib/workspace-resolver';
 import { syncMemory, listMemory, auditMemory } from './lib/memory';
 import { triageHtml, applyDecisions, promote } from './lib/triage';
@@ -14,6 +14,7 @@ import { setup } from './lib/setup';
 import { buildPlugin } from './lib/build-plugin';
 import { recordReviewSummary } from './lib/review-summary';
 import { closeLane, openLane } from './lib/lane';
+import { runLane } from './lib/lane-run';
 import { configureTracker, linkIssue, trackerStatus, checkJira, createJiraIssue, commentOnItem } from './lib/tracker';
 import {
   formatDoctor,
@@ -43,11 +44,11 @@ function option(name: string): string | undefined {
 }
 
 const SUBCOMMAND_HELP: Record<string, string> = {
-  item: 'Usage:\n  ego item new <type> <slug> [--repo <name>] [--root <path>]\n  ego item scaffold <slug> [--repo <name>] [--root <path>]\n  ego item activate <slug> [--repo <name>] [--root <path>]\n  ego item deactivate\n  ego item gate <slug> [--repo <name>] [--root <path>]\n  ego item review <slug> --summary-file <json> [--repo <name>] [--root <path>]',
+  item: 'Usage:\n  ego item new <type> <slug> [--repo <name>] [--root <path>]\n  ego item scaffold <slug> [--repo <name>] [--root <path>]\n  ego item activate <slug> [--repo <name>] [--root <path>]\n  ego item deactivate\n  ego item gate <slug> [--repo <name>] [--root <path>]\n  ego item stage <slug> <stage> [--mode <Step-Gate|Run-to-Merge-Gate>] [--ball <Owner|Agent>] [--note <text>] [--repo <name>] [--root <path>]\n  ego item decisions <slug> [--repo <name>] [--root <path>]\n  ego item review <slug> --summary-file <json> [--repo <name>] [--root <path>]',
   workspace: 'Usage:\n  ego workspace init [name] [--root <path>]\n  ego workspace use <name>\n  ego workspace clear\n  ego workspace storage <external|repo>',
   tracker: 'Usage:\n  ego tracker configure <local|jira> [--site <url>] [--project <key>] [--cloud-id <uuid>]\n  ego tracker link <slug> --issue <KEY>\n  ego tracker status|check <slug>\n  ego tracker create <slug> --title <text> --type-id <id> --details-file <path> [--apply]\n  ego tracker comment <slug> --note-file <path> [--apply]',
   memory: 'Usage:\n  ego memory sync [--dir <path>] [--apply]\n  ego memory list [--root <path>] [--scope <scope>] [--untriaged]\n  ego memory audit [--root <path>]\n  ego memory triage-html [--root <path>] [--out <path>] [--locale <en|th>]\n  ego memory promote <path> --topic <topic> [--root <path>] [--apply]\n  ego memory apply <decisions.json> [--root <path>] [--apply]',
-  lane: 'Usage:\n  ego lane open <branch> --worktree <path>\n  ego lane close <branch> --landed <commit>',
+  lane: 'Usage:\n  ego lane open <branch> --worktree <path>\n  ego lane close <branch> --landed <commit>\n  ego lane run <scope> --brief <file> [--cwd <dir>] [--dry-run] [--json] [--timeout <sec>]',
   setup: 'Usage: ego setup [--host <h>] [--available <list>] [--models <spec>] [--proof-env <env>] [--codebase-search skip|guide|install] [--global-instructions on|off] [--code-worker auto|<harness>] [--lane-auto-clean on|off] [--dry-run] [--json]',
   sync: 'Usage: ego sync [--target <harness>] [--skills auto|link|skip] [--apply] [--home <path>]',
   mcp: 'Usage: ego mcp sync [--home <path>] [--mcp-file <path>] [--profile <name>] [--target <harness>] [--apply]',
@@ -96,6 +97,30 @@ try {
     const landed = args[3] === '--landed' && args.length === 5 ? option('--landed') : undefined;
     if (!landed) throw new Error('Usage: ego lane close <branch> --landed <commit>.');
     console.log(formatStatusLine('ok', closeLane(process.cwd(), value, landed), prettyOut));
+  } else if (command === 'lane' && sub === 'run' && value && !value.startsWith('--')) {
+    const briefPath = option('--brief');
+    if (!briefPath) throw new Error('Usage: ego lane run <scope> --brief <file> [--cwd <dir>] [--dry-run] [--json] [--timeout <sec>].');
+    const timeoutRaw = option('--timeout');
+    const timeoutSec = timeoutRaw ? Number(timeoutRaw) : undefined;
+    if (timeoutRaw !== undefined && (!Number.isFinite(timeoutSec) || timeoutSec! <= 0)) {
+      throw new Error('--timeout must be a positive number of seconds.');
+    }
+    const result = runLane(value, {
+      briefPath,
+      cwd: option('--cwd'),
+      dryRun: args.includes('--dry-run'),
+      timeoutSec,
+      home: option('--home'),
+      configPath: option('--config'),
+    });
+    if (jsonRequested || result.dryRun) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      if (result.stdout) process.stdout.write(result.stdout);
+      if (result.stderr) process.stderr.write(result.stderr);
+      console.error(`Lane ${result.scope} (${result.harness} ${result.model}) exited ${result.exitCode} in ${result.elapsedSeconds}s.`);
+      if (result.exitCode !== 0) process.exitCode = result.exitCode;
+    }
   } else if (command === 'sync') {
     if (args.includes('--mcp-file') || args.includes('--profile')) {
       throw new Error('Use ego mcp sync for --mcp-file and --profile.');
@@ -137,6 +162,25 @@ try {
       throw new Error(`Item gate failed for ${item.name}:\n- ${gate.reasons.join('\n- ')}`);
     }
     console.log(formatStatusLine('ok', `Gate OK (${gate.riskTier}): ${item.name}`, prettyOut));
+  } else if (command === 'item' && sub === 'stage' && value && !value.startsWith('--') && slug && !slug.startsWith('--')) {
+    const item = findItem(value, workspace);
+    const state = setItemStage(item.dir, {
+      stage: slug,
+      runMode: option('--mode'),
+      ballInCourt: option('--ball'),
+      note: option('--note'),
+    });
+    console.log(
+      formatStatusLine(
+        'ok',
+        `Stage: ${state.stage} | Mode: ${state.runMode ?? 'unset'} | Ball: ${state.ballInCourt ?? 'unset'}`,
+        prettyOut
+      )
+    );
+  } else if (command === 'item' && sub === 'decisions' && value && !value.startsWith('--')) {
+    const item = findItem(value, workspace);
+    const decisions = listItemDecisions(item.dir);
+    console.log(decisions.length ? decisions.map(d => `- ${d}`).join('\n') : 'No locked decisions recorded in SPEC.md.');
   } else if (command === 'item' && (sub === 'activate' || sub === 'deactivate')) {
     const cwd = process.cwd();
     const gitDir = worktreeGitDir(cwd);

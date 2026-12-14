@@ -39,6 +39,12 @@ const VALUE_OPTIONS = new Set([
   '--locale',
   '--topic',
   '--env',
+  '--mode',
+  '--ball',
+  '--note',
+  '--brief',
+  '--cwd',
+  '--timeout',
 ]);
 
 /**
@@ -283,6 +289,8 @@ export function formatMainHelp(pretty: boolean): string {
         ['item new <type> <slug>', 'Create a new tracked item (feat|bug|improve|spike)'],
         ['item scaffold|activate|deactivate <slug>', 'Scaffold templates or bind active item'],
         ['item gate <slug>', 'Verify risk tier, TASKS.md, and active binding'],
+        ['item stage <slug> <stage>', 'Persist item stage, run mode, and TASKS.md heartbeat'],
+        ['item decisions <slug>', 'List locked decisions from SPEC.md'],
         ['item review <slug> --summary-file <json>', 'Record PR & Security review verdicts'],
       ],
     },
@@ -298,6 +306,7 @@ export function formatMainHelp(pretty: boolean): string {
       items: [
         ['ship-check <item> [--env <e>] [--dry-run]', 'Verify acceptance criteria and render report'],
         ['lane open|close <branch>', 'Manage isolated worktree lanes and cleanup'],
+        ['lane run <scope> --brief <file>', 'Validate brief, route, and execute a bounded lane'],
         ['build-plugin [--root <path>] [--check]', 'Build or verify the 4-harness plugin bundle'],
       ],
     },

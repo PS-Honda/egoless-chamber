@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { evaluateSafety, evaluateWard } from '../core/ward';
 import { findAuditDirs, inspectHygiene } from '../core/sweep';
-import { evaluateEvidence } from '../core/seal';
-import { workspacePointer } from '../core/bearing';
+import { evaluateEvidence, evaluateStopChecks } from '../core/seal';
+import { buildBearingContext, workspacePointer } from '../core/bearing';
+import { hasRecentRouteReceipt, recordRouteReceipt, setActiveItem, setItemStage, worktreeGitDir } from '../../cli/lib/active-item';
 
 const root = mkdtempSync(join(tmpdir(), 'ego-hooks-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -225,4 +226,139 @@ test('ward write_gate defaults to off, blocks/asks without gated active item, al
     if (prevHome === undefined) delete process.env.EGO_HOME;
     else process.env.EGO_HOME = prevHome;
   }
+});
+
+test('bearing resolves active item first, emits anchor/delivery, and adds POST-COMPACT on compact', () => {
+  const home = join(root, 'bearing-anchor-home');
+  const repoDir = join(root, 'bearing-anchor-repo');
+  const itemDir = join(home, 'workspaces', 'custom-ws', 'items', 'improve-anchor');
+  mkdirSync(itemDir, { recursive: true });
+  mkdirSync(repoDir, { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: repoDir });
+  spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'init'], { cwd: repoDir });
+
+  writeFileSync(join(home, 'persona.toml'), 'locale = "th"\nreport_theme = "paper-theme"\n[delivery]\npap_single_page = true\n');
+  writeFileSync(join(itemDir, 'SPEC.md'), '# improve-anchor\n\n## Risk tier\nTier 2\n');
+  writeFileSync(join(itemDir, 'TASKS.md'), '# Tasks\n');
+
+  const env: NodeJS.ProcessEnv = { ...process.env, EGO_HOME: home };
+  setActiveItem(worktreeGitDir(repoDir)!, itemDir, env);
+  setItemStage(itemDir, { stage: 'grounding', runMode: 'Run-to-Merge-Gate', ballInCourt: 'Agent' });
+
+  const normal = buildBearingContext({ cwd: repoDir, home, env, source: 'startup' });
+  expect(normal).toContain(join(home, '.egoless-chamber', 'workspaces', 'bearing-anchor-repo', 'STATUS.md'));
+  expect(normal).toContain('ACTIVE ITEM: improve-anchor | Tier: Tier 2 | Stage: grounding | Mode: Run-to-Merge-Gate | Ball: Agent');
+  expect(normal).toContain('DELIVERY: locale=th | theme=paper-theme | pap_single_page=true');
+  expect(normal).toContain('EGO RULES:');
+  expect(normal).toContain('Lead updates top-down');
+  expect(normal).not.toContain('POST-COMPACT:');
+
+  const compacted = buildBearingContext({ cwd: repoDir, home, env, source: 'compact' });
+  expect(compacted).toContain('POST-COMPACT:');
+});
+
+test('ward guards non-force protected branch pushes and allows read-only shell under write_gate', () => {
+  const home = join(root, 'ward-push-home');
+  const repoDir = join(root, 'ward-push-repo');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(repoDir, { recursive: true });
+  spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: repoDir });
+  spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'init'], { cwd: repoDir });
+
+  const env: NodeJS.ProcessEnv = { ...process.env, EGO_HOME: home };
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'git push origin feat/my-branch' }, cwd: repoDir }, env).decision).toBe('allow');
+
+  writeFileSync(join(home, 'persona.toml'), '[policy]\nwrite_gate = "block"\n');
+
+  for (const [cmd, expected] of [
+    ['git push origin main', 'ask'],
+    ['git push origin HEAD:develop', 'ask'],
+    ['git push', 'ask'],
+    ['git status && git diff --stat', 'allow'],
+    ['bun run cli/ego.ts route raw_research --json', 'allow'],
+    ['git apply x.patch', 'deny'],
+    ['echo hi > file.txt', 'deny'],
+  ] as const) {
+    expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: cmd }, cwd: repoDir }, env).decision).toBe(expected);
+  }
+
+  writeFileSync(join(home, 'persona.toml'), '[policy]\nprotected_branch_push = "block"\n');
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'git push origin release-1.0' }, cwd: repoDir }, env).decision).toBe('deny');
+});
+
+test('ward route_gate intercepts unrouted lane launches and Agent calls until routed or dispatched', () => {
+  const home = join(root, 'ward-route-home');
+  const repoDir = join(root, 'ward-route-repo');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(repoDir, { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: repoDir });
+  spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'init'], { cwd: repoDir });
+
+  const env: NodeJS.ProcessEnv = { ...process.env, EGO_HOME: home };
+
+  for (const cmd of [
+    'kiro-cli chat "inspect"',
+    'codex exec "review"',
+    'opencode run "check"',
+    'claude -p "plan"',
+    'agy run "check"',
+    'bash scripts/run-lane.sh',
+  ]) {
+    expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: cmd }, cwd: repoDir }, env).decision).toBe('ask');
+  }
+
+  expect(evaluateWard({ tool_name: 'Agent', tool_input: { model: 'opus' }, cwd: repoDir }, env).decision).toBe('ask');
+  expect(evaluateWard({ tool_name: 'Agent', tool_input: { model: 'sonnet' }, cwd: repoDir }, env).decision).toBe('ask');
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'bun run cli/ego.ts lane run raw_research --brief b.md' }, cwd: repoDir }, env).decision).toBe('allow');
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'codex exec "review"' }, cwd: repoDir }, { ...env, EGO_LANE_DISPATCH: '1' }).decision).toBe('allow');
+
+  recordRouteReceipt(repoDir, { scope: 'blind_review', harness: 'codex', fallbacks: ['opencode'], model: 'gpt-6-sol', at: new Date().toISOString() }, env);
+  expect(hasRecentRouteReceipt(repoDir, { harness: 'codex', env })).toBe(true);
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'codex exec "review"' }, cwd: repoDir }, env).decision).toBe('allow');
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'opencode run "check"' }, cwd: repoDir }, env).decision).toBe('allow');
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'kiro-cli chat "inspect"' }, cwd: repoDir }, env).decision).toBe('ask');
+  expect(evaluateWard({ tool_name: 'Agent', tool_input: { model: 'sonnet' }, cwd: repoDir }, env).decision).toBe('allow');
+  expect(evaluateWard({ tool_name: 'Agent', tool_input: { model: 'opus' }, cwd: repoDir }, env).decision).toBe('ask');
+
+  writeFileSync(join(home, 'persona.toml'), '[policy]\nroute_gate = "off"\n');
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'kiro-cli chat "inspect"' }, cwd: repoDir }, env).decision).toBe('allow');
+});
+
+test('seal enforces Ball-in-Court footer and fresh ship-check for Proven claims', () => {
+  const home = join(root, 'seal-checks-home');
+  const repoDir = join(root, 'seal-checks-repo');
+  const itemDir = join(home, 'workspaces', 'ws', 'items', 'feat-seal');
+  mkdirSync(itemDir, { recursive: true });
+  mkdirSync(repoDir, { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: repoDir });
+  spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'init'], { cwd: repoDir });
+  writeFileSync(join(itemDir, 'REPORT.md'), '- `bun test` PASS\n');
+
+  const env: NodeJS.ProcessEnv = { ...process.env, EGO_HOME: home };
+  setActiveItem(worktreeGitDir(repoDir)!, itemDir, env);
+
+  // Missing footer -> blocks
+  expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: 'All done.' }, { env })).toContain('Ball-in-Court footer');
+  // Stop hook active -> allows to avoid loop
+  expect(evaluateStopChecks({ cwd: repoDir, stop_hook_active: true, last_assistant_message: 'All done.' }, { env })).toBeNull();
+  // With footer -> allows
+  const validFooter = 'Summary.\n\nStage: verify -> done\nBall in court: Owner\nBlocker: None\nRemaining & ETA: 0m';
+  expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: validFooter }, { env })).toBeNull();
+
+  // Claiming Proven without DELIVERY-REPORT.md -> blocks
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `Status: PROVEN\n\n${validFooter}` }, { env })
+  ).toContain('ship-check');
+
+  // With FAILED DELIVERY-REPORT.md -> blocks
+  writeFileSync(join(itemDir, 'DELIVERY-REPORT.md'), '| AC-1 | FAILED | |\n');
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
+  ).toContain('ship-check');
+
+  // With passing DELIVERY-REPORT.md -> allows
+  writeFileSync(join(itemDir, 'DELIVERY-REPORT.md'), '| AC-1 | REAL-PROVEN | evidence/log.txt |\n');
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
+  ).toBeNull();
 });

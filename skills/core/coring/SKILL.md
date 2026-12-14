@@ -53,6 +53,7 @@ description: Reproduce a failure and establish its cause before applying and ver
 
 ## Communicate
 
+- Lead status and incident updates top-down: affected scope/impact first, fixed vs. remaining progress count second, one-line root cause third, and reproduction/fix details last.
 - Describe the symptom, root cause, and causal evidence.
 - Explain why the repair addresses that cause.
 - List meaningful checks and any remaining limitations.
