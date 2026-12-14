@@ -25,14 +25,16 @@ export function evaluateEvidence(path: string): string | null {
 
 function claimsProven(text: string): boolean {
   return /\b(?:REAL-PROVEN|LOCAL-CONTAINER-PROVEN|LOCAL-DEVICE-PROVEN)\b/i.test(text) ||
-    /(?:status|verdict|delivery)\s*:\s*\*{0,2}proven\b/i.test(text);
+    /(?<!\bnot\s+)\bPROVEN\b/i.test(text);
 }
 
 function hasFooter(message: string): boolean {
-  return /(?:^|\n)\s*(?:[-*]\s*)?\*{0,2}Stage\*{0,2}\s*:/i.test(message) &&
-    /(?:^|\n)\s*(?:[-*]\s*)?\*{0,2}Ball in court\*{0,2}\s*:/i.test(message) &&
-    /(?:^|\n)\s*(?:[-*]\s*)?\*{0,2}Blocker\*{0,2}\s*:/i.test(message) &&
-    /(?:^|\n)\s*(?:[-*]\s*)?\*{0,2}Remaining(?:\s*&\s*ETA)?\*{0,2}\s*:/i.test(message);
+  const tail = message.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(-4);
+  if (tail.length !== 4) return false;
+  return /^(?:[-*]\s*)?\*{0,2}Stage\*{0,2}\s*:\s*\S+/i.test(tail[0]) &&
+    /^(?:[-*]\s*)?\*{0,2}Ball in court\*{0,2}\s*:\s*\S+/i.test(tail[1]) &&
+    /^(?:[-*]\s*)?\*{0,2}Blocker\*{0,2}\s*:\s*\S+/i.test(tail[2]) &&
+    /^(?:[-*]\s*)?\*{0,2}Remaining(?:\s*&\s*ETA)?\*{0,2}\s*:\s*\S+/i.test(tail[3]);
 }
 
 /** Run Stop-hook checks: REPORT.md evidence, Ball-in-Court footer, and Proven ship-check freshness. */

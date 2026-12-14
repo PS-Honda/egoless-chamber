@@ -357,9 +357,10 @@ test('seal enforces Ball-in-Court footer and fresh ship-check for Proven claims'
   const env: NodeJS.ProcessEnv = { ...process.env, EGO_HOME: home };
   setActiveItem(worktreeGitDir(repoDir)!, itemDir, env);
 
-  // Missing footer, empty last_assistant_message, or incomplete 2-line footer -> blocks
+  // Missing footer, empty last_assistant_message, empty values, or incomplete 2-line footer -> blocks
   expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: '' }, { env })).toContain('Ball-in-Court footer');
   expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: 'All done.' }, { env })).toContain('Ball-in-Court footer');
+  expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: 'Stage:\nBall in court:\nBlocker:\nRemaining:' }, { env })).toContain('Ball-in-Court footer');
   expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: 'Stage: verify\nBall in court: Owner' }, { env })).toContain('Ball-in-Court footer');
   // Stop hook active -> allows to avoid loop
   expect(evaluateStopChecks({ cwd: repoDir, stop_hook_active: true, last_assistant_message: 'All done.' }, { env })).toBeNull();
@@ -367,9 +368,12 @@ test('seal enforces Ball-in-Court footer and fresh ship-check for Proven claims'
   const validFooter = 'Summary.\n\nStage: verify -> done\nBall in court: Owner\nBlocker: None\nRemaining & ETA: 0m';
   expect(evaluateStopChecks({ cwd: repoDir, last_assistant_message: validFooter }, { env })).toBeNull();
 
-  // Claiming Proven without DELIVERY-REPORT.md -> blocks
+  // Claiming Proven without DELIVERY-REPORT.md -> blocks (both labeled and plain PROVEN)
   expect(
     evaluateStopChecks({ cwd: repoDir, last_assistant_message: `Status: PROVEN\n\n${validFooter}` }, { env })
+  ).toContain('ship-check');
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `This is PROVEN.\n\n${validFooter}` }, { env })
   ).toContain('ship-check');
 
   // With empty or FAILED DELIVERY-REPORT.md -> blocks

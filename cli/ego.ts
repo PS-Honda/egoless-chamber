@@ -119,8 +119,8 @@ try {
       if (result.stdout) process.stdout.write(result.stdout);
       if (result.stderr) process.stderr.write(result.stderr);
       console.error(`Lane ${result.scope} (${result.harness} ${result.model}) exited ${result.exitCode} in ${result.elapsedSeconds}s.`);
-      if (result.exitCode !== 0) process.exitCode = result.exitCode;
     }
+    if (!result.dryRun && result.exitCode !== 0) process.exitCode = result.exitCode;
   } else if (command === 'sync') {
     if (args.includes('--mcp-file') || args.includes('--profile')) {
       throw new Error('Use ego mcp sync for --mcp-file and --profile.');
