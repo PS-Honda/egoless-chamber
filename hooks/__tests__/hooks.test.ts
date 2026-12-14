@@ -289,6 +289,9 @@ test('ward guards non-force protected branch pushes and allows read-only shell u
     ['git apply x.patch', 'deny'],
     ['git diff --output=target.patch', 'deny'],
     ['git -c diff.external=sh diff --ext-diff', 'deny'],
+    ['rg --pre=sh pattern', 'deny'],
+    ['rg --pre sh pattern', 'deny'],
+    ['ast-grep -r x -U foo', 'deny'],
     ['git remote add evil https://example.com/repo.git', 'deny'],
     ['git branch new-branch', 'deny'],
     ['git tag v1.0', 'deny'],
@@ -304,13 +307,15 @@ test('ward guards non-force protected branch pushes and allows read-only shell u
   writeFileSync(join(home, 'persona.toml'), '[policy]\nprotected_branch_push = "block"\n');
   expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'git push origin release-1.0' }, cwd: repoDir }, env).decision).toBe('deny');
 
-  // Feature branch tracking origin/main with push.default=upstream must still guard implicit `git push`
+  // Feature branch tracking origin/main: upstream mode guards, current mode allows
   writeFileSync(join(home, 'persona.toml'), '[policy]\nprotected_branch_push = "ask"\n');
   spawnSync('git', ['checkout', '-qb', 'feat/upstream-main'], { cwd: repoDir });
   spawnSync('git', ['config', 'push.default', 'upstream'], { cwd: repoDir });
   spawnSync('git', ['config', 'branch.feat/upstream-main.merge', 'refs/heads/main'], { cwd: repoDir });
   expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'git push' }, cwd: repoDir }, env).decision).toBe('ask');
   expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'git push origin' }, cwd: repoDir }, env).decision).toBe('ask');
+  spawnSync('git', ['config', 'push.default', 'current'], { cwd: repoDir });
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'git push origin' }, cwd: repoDir }, env).decision).toBe('allow');
 });
 
 test('ward route_gate intercepts unrouted lane launches and Agent calls until routed or dispatched', () => {

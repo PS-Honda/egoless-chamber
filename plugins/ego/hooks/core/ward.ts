@@ -239,6 +239,8 @@ export function isReadOnlyOrEgoShell(command: string): boolean {
     if (head === 'git' || head === 'git.exe') return isReadOnlyGitSegment(tokens);
     if (head === 'bun' && tokens[1] === 'test') return true;
     if (isReadOnlyEgoSegment(tokens)) return true;
+    if (head === 'rg' && tokens.some(t => t === '--pre' || t.startsWith('--pre='))) return false;
+    if (head === 'ast-grep' && tokens.some(t => ['-U', '--update-all', '-i', '--interactive', '-r', '--rewrite'].includes(t) || t.startsWith('--rewrite='))) return false;
     return READ_ONLY_COMMANDS.has(head);
   });
 }
@@ -308,14 +310,19 @@ export function evaluateProtectedBranchPush(input: Record<string, unknown>, env:
     const destinations = refspecs.map(refspec => refspec.replace(/^\+/, '').split(':').at(-1) ?? '').filter(Boolean);
     let hitsProtected = pushAll || destinations.some(dest => dest !== 'HEAD' && branchMatchesPattern(dest, patterns));
     if (!hitsProtected && (destinations.length === 0 || destinations.includes('HEAD'))) {
+      let effectivePushDefault = 'simple';
       if (destinations.length === 0) {
-        if (/push\.default\s*=\s*matching\b/i.test(match[0])) {
-          hitsProtected = true;
+        const inlinePushDefault = [...match[0].matchAll(/push\.default\s*=\s*([a-z]+)/gi)].at(-1)?.[1]?.toLowerCase();
+        if (inlinePushDefault) {
+          effectivePushDefault = inlinePushDefault;
         } else {
           const pushDefault = spawnSync('git', ['-C', cwd, 'config', '--get', 'push.default'], { encoding: 'utf8' });
-          if (pushDefault.status === 0 && pushDefault.stdout.trim() === 'matching') {
-            hitsProtected = true;
+          if (pushDefault.status === 0 && pushDefault.stdout.trim()) {
+            effectivePushDefault = pushDefault.stdout.trim().toLowerCase();
           }
+        }
+        if (effectivePushDefault === 'matching') {
+          hitsProtected = true;
         }
       }
       if (!hitsProtected) {
@@ -323,7 +330,7 @@ export function evaluateProtectedBranchPush(input: Record<string, unknown>, env:
         const headBranch = head.status === 0 ? head.stdout.trim() : '';
         if (headBranch) {
           hitsProtected = branchMatchesPattern(headBranch, patterns);
-          if (!hitsProtected && destinations.length === 0) {
+          if (!hitsProtected && destinations.length === 0 && (effectivePushDefault === 'upstream' || effectivePushDefault === 'tracking')) {
             const mergeRef = spawnSync('git', ['-C', cwd, 'config', '--get', `branch.${headBranch}.merge`], { encoding: 'utf8' });
             const upstreamBranch = mergeRef.status === 0 ? mergeRef.stdout.trim().replace(/^refs\/heads\//, '') : '';
             if (upstreamBranch && branchMatchesPattern(upstreamBranch, patterns)) {
