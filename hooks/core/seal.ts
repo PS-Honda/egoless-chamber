@@ -86,14 +86,18 @@ export function evaluateStopChecks(
     if (!existsSync(deliveryReport)) {
       return 'Claiming Proven requires a fresh passing ego ship-check <slug> (DELIVERY-REPORT.md missing, stale, or has FAILED/INCOMPLETE rows).';
     }
-    const proofReport = join(activeDir, 'proof-report.json');
-    if (existsSync(proofReport) && statSync(deliveryReport).mtimeMs < statSync(proofReport).mtimeMs) {
-      return 'Claiming Proven requires a fresh passing ego ship-check <slug> (DELIVERY-REPORT.md missing, stale, or has FAILED/INCOMPLETE rows).';
+    const deliveryMtime = statSync(deliveryReport).mtimeMs;
+    for (const dep of ['proof-report.json', 'SPEC.md']) {
+      const depPath = join(activeDir, dep);
+      if (existsSync(depPath) && deliveryMtime < statSync(depPath).mtimeMs) {
+        return 'Claiming Proven requires a fresh passing ego ship-check <slug> (DELIVERY-REPORT.md missing, stale, or has FAILED/INCOMPLETE rows).';
+      }
     }
     const tableRows = readFileSync(deliveryReport, 'utf8')
       .split(/\r?\n/)
       .filter(line => line.trimStart().startsWith('|'));
-    if (tableRows.some(row => /\b(?:FAILED|INCOMPLETE)\b/.test(row))) {
+    const hasProvenRow = tableRows.some(row => /\b(?:REAL-PROVEN|LOCAL-CONTAINER-PROVEN|LOCAL-DEVICE-PROVEN)\b/.test(row));
+    if (!hasProvenRow || tableRows.some(row => /\b(?:FAILED|INCOMPLETE)\b/.test(row))) {
       return 'Claiming Proven requires a fresh passing ego ship-check <slug> (DELIVERY-REPORT.md missing, stale, or has FAILED/INCOMPLETE rows).';
     }
   }

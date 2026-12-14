@@ -171,8 +171,11 @@ function isReadOnlyGitSegment(tokens: string[]): boolean {
   const sub = tokens[i]?.toLowerCase();
   if (!sub) return false;
   const rest = tokens.slice(i + 1);
-  if (['status', 'diff', 'log', 'show', 'rev-parse', 'ls-files', 'ls-tree', 'remote', 'check-ignore', 'merge-base'].includes(sub)) {
+  if (['status', 'diff', 'log', 'show', 'rev-parse', 'ls-files', 'ls-tree', 'check-ignore', 'merge-base'].includes(sub)) {
     return true;
+  }
+  if (sub === 'remote') {
+    return rest.length === 0 || rest[0] === '-v' || rest[0] === 'show' || rest[0] === 'get-url';
   }
   if (sub === 'branch') {
     const allowedFlags = new Set(['-a', '--all', '-r', '--remotes', '-v', '-vv', '--verbose', '--list', '--show-current', '--abbrev', '--no-abbrev', '-l']);
@@ -286,7 +289,7 @@ export function evaluateProtectedBranchPush(input: Record<string, unknown>, env:
       if (token.startsWith('-')) continue;
       positional.push(token);
     }
-    const pushAll = tokens.some(t => t === '--all' || t === '--mirror');
+    const pushAll = tokens.some(t => t === '--all' || t === '--mirror' || t === '--matching') || positional.slice(1).some(r => r === ':');
     const destinations = positional.slice(1).map(refspec => refspec.replace(/^\+/, '').split(':').at(-1) ?? '').filter(Boolean);
     let hitsProtected = pushAll || destinations.some(dest => branchMatchesPattern(dest, patterns));
     if (!hitsProtected && destinations.length === 0) {
@@ -305,16 +308,28 @@ export function evaluateProtectedBranchPush(input: Record<string, unknown>, env:
   return null;
 }
 
-function detectExternalLaneLaunch(command: string): { matched: boolean; harness?: string } {
-  if (/^\s*(?:bun\s+run\s+[^\s]*ego(?:\.ts)?|ego(?:\.exe)?)\s+(?:lane\s+run|route)\b/i.test(command)) {
+function detectSingleSegmentLaneLaunch(segment: string): { matched: boolean; harness?: string } {
+  if (/^\s*(?:bun\s+run\s+[^\s]*ego(?:\.ts)?|ego(?:\.exe)?)\s+(?:lane\s+run|route)\b/i.test(segment)) {
     return { matched: false };
   }
-  if (/\bkiro-cli(?:\.exe)?\s+chat\b/i.test(command)) return { matched: true, harness: 'kiro-cli' };
-  if (/\bcodex(?:\.exe)?\s+exec\b/i.test(command)) return { matched: true, harness: 'codex' };
-  if (/\bopencode(?:\.exe)?\s+run\b/i.test(command)) return { matched: true, harness: 'opencode' };
-  if (/\bclaude(?:\.exe)?\s+(?:-p|--print)\b/i.test(command)) return { matched: true, harness: 'claude' };
-  if (/\bagy(?:\.exe)?\s+(?:run|chat|exec)\b/i.test(command)) return { matched: true, harness: 'agy' };
-  if (/(?:^|[\s/\\])run-lanes?\.sh\b/i.test(command)) return { matched: true };
+  if (/\bkiro-cli(?:\.exe)?\s+chat\b/i.test(segment)) return { matched: true, harness: 'kiro-cli' };
+  if (/\bcodex(?:\.exe)?\s+exec\b/i.test(segment)) return { matched: true, harness: 'codex' };
+  if (/\bopencode(?:\.exe)?\s+run\b/i.test(segment)) return { matched: true, harness: 'opencode' };
+  if (/\bclaude(?:\.exe)?\s+(?:-p|--print)\b/i.test(segment)) return { matched: true, harness: 'claude' };
+  if (/\bagy(?:\.exe)?\s+(?:run|chat|exec)\b/i.test(segment)) return { matched: true, harness: 'agy' };
+  if (/(?:^|[\s/\\])run-lanes?\.sh\b/i.test(segment)) return { matched: true };
+  return { matched: false };
+}
+
+function detectExternalLaneLaunch(command: string): { matched: boolean; harness?: string } {
+  const segments = splitShellSegments(command);
+  if (!segments) {
+    return detectSingleSegmentLaneLaunch(command.replace(/^\s*(?:bun\s+run\s+[^\s]*ego(?:\.ts)?|ego(?:\.exe)?)\s+(?:lane\s+run|route)\b[^;&|]*/i, ''));
+  }
+  for (const segment of segments) {
+    const res = detectSingleSegmentLaneLaunch(segment);
+    if (res.matched) return res;
+  }
   return { matched: false };
 }
 

@@ -274,12 +274,16 @@ test('ward guards non-force protected branch pushes and allows read-only shell u
     ['git push origin main', 'ask'],
     ['git push origin HEAD:develop', 'ask'],
     ['git push origin --all', 'ask'],
+    ['git push origin --matching', 'ask'],
+    ['git push origin :', 'ask'],
     ['git push', 'ask'],
     ['git status && git diff --stat', 'allow'],
     ['git branch --show-current', 'allow'],
+    ['git remote -v', 'allow'],
     ['git tag -l', 'allow'],
     ['bun run cli/ego.ts route raw_research --json', 'allow'],
     ['git apply x.patch', 'deny'],
+    ['git remote add evil https://example.com/repo.git', 'deny'],
     ['git branch new-branch', 'deny'],
     ['git tag v1.0', 'deny'],
     ['bun run cli/ego.ts item stage feat-x grounding', 'deny'],
@@ -310,6 +314,7 @@ test('ward route_gate intercepts unrouted lane launches and Agent calls until ro
     'claude -p "plan"',
     'agy run "check"',
     'bash scripts/run-lane.sh',
+    'ego route bogus; codex exec "review"',
   ]) {
     expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: cmd }, cwd: repoDir }, env).decision).toBe('ask');
   }
@@ -358,7 +363,11 @@ test('seal enforces Ball-in-Court footer and fresh ship-check for Proven claims'
     evaluateStopChecks({ cwd: repoDir, last_assistant_message: `Status: PROVEN\n\n${validFooter}` }, { env })
   ).toContain('ship-check');
 
-  // With FAILED DELIVERY-REPORT.md -> blocks
+  // With empty or FAILED DELIVERY-REPORT.md -> blocks
+  writeFileSync(join(itemDir, 'DELIVERY-REPORT.md'), '');
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
+  ).toContain('ship-check');
   writeFileSync(join(itemDir, 'DELIVERY-REPORT.md'), '| AC-1 | FAILED | |\n');
   expect(
     evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
