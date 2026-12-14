@@ -8,6 +8,7 @@ import { findAuditDirs, inspectHygiene } from '../core/sweep';
 import { evaluateEvidence, evaluateStopChecks } from '../core/seal';
 import { buildBearingContext, workspacePointer } from '../core/bearing';
 import { hasRecentRouteReceipt, recordRouteReceipt, setActiveItem, setItemStage, worktreeGitDir } from '../../cli/lib/active-item';
+import { shipCheck } from '../../cli/lib/ship-check';
 
 const root = mkdtempSync(join(tmpdir(), 'ego-hooks-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -349,7 +350,7 @@ test('ward route_gate intercepts unrouted lane launches and Agent calls until ro
 test('seal enforces Ball-in-Court footer and fresh ship-check for Proven claims', () => {
   const home = join(root, 'seal-checks-home');
   const repoDir = join(root, 'seal-checks-repo');
-  const itemDir = join(home, 'workspaces', 'ws', 'items', 'feat-seal');
+  const itemDir = join(home, 'workspaces', 'seal-checks-repo', 'items', 'feat-seal');
   mkdirSync(itemDir, { recursive: true });
   mkdirSync(repoDir, { recursive: true });
   spawnSync('git', ['init', '-q'], { cwd: repoDir });
@@ -388,13 +389,7 @@ test('seal enforces Ball-in-Court footer and fresh ship-check for Proven claims'
     evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
   ).toContain('ship-check');
 
-  // Forged DELIVERY-REPORT.md without SPEC.md, proof-report.json, and cited evidence -> blocks
-  writeFileSync(join(itemDir, 'DELIVERY-REPORT.md'), '| AC-1 | REAL-PROVEN | evidence/log.txt |\n');
-  expect(
-    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
-  ).toContain('ship-check');
-
-  // Valid SPEC.md + proof-report.json + evidence file + fresh DELIVERY-REPORT.md -> allows
+  // Forged DELIVERY-REPORT.md (missing revision, checks, and real ship-check output) -> blocks
   mkdirSync(join(itemDir, 'evidence'), { recursive: true });
   writeFileSync(join(itemDir, 'evidence', 'log.txt'), 'ok\n');
   writeFileSync(join(itemDir, 'SPEC.md'), '# feat-seal\n\n## Acceptance criteria\n- AC-1: Verify seal\n- AC-2: Verify proof\n');
@@ -402,24 +397,50 @@ test('seal enforces Ball-in-Court footer and fresh ship-check for Proven claims'
     join(itemDir, 'proof-report.json'),
     JSON.stringify({
       acceptanceCriteria: [
-        { id: 'AC-1', classification: 'REAL-PROVEN', evidence: 'evidence/log.txt' },
-        { id: 'AC-2', classification: 'TEST-ONLY (blocked by external credentials)', evidence: ['evidence/log.txt'] },
+        { id: 'AC-1', title: 'Verify seal', classification: 'REAL-PROVEN', evidence: ['evidence/log.txt'] },
+        { id: 'AC-2', title: 'Verify proof', classification: 'TEST-ONLY (blocked by external credentials)', evidence: ['evidence/log.txt'] },
       ],
     })
   );
-  // Missing AC-2 in DELIVERY-REPORT.md -> still blocks
-  writeFileSync(join(itemDir, 'DELIVERY-REPORT.md'), '| AC-1 | REAL-PROVEN | [log](./evidence/log.txt) |\n');
+  writeFileSync(join(itemDir, 'DELIVERY-REPORT.md'), '| AC-1 | REAL-PROVEN | evidence/log.txt |\n');
   expect(
     evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
   ).toContain('ship-check');
 
-  // All locked ACs present and DELIVERY-REPORT.md newer than inputs -> allows
+  // Complete proof-report.json with revision + passing checks + real shipCheck() output -> allows
   writeFileSync(
-    join(itemDir, 'DELIVERY-REPORT.md'),
-    '| Criterion | Classification | Evidence |\n| --- | --- | --- |\n| AC-1: Verify seal | REAL-PROVEN | [log](./evidence/log.txt) |\n| AC-2: Verify proof | TEST-ONLY (blocked by external credentials) | [log](./evidence/log.txt) |\n'
+    join(itemDir, 'proof-report.json'),
+    JSON.stringify({
+      revision: 'abc1234',
+      acceptanceCriteria: [
+        {
+          id: 'AC-1',
+          title: 'Verify seal',
+          classification: 'REAL-PROVEN',
+          evidence: ['evidence/log.txt'],
+          checks: [{ title: 'Verify seal', result: 'PASS', evidence: ['evidence/log.txt'] }],
+        },
+        {
+          id: 'AC-2',
+          title: 'Verify proof',
+          classification: 'TEST-ONLY (blocked by external credentials)',
+          evidence: ['evidence/log.txt'],
+        },
+      ],
+    })
   );
+  shipCheck('feat-seal', { repo: 'seal-checks-repo', root: join(home, 'workspaces'), env: 'staging', locale: 'en' });
   expect(
     evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
+  ).toBeNull();
+
+  // Downgraded local-container ship-check blocks claiming REAL-PROVEN, allows LOCAL-CONTAINER-PROVEN
+  shipCheck('feat-seal', { repo: 'seal-checks-repo', root: join(home, 'workspaces'), env: 'local-container', locale: 'en' });
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
+  ).toContain('ship-check');
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `LOCAL-CONTAINER-PROVEN\n\n${validFooter}` }, { env })
   ).toBeNull();
 
   // Deleting cited evidence invalidates PROVEN claim -> blocks

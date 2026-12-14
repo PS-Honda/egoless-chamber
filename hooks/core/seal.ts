@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep, win32 } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { activeItemDir, activeReport } from '../../cli/lib/active-item';
 import { loadPersona } from '../../cli/lib/persona';
 import { deliveryEvidenceLines } from '../../cli/lib/report-markdown';
+import { evaluateShipCheckDir } from '../../cli/lib/ship-check-core';
 
 export function evaluateEvidence(path: string): string | null {
   const report = existsSync(path) && statSync(path).isDirectory() ? join(path, 'REPORT.md') : path;
@@ -37,56 +38,7 @@ function hasFooter(message: string): boolean {
     /^(?:[-*]\s*)?\*{0,2}Remaining(?:\s*&\s*ETA)?\*{0,2}\s*:\s*\S+/i.test(tail[3]);
 }
 
-function extractEvidencePaths(entry: Record<string, unknown>): string[] {
-  const paths: string[] = [];
-  for (const key of ['evidence', 'evidencePath', 'artifact', 'artifacts']) {
-    const val = entry[key];
-    if (typeof val === 'string' && val.trim()) {
-      paths.push(val.trim());
-    } else if (Array.isArray(val)) {
-      for (const item of val) {
-        if (typeof item === 'string' && item.trim()) {
-          paths.push(item.trim());
-        } else if (item && typeof item === 'object' && typeof (item as Record<string, unknown>).path === 'string') {
-          const p = ((item as Record<string, unknown>).path as string).trim();
-          if (p) paths.push(p);
-        }
-      }
-    }
-  }
-  return paths;
-}
-
-function extractLockedSpecCriteria(specText: string): { ids: string[]; count: number } {
-  const sectionMatch = specText.match(/^##\s+Acceptance criteria\b[^\r\n]*\r?\n([\s\S]*?)(?=^##\s|(?![\s\S]))/im);
-  const block = sectionMatch ? sectionMatch[1] : specText;
-  const lines = block.split(/\r?\n/).filter(l => /^(?:[-*]|\d+[.)]|###)\s+/.test(l.trim()));
-  const ids: string[] = [];
-  for (const line of lines) {
-    const idMatch = line.match(/\b(AC-\d+)\b/i);
-    if (idMatch) ids.push(idMatch[1].toUpperCase());
-  }
-  return { ids, count: Math.max(lines.length, ids.length) };
-}
-
-function verifyEvidenceFile(activeDir: string, relPath: string, deliveryMtime: number): boolean {
-  const trimmed = relPath.trim();
-  if (!trimmed || isAbsolute(trimmed) || win32.parse(trimmed).root) return false;
-  const candidate = resolve(activeDir, trimmed);
-  try {
-    if (!existsSync(candidate)) return false;
-    const baseReal = realpathSync(activeDir);
-    const candReal = realpathSync(candidate);
-    const inside = relative(baseReal, candReal);
-    if (inside === '..' || inside.startsWith('..' + sep) || isAbsolute(inside)) return false;
-    const st = statSync(candReal);
-    return st.isFile() && st.size > 0 && st.mtimeMs <= deliveryMtime;
-  } catch {
-    return false;
-  }
-}
-
-function verifyFreshShipCheck(activeDir: string): string | null {
+function verifyFreshShipCheck(activeDir: string, claimText: string): string | null {
   const failMsg = 'Claiming Proven requires a fresh passing ego ship-check <slug> (DELIVERY-REPORT.md, proof-report.json, SPEC.md, or cited evidence is missing, stale, or has FAILED/INCOMPLETE rows).';
   const deliveryReport = join(activeDir, 'DELIVERY-REPORT.md');
   const proofReport = join(activeDir, 'proof-report.json');
@@ -94,53 +46,57 @@ function verifyFreshShipCheck(activeDir: string): string | null {
   if (!existsSync(deliveryReport) || !existsSync(proofReport) || !existsSync(specFile)) return failMsg;
 
   const deliveryMtime = statSync(deliveryReport).mtimeMs;
-  if (deliveryMtime < statSync(proofReport).mtimeMs || deliveryMtime < statSync(specFile).mtimeMs) {
-    return failMsg;
+  for (const dep of [proofReport, specFile, join(activeDir, 'proof.config.json')]) {
+    if (existsSync(dep) && deliveryMtime < statSync(dep).mtimeMs) {
+      return failMsg;
+    }
   }
 
-  let proofData: Record<string, unknown>;
+  const deliveryText = readFileSync(deliveryReport, 'utf8').replace(/\r\n/g, '\n');
+  if (/\*\*(?:FAILED|INCOMPLETE)\*\*/.test(deliveryText)) return failMsg;
+
+  const envMatch = deliveryText.match(/^(?:Environment|สภาพแวดล้อม):\s*([^\s·]+)/m);
+  const rawEnv = envMatch?.[1]?.trim();
+  const env = rawEnv && !['unspecified', 'ไม่ระบุ'].includes(rawEnv) ? rawEnv : undefined;
+
+  let rows: ReturnType<typeof evaluateShipCheckDir>['rows'];
+  let revision: string | undefined;
   try {
-    const parsed = JSON.parse(readFileSync(proofReport, 'utf8'));
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return failMsg;
-    proofData = parsed as Record<string, unknown>;
+    ({ rows, revision } = evaluateShipCheckDir(activeDir, dirname(dirname(activeDir)), { env }));
   } catch {
     return failMsg;
   }
 
-  const criteriaRaw = Array.isArray(proofData.acceptanceCriteria)
-    ? proofData.acceptanceCriteria
-    : Array.isArray(proofData.acs)
-      ? proofData.acs
-      : [];
-  const criteria = criteriaRaw.filter((c): c is Record<string, unknown> => Boolean(c) && typeof c === 'object' && !Array.isArray(c));
-  if (criteria.length === 0) return failMsg;
-
-  for (const row of criteria) {
-    const cls = typeof row.classification === 'string' ? row.classification : '';
-    if (/\b(?:FAILED|INCOMPLETE)\b/i.test(cls)) return failMsg;
-    const evPaths = extractEvidencePaths(row);
-    if (evPaths.length === 0) return failMsg;
-    if (evPaths.some(p => !verifyEvidenceFile(activeDir, p, deliveryMtime))) return failMsg;
+  const explicitMatches = [...claimText.matchAll(/\b(REAL-PROVEN|LOCAL-CONTAINER-PROVEN|LOCAL-DEVICE-PROVEN)\b/gi)]
+    .map(m => m[1].toUpperCase());
+  const provenClasses = new Set(
+    rows
+      .filter(row =>
+        row.classification === 'REAL-PROVEN' ||
+        row.classification === 'LOCAL-CONTAINER-PROVEN' ||
+        row.classification === 'LOCAL-DEVICE-PROVEN'
+      )
+      .map(row => row.classification)
+  );
+  if (provenClasses.size === 0 || rows.some(row => row.classification === 'FAILED' || row.classification === 'INCOMPLETE')) {
+    return failMsg;
+  }
+  if (explicitMatches.some(cls => !provenClasses.has(cls as (typeof rows)[number]['classification']))) {
+    return failMsg;
+  }
+  if (revision && !deliveryText.includes(revision)) {
+    return failMsg;
   }
 
-  const spec = extractLockedSpecCriteria(readFileSync(specFile, 'utf8'));
-  const tableRows = readFileSync(deliveryReport, 'utf8')
-    .split(/\r?\n/)
-    .filter(line => line.trimStart().startsWith('|'));
-  const dataRows = tableRows.filter(row => {
-    const trimmed = row.trim();
-    return !/^\|\s*[-:|\s]+\|$/.test(trimmed) && !/^\|\s*Criterion\s*\|/i.test(trimmed);
-  });
-  const hasProvenRow = dataRows.some(row => /\b(?:REAL-PROVEN|LOCAL-CONTAINER-PROVEN|LOCAL-DEVICE-PROVEN)\b/.test(row));
-  if (!hasProvenRow || dataRows.some(row => /\b(?:FAILED|INCOMPLETE)\b/.test(row))) return failMsg;
-  if (spec.count > 0 && dataRows.length < spec.count) return failMsg;
-  for (const id of spec.ids) {
-    if (!dataRows.some(row => new RegExp(`\\b${id}\\b`, 'i').test(row))) return failMsg;
-  }
-  for (const row of dataRows) {
-    for (const match of row.matchAll(/\]\(\.\/([^)]+)\)/g)) {
-      const decoded = decodeURIComponent(match[1]);
-      if (!verifyEvidenceFile(activeDir, decoded, deliveryMtime)) return failMsg;
+  for (const row of rows) {
+    if (!deliveryText.includes(`## ${row.title}\n\n**${row.classification}**`)) {
+      return failMsg;
+    }
+    for (const rel of row.evidence) {
+      const full = resolve(activeDir, rel);
+      if (!existsSync(full) || statSync(full).mtimeMs > deliveryMtime) {
+        return failMsg;
+      }
     }
   }
   return null;
@@ -190,12 +146,14 @@ export function evaluateStopChecks(
   }
 
   const resolvedReport = report && existsSync(report) && statSync(report).isDirectory() ? join(report, 'REPORT.md') : report;
-  const reportClaimsProven = resolvedReport && existsSync(resolvedReport)
-    ? deliveryEvidenceLines(readFileSync(resolvedReport, 'utf8')).some(claimsProven)
-    : false;
+  const reportProvenLines = resolvedReport && existsSync(resolvedReport)
+    ? deliveryEvidenceLines(readFileSync(resolvedReport, 'utf8')).filter(claimsProven)
+    : [];
+  const messageClaimsProven = lastMessage.trim().length > 0 && claimsProven(lastMessage);
 
-  if (reportClaimsProven || (lastMessage.trim().length > 0 && claimsProven(lastMessage))) {
-    const shipCheckError = verifyFreshShipCheck(activeDir);
+  if (reportProvenLines.length > 0 || messageClaimsProven) {
+    const claimText = [lastMessage, ...reportProvenLines].filter(Boolean).join('\n');
+    const shipCheckError = verifyFreshShipCheck(activeDir, claimText);
     if (shipCheckError) return shipCheckError;
   }
 

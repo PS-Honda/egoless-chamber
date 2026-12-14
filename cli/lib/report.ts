@@ -1,27 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRoot } from './persona';
+import type { Classification, EvidenceArtifact, EvidenceRow, VerificationSource } from './ship-check-core';
 
-export type Classification =
-  | 'REAL-PROVEN'
-  | 'LOCAL-CONTAINER-PROVEN'
-  | 'LOCAL-DEVICE-PROVEN'
-  | 'TEST-ONLY (blocked by external credentials)'
-  | 'FAILED'
-  | 'INCOMPLETE';
-
-export type VerificationSource = 'self-declared' | 'cli-executed';
-
-export type EvidenceArtifact = { path: string; href: string; openInBrowser: boolean } | { path: string; problem: string };
-
-export type EvidenceRow = {
-  title: string;
-  classification: Classification;
-  evidence: string[];
-  artifacts: EvidenceArtifact[];
-  reason: string;
-  verificationSource: VerificationSource;
-};
+export type { Classification, EvidenceArtifact, EvidenceRow, VerificationSource };
 
 export type ReportMeta = {
   item: string;
