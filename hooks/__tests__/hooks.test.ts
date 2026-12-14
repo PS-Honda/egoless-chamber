@@ -303,6 +303,14 @@ test('ward guards non-force protected branch pushes and allows read-only shell u
 
   writeFileSync(join(home, 'persona.toml'), '[policy]\nprotected_branch_push = "block"\n');
   expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'git push origin release-1.0' }, cwd: repoDir }, env).decision).toBe('deny');
+
+  // Feature branch tracking origin/main with push.default=upstream must still guard implicit `git push`
+  writeFileSync(join(home, 'persona.toml'), '[policy]\nprotected_branch_push = "ask"\n');
+  spawnSync('git', ['checkout', '-qb', 'feat/upstream-main'], { cwd: repoDir });
+  spawnSync('git', ['config', 'push.default', 'upstream'], { cwd: repoDir });
+  spawnSync('git', ['config', 'branch.feat/upstream-main.merge', 'refs/heads/main'], { cwd: repoDir });
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'git push' }, cwd: repoDir }, env).decision).toBe('ask');
+  expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'git push origin' }, cwd: repoDir }, env).decision).toBe('ask');
 });
 
 test('ward route_gate intercepts unrouted lane launches and Agent calls until routed or dispatched', () => {

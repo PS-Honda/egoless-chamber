@@ -320,8 +320,16 @@ export function evaluateProtectedBranchPush(input: Record<string, unknown>, env:
       }
       if (!hitsProtected) {
         const head = spawnSync('git', ['-C', cwd, 'symbolic-ref', '--quiet', '--short', 'HEAD'], { encoding: 'utf8' });
-        if (head.status === 0 && head.stdout.trim()) {
-          hitsProtected = branchMatchesPattern(head.stdout.trim(), patterns);
+        const headBranch = head.status === 0 ? head.stdout.trim() : '';
+        if (headBranch) {
+          hitsProtected = branchMatchesPattern(headBranch, patterns);
+          if (!hitsProtected && destinations.length === 0) {
+            const mergeRef = spawnSync('git', ['-C', cwd, 'config', '--get', `branch.${headBranch}.merge`], { encoding: 'utf8' });
+            const upstreamBranch = mergeRef.status === 0 ? mergeRef.stdout.trim().replace(/^refs\/heads\//, '') : '';
+            if (upstreamBranch && branchMatchesPattern(upstreamBranch, patterns)) {
+              hitsProtected = true;
+            }
+          }
         }
       }
     }
