@@ -73,6 +73,7 @@ export function evaluateStopChecks(
     return 'Invalid footer_gate in [policy]. Expected on or off.';
   }
 
+  // Claude Code Stop payloads include last_assistant_message; legacy/CLI callers without it still run REPORT.md + Proven checks.
   const hasLastMessageField = 'last_assistant_message' in input;
   const lastMessage = typeof input.last_assistant_message === 'string' ? input.last_assistant_message : '';
   if (footerGate === 'on' && hasLastMessageField && !hasFooter(lastMessage)) {
