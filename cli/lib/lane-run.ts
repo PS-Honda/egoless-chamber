@@ -66,15 +66,16 @@ export function validateLaneBrief(text: string): LaneBriefValidation {
     for (const row of verifiedFacts.split(/\r?\n/)) {
       if (!negativeClaimRe.test(row)) continue;
       const trimmed = row.trim();
+      const snippet = trimmed.length > 80 ? trimmed.slice(0, 77) + '...' : trimmed;
       if (trimmed.startsWith('|')) {
         const cells = trimmed.split('|').slice(1, -1).map(c => c.trim());
         const evidenceClass = cells[1] ?? '';
         if (!/^(?:`?(?:runtime|UNVERIFIED)`?)$/i.test(evidenceClass)) {
-          errors.push('Code-only negative claim in Verified facts must include runtime evidence or be tagged UNVERIFIED.');
+          errors.push(`Code-only negative claim in Verified facts must include runtime evidence or be tagged UNVERIFIED: "${snippet}".`);
           break;
         }
       } else if (!/\bUNVERIFIED\b/i.test(trimmed) && !/\[\s*runtime\s*\]|\bevidence\s*:\s*runtime\b/i.test(trimmed)) {
-        errors.push('Code-only negative claim in Verified facts must include runtime evidence or be tagged UNVERIFIED.');
+        errors.push(`Code-only negative claim in Verified facts must include runtime evidence or be tagged UNVERIFIED: "${snippet}".`);
         break;
       }
     }

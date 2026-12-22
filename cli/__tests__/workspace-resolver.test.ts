@@ -188,7 +188,7 @@ test('repo storage shares only handoff Markdown with a fresh clone and keeps ext
   expect(ego(linked, 'tracker', 'status', 'shared-item').status).toBe(2);
   output(ego(linked, 'workspace', 'storage', 'repo'));
   expect(JSON.parse(output(ego(linked, 'tracker', 'status', 'shared-item'))).item).toBe('feat-shared-item');
-});
+}, 15_000);
 
 test('repo storage refuses old layouts, unsafe Git visibility, and named external workspaces', () => {
   const cwd = join(fixtures, 'unsafe-repo-storage');

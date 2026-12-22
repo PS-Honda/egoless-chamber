@@ -10,6 +10,9 @@ import { syncMemory } from '../lib/memory';
 import { spawnSync } from 'node:child_process';
 
 const root = mkdtempSync(join(tmpdir(), 'ego-cli-'));
+const isolatedHome = join(root, 'isolated-ego-home');
+mkdirSync(isolatedHome, { recursive: true });
+const isolatedEnv: NodeJS.ProcessEnv = { ...process.env, EGO_HOME: isolatedHome };
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 test('default workspace root is portable under homedir .egoless-chamber', () => {
@@ -184,7 +187,7 @@ test('ship-check downgrades stub, local env, out-of-item paths, and copies paper
     })
   );
 
-  const rows = shipCheck('proof', { repo: 'repo', root, env: 'local' });
+  const rows = shipCheck('proof', { repo: 'repo', root, env: 'local', envVars: isolatedEnv });
   expect(rows.map(row => row.classification)).toEqual([
     'LOCAL-CONTAINER-PROVEN',
     'LOCAL-CONTAINER-PROVEN',
@@ -203,10 +206,16 @@ test('ship-check downgrades stub, local env, out-of-item paths, and copies paper
   expect(html).toContain('href="EVIDENCE.html"');
   expect(existsSync(join(item, 'paper-theme.css'))).toBe(true);
 
-  const deviceRows = shipCheck('proof', { repo: 'repo', root, env: 'local-device' });
+  const deviceRows = shipCheck('proof', { repo: 'repo', root, env: 'local-device', envVars: isolatedEnv });
   expect(deviceRows[1].classification).toBe('LOCAL-DEVICE-PROVEN');
-  const customRows = shipCheck('proof', { repo: 'repo', root, env: 'custom', dryRun: true });
+  const customRows = shipCheck('proof', { repo: 'repo', root, env: 'custom', dryRun: true, envVars: isolatedEnv });
   expect(customRows[1].classification).toBe('REAL-PROVEN');
+
+  const thaiHome = join(root, 'thai-ego-home');
+  mkdirSync(thaiHome, { recursive: true });
+  writeFileSync(join(thaiHome, 'persona.toml'), 'locale = "th"\n');
+  shipCheck('proof', { repo: 'repo', root, env: 'local', envVars: { ...process.env, EGO_HOME: thaiHome } });
+  expect(readFileSync(join(item, 'DELIVERY-REPORT.html'), 'utf8')).toContain('<html lang="th">');
 });
 
 test('Thai evidence view links only validated files and preserves proof text safely', () => {
@@ -291,7 +300,7 @@ test('ship-check enforces locked criteria, explicit real provenance and CLI stat
   const run = (...args: string[]) => spawnSync(process.execPath, [
     'run', join(import.meta.dir, '..', 'ego.ts'), 'ship-check', 'locked-proof',
     '--repo', 'repo', '--root', root, '--env', 'staging', ...args,
-  ], { encoding: 'utf8' });
+  ], { encoding: 'utf8', env: isolatedEnv });
   expect(run('--dry-run').status).toBe(0);
   expect(existsSync(join(item, 'DELIVERY-REPORT.md'))).toBe(false);
   const failed = run();
@@ -331,14 +340,14 @@ test('ship-check rejects missing specifications and inconsistent proof metadata'
       ] }],
     }));
   }
-  const check = (env?: string) => shipCheck('validated-proof', { repo, root, env, dryRun: true })[0];
+  const check = (env?: string) => shipCheck('validated-proof', { repo, root, env, dryRun: true, envVars: isolatedEnv })[0];
   rmSync(spec);
   report('recorded-build', 'REAL-PROVEN');
   expect(check('staging')).toMatchObject({ classification: 'INCOMPLETE', reason: expect.stringContaining('SPEC.md is required') });
   const cli = spawnSync(process.execPath, [
     'run', join(import.meta.dir, '..', 'ego.ts'), 'ship-check', 'validated-proof',
     '--repo', repo, '--root', root, '--env', 'staging',
-  ], { encoding: 'utf8' });
+  ], { encoding: 'utf8', env: isolatedEnv });
   expect(cli.status).toBe(1);
   writeFileSync(spec, '## Acceptance criteria\n- AC-1: Shows the total.\n');
   report('recorded-build', 'LOCAL-DEVICE-PROVEN');
@@ -397,14 +406,14 @@ test('ship-check counts a compound criterion only when all locked checks have pa
       ],
     }));
   }
-  const check = () => shipCheck('compound-proof', { repo: 'repo', root, env: 'local-device', dryRun: true });
+  const check = () => shipCheck('compound-proof', { repo: 'repo', root, env: 'local-device', dryRun: true, envVars: isolatedEnv });
   writeReport();
   expect(check()[0]).toMatchObject({ classification: 'INCOMPLETE', evidence });
   writeReport([scout]);
   expect(check()[0]).toMatchObject({
     classification: 'INCOMPLETE', reason: expect.stringContaining('Queue preparation runs through the scheduler'),
   });
-  shipCheck('compound-proof', { repo: 'repo', root, env: 'local-device' });
+  shipCheck('compound-proof', { repo: 'repo', root, env: 'local-device', envVars: isolatedEnv });
   expect(readFileSync(join(item, 'DELIVERY-REPORT.html'), 'utf8')).toContain('<strong>1</strong><span>Proof claims</span>');
   writeReport([scout, queue, { ...sweep, result: 'BLOCKED' }]);
   expect(check()[0]).toMatchObject({ classification: 'INCOMPLETE', reason: expect.stringContaining('did not pass') });
@@ -467,6 +476,7 @@ test('item gate enforces risk tier, TASKS.md, active binding, and Tier 3 pre-loc
     spawnSync(process.execPath, [join(import.meta.dir, '..', 'ego.ts'), ...args, '--repo', 'gate-repo', '--root', ledger], {
       cwd: repoDir,
       encoding: 'utf8',
+      env: isolatedEnv,
     });
 
   // Not active and blank Risk tier
@@ -550,6 +560,7 @@ test('item stage updates state.json and TASKS.md heartbeat, and item decisions l
   const runCli = (...args: string[]) =>
     spawnSync(process.execPath, ['run', join(import.meta.dir, '..', 'ego.ts'), ...args, '--repo', 'repo', '--root', root], {
       encoding: 'utf8',
+      env: isolatedEnv,
     });
 
   const stageRes = runCli('item', 'stage', 'stage-decisions', 'grounding', '--mode', 'Run-to-Merge-Gate', '--ball', 'Agent');

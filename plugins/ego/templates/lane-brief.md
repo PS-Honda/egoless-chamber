@@ -22,7 +22,8 @@ Code-only negative claims about callers, live traffic, or repo ownership must be
 - Implement only the owned scope; do not add unrequested features or refactors.
 - Tests derive their expected results from the locked criteria, not the implementation.
 - Targeted fail-to-pass check: <command and baseline method, or reason unavailable>
-- Targeted tests and build: <commands>
+- Targeted tests and build: <single-step, fast, deterministic commands — no manual login/service start; isolate from host config>
+- Static & property checks (when applicable): <commands or N/A>
 - Test normal flow, reachable branches, and seam blockers; skip pass-through wiring; collapse three or more cases with the same arrange-act-assert shape into a data-driven test.
 - If a smaller, reused, or upstream-blocker path exists, send an alternative proposal to the lead instead of changing locked scope.
 - Worktree safety: inspect baseline without stash; remove any symlinks/junctions safely before `git worktree remove --force`.

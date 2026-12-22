@@ -9,7 +9,7 @@ export { classify };
 
 export function shipCheck(
   slug: string,
-  options: WorkspaceOptions & { env?: string; locale?: string; dryRun?: boolean } = {}
+  options: WorkspaceOptions & { env?: string; locale?: string; dryRun?: boolean; home?: string; envVars?: NodeJS.ProcessEnv } = {}
 ): EvidenceRow[] {
   if (options.env && !['local', 'local-container', 'local-device', 'staging', 'real', 'custom'].includes(options.env)) {
     throw new Error('Environment must be local, local-container, local-device, staging, real, or custom.');
@@ -23,7 +23,7 @@ export function shipCheck(
       env: options.env ?? 'unspecified',
       verificationSource: 'self-declared',
       revision,
-      locale: options.locale ?? loadPersona().locale,
+      locale: options.locale ?? loadPersona(options.home, undefined, { env: options.envVars }).locale,
     });
     writeFileSync(join(dir, 'DELIVERY-REPORT.md'), rendered.markdown);
     writeFileSync(join(dir, 'DELIVERY-REPORT.html'), rendered.html);

@@ -31,14 +31,15 @@ export function evaluateSafety(input: unknown): string | null {
   const command = typeof data.command === 'string' ? data.command : '';
 
   if ((command.match(gitCheckout) ?? []).some(checkout => /\s--theirs(?=\s|$)/i.test(checkout))) {
-    return 'git checkout --theirs can overwrite shared files.';
+    return 'git checkout --theirs can overwrite shared files. Resolve conflicts per hunk instead (git diff --name-only --diff-filter=U).';
   }
 
   for (const [, pushArgs] of command.matchAll(gitPush)) {
     const args = (pushArgs.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(arg => arg.replace(/^["']|["']$/g, ''));
     const force = args.some(arg => forceOption.test(arg));
-    if (args.some(arg => (force || arg.startsWith('+')) && protectedBranch.test(arg.replace(/^\+/, '').split(':').at(-1) ?? ''))) {
-      return 'Force push to a protected branch is blocked.';
+    const hit = args.find(arg => (force || arg.startsWith('+')) && protectedBranch.test(arg.replace(/^\+/, '').split(':').at(-1) ?? ''));
+    if (hit) {
+      return `Force push to a protected branch (${hit}) is blocked. Push to a working branch instead.`;
     }
   }
 
@@ -341,9 +342,10 @@ export function evaluateProtectedBranchPush(input: Record<string, unknown>, env:
       }
     }
     if (hitsProtected) {
+      const target = pushAll ? '--all/--mirror/--matching' : (destinations.filter(d => d !== 'HEAD' && branchMatchesPattern(d, patterns))[0] ?? 'HEAD/upstream');
       return {
         decision: mode === 'block' ? 'deny' : 'ask',
-        reason: 'Pushing to a protected branch requires explicit owner authorization (EGO Law 11).',
+        reason: `Pushing to a protected branch (${target}) requires explicit owner authorization (EGO Law 11). Push to a working branch (feat/*, fix/*, improve/*) or ask the owner.`,
       };
     }
   }
@@ -407,7 +409,19 @@ export function evaluateRouteGate(input: Record<string, unknown>, env: NodeJS.Pr
 
   if (tool === 'Agent') {
     const model = typeof data.model === 'string' ? data.model.trim() : '';
-    if (!model || /opus/i.test(model) || !hasRecentRouteReceipt(cwd, { env })) {
+    if (!model) {
+      return {
+        decision: mode === 'block' ? 'deny' : 'ask',
+        reason: 'Subagent delegation requires an explicit model parameter after running ego route <scope> --json.',
+      };
+    }
+    if (/opus/i.test(model)) {
+      return {
+        decision: mode === 'block' ? 'deny' : 'ask',
+        reason: `Subagent delegation with Opus model (${model}) requires approval and ego route <scope> --json unless escalation is approved.`,
+      };
+    }
+    if (!hasRecentRouteReceipt(cwd, { env })) {
       return {
         decision: mode === 'block' ? 'deny' : 'ask',
         reason: 'Subagent delegation needs ego route <scope> --json and an explicit non-Opus model unless escalation is approved.',
@@ -417,9 +431,10 @@ export function evaluateRouteGate(input: Record<string, unknown>, env: NodeJS.Pr
   }
 
   if (launch.matched && !hasRecentRouteReceipt(cwd, { harness: launch.harness, env })) {
+    const label = launch.harness ? ` (${launch.harness})` : '';
     return {
       decision: mode === 'block' ? 'deny' : 'ask',
-      reason: 'Unrouted external lane launch. Run ego lane run <scope> --brief <file> or ego route <scope> --json first.',
+      reason: `Unrouted external lane launch${label}. Run ego lane run <scope> --brief <file> or ego route <scope> --json first.`,
     };
   }
   return null;
@@ -451,14 +466,14 @@ function evaluateWriteGate(input: Record<string, unknown>, env: NodeJS.ProcessEn
   try {
     if (isWriteTool && isLedgerTarget(data, cwd, env)) return null;
 
-    const activeDir = activeItemDir(cwd);
+    const activeDir = activeItemDir(cwd, env);
     if (!activeDir) {
       return {
         decision: writeGate === 'block' ? 'deny' : 'ask',
         reason: 'No active EGO item. Run ego item activate <slug> and ego item gate <slug> before editing product files.',
       };
     }
-    const gate = evaluateItemGate(activeDir, { cwd, requireActive: false });
+    const gate = evaluateItemGate(activeDir, { cwd, requireActive: false, env });
     if (!gate.ok) {
       return {
         decision: writeGate === 'block' ? 'deny' : 'ask',

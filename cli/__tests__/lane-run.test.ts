@@ -37,6 +37,11 @@ test('validateLaneBrief enforces acceptance criteria, boundaries, and negative-c
     expect(res.ok, label).toBe(false);
     expect(res.errors.join('\n'), label).toContain(expectedError);
   }
+  const badNegative = validateLaneBrief(
+    '## Goal and boundaries\n- Forbidden paths: docs/\n## Verified facts\n- Endpoint has no live traffic (code)\n## Locked acceptance criteria\n1. Works'
+  );
+  expect(badNegative.ok).toBe(false);
+  expect(badNegative.errors[0]).toContain('Endpoint has no live traffic');
 });
 
 test('runLane supports dry-run and executes bounded lane with receipt, lanes.jsonl, and EGO_LANE_DISPATCH=1', () => {
