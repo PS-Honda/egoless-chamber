@@ -60,12 +60,14 @@ See the [evidence walkthrough](docs/EVIDENCE.md) for a report example, exit code
 | Prepare a UX brief or draft a UI | `polishing` | `/ego:pol` |
 | Set up the CLI, sync harnesses, or work with shared memory | `echo-chamber` | `/ego:ech` |
 
-The standalone [`pick-and-paste` skill](skills/standalone/pick-and-paste/SKILL.md) prepares offline decision and triage forms with a JSON answer export. Command availability varies by harness.
+Two standalone skills ship alongside: [`pick-and-paste`](skills/standalone/pick-and-paste/SKILL.md) prepares offline decision and triage forms with a JSON answer export, and [`service-blueprint`](skills/standalone/service-blueprint/SKILL.md) draws a service blueprint as offline HTML and SVG. Command availability varies by harness.
+
+For a small Tier 1 change, `ego item quick bug missing-total --goal "..."` creates and activates a light item in one step. `ego item gate <slug> [--review]` checks that the item is ready, and with `--review` that Tier 2/3 work has one PR verdict, one Security verdict, and no open blockers. `ego lane run <scope> --brief <file>` dispatches a bounded lane to the harness that `ego route <scope>` resolves. The causal-inquiry reference in `ambient` gives a compact method for tracing a cause and for checking small state machines with the TypeScript helper in `cli/__tests__/helpers/prop.ts`.
 
 ## Where things live
 
 Your product repo holds the change. The external Context Ledger holds work items, specs, and proof under `~/.egoless-chamber/` by default. Each project starts with a local tracker. Teams that use Jira Cloud can link an existing issue or preview a new one, and prepare short Jira updates separately from detailed ledger notes. See the [tracker examples](cli/README.md#project-trackers).
 
-Hooks run locally without calling a model. `bearing` points the session to its ledger and memory, `ward` checks common intercepted operations, `sweep` reports leftovers, and `seal` checks the report format. Their coverage depends on the harness. Keep branch protection and filesystem permissions in place. See the [hook coverage table](hooks/README.md).
+Hooks run locally without calling a model. `bearing` points the session to its ledger and memory and prints a `TIER RAIL` line for the active item, `ward` checks common intercepted operations (write, route and protected-branch gates are configurable), `sweep` reports leftovers, and `seal` checks the report format, the Ball-in-Court footer, and the Tier 2/3 review gate before it accepts a Proven claim. Their coverage depends on the harness. Keep branch protection and filesystem permissions in place. See the [hook coverage table](hooks/README.md).
 
 Working solo with one harness is supported. For independent review, use a fresh reviewer context and record the reviewer and implementer model IDs when they are available. Model bindings and personal configuration live locally. See [setup and routing](docs/SETUP.md#model-routing), the [CLI reference](cli/README.md), or the [architecture blueprint](docs/ARCHITECTURE-BLUEPRINT.md).

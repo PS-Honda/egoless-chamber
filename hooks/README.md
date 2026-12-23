@@ -3,9 +3,10 @@
 Each hook runs with Bun, reads a JSON object from stdin, and invokes no model directly. Claude Code and Codex use exit 0 for allow and exit 2 for a block or error. Antigravity uses JSON decisions on stdout.
 
 - `core/ward.ts` checks intercepted tool calls. It blocks protected force pushes, `checkout --theirs`, `.audit` writes, and forced removal of worktrees containing symlinks or junctions. It also supports an optional MCP approval policy.
+  It can also gate writes and routing and ask before pushes to protected branches. See [Ward policy](#ward-policy).
 - `core/sweep.ts [repo]`: warns about leftover `.audit` directories and previews merged branches and worktrees. It never deletes anything.
 - `core/seal.ts [lane-dir-or-report]` uses an explicit path first, then the active ledger item's `REPORT.md`, then a `REPORT.md` in the working directory. A bound report must exist and cite a command with `PASS`, `FAIL`, or `N/A`. Give a reason for `INCOMPLETE`. Sessions with no binding or report can stop.
-- `core/bearing.ts [--workspace-root path] [--repo name]` prints the resolved `STATUS.md` path and an existing project `MEMORY.md` path. It uses the CLI's workspace selection and storage settings.
+- `core/bearing.ts [--workspace-root path] [--repo name]` prints the resolved `STATUS.md` path and an existing project `MEMORY.md` path. For an active item it also prints the item anchor and a `TIER RAIL:` line with the tier's verification and review expectations, and it restores that anchor after compaction. It uses the CLI's workspace selection and storage settings.
 
 | Harness | Registered events | Manifest |
 |---|---|---|
@@ -15,6 +16,24 @@ Each hook runs with Bun, reads a JSON object from stdin, and invokes no model di
 | Grok | Skills and commands only | `.grok-plugin/plugin.json` |
 
 The command-text checks cover common forms of intercepted operations. Enforce branch policy on the Git server and protect read-only paths with filesystem permissions.
+
+## Ward policy
+
+Gates live in `[policy]` of `persona.toml`. Each accepts `off`, `ask`, or `block`, except `footer_gate`. An invalid value or an unreadable policy blocks the intercepted call.
+
+```toml
+[policy]
+write_gate = "ask"             # default off: product edits need an active ledger item
+route_gate = "ask"             # default ask: subagent calls need a route receipt
+protected_branch_push = "ask"  # default ask: pushes to protected branches
+footer_gate = "on"             # default on: seal checks the Ball-in-Court footer
+```
+
+- `write_gate` asks or blocks product-file edits when no ledger item is active. Its message points to `ego item quick`. Under `block`, `ego item stage` shell calls are denied as well.
+- `route_gate` applies to subagent (`Agent`) calls in Claude Code. A call needs an explicit `model` and a recent `ego route <scope> --json` receipt, and Opus needs approval.
+- `protected_branch_push` covers ordinary pushes to `protected_branches`. Force pushes stay blocked.
+- `footer_gate` makes `seal` require the 4-line Ball-in-Court footer in the final reply.
+- `seal` also refuses a Proven claim without a fresh `ship-check`, and for Tier 2/3 items without a passing `ego item gate --review`.
 
 ## Ward MCP policy
 
