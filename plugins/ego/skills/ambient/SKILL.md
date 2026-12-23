@@ -30,7 +30,7 @@ Use the requested outcome to decide which steps below apply.
 | Work | Start with |
 | --- | --- |
 | Brainstorming or preparing for a conversation | A short brief with the goal, known facts, assumptions, viable options, and questions that affect the next decision. Stop when it is ready for that conversation. |
-| Isolated, reversible bug or Tier 1–2 tweak | Capture expected behavior. Fast-track via `ego item quick [type] <slug> --goal "<outcome>" [--tier 1|2]`. For bugs, use `coring`. |
+| Isolated, reversible bug or Tier 1–2 tweak | Capture expected behavior. Fast-track via `ego item quick [type] <slug> --goal "<outcome>" [--tier 1/2]`. For bugs, use `coring`. |
 | Feature or multi-component change | Develop the contract in slices, then hand grounded, approved slices to `grounding`. |
 | Tier 3, scientific design, or feedback-loop system | Load [causal inquiry](references/causal-inquiry.md) before locking scope or designing spikes. |
 

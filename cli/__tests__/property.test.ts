@@ -228,6 +228,7 @@ test('model check: Tier 2/3 items never reach PROVEN without passing evaluateRev
       { name: 'request-changes', enabled: s => !s.proven && s.pr !== 'changes requested', step: s => ({ ...s, pr: 'changes requested', sec: 'no findings', open: true }) },
       { name: 'conflict-pr', enabled: s => !s.proven && s.pr === 'approved', step: s => ({ ...s, pr: 'conflict' }) },
       { name: 'conflict-sec', enabled: s => !s.proven && s.pr === 'approved' && s.sec === 'no findings', step: s => ({ ...s, sec: 'conflict' }) },
+      { name: 'open-blocker', enabled: s => !s.proven && s.pr === 'approved' && !s.open, step: s => ({ ...s, open: true }) },
       { name: 'sec-not-assessed', enabled: s => !s.proven && s.pr === 'approved' && s.sec !== 'not assessed', step: s => ({ ...s, sec: 'not assessed' }) },
       { name: 'sec-changes', enabled: s => !s.proven && s.sec !== 'changes requested', step: s => ({ ...s, pr: 'approved', sec: 'changes requested', open: false }) },
       { name: 'claim-proven', enabled: s => !s.proven && reviewOk(s), step: s => ({ ...s, proven: true }) },

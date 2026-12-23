@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setActiveItem, setItemStage, worktreeGitDir } from './active-item';
 import { defaultWorkspaceRoot, repoRoot } from './persona';
@@ -102,9 +102,14 @@ export function newItem(
   const item = join(dir, 'items', name);
   if (existsSync(item)) throw new Error(`Item already exists: ${name}`);
 
-  appendStatusEntry(dir, name);
   mkdirSync(item);
-  scaffold(item, name, type === 'feat' ? ITEM_TEMPLATES : ['SPEC.md', 'TASKS.md', 'QA.md', 'REPORT.md']);
+  try {
+    scaffold(item, name, type === 'feat' ? ITEM_TEMPLATES : ['SPEC.md', 'TASKS.md', 'QA.md', 'REPORT.md']);
+    appendStatusEntry(dir, name);
+  } catch (error) {
+    rmSync(item, { recursive: true, force: true });
+    throw error;
+  }
   return item;
 }
 
@@ -163,18 +168,23 @@ export function quickItem(options: {
   if (existsSync(itemDir)) throw new Error(`Item already exists: ${name}`);
 
   const tierLabel: 'Tier 1' | 'Tier 2' = rawTier === '1' ? 'Tier 1' : 'Tier 2';
-  appendStatusEntry(wsDir, name);
   mkdirSync(join(itemDir, 'evidence'), { recursive: true });
-  writeFileSync(
-    join(itemDir, 'SPEC.md'),
-    `# ${name}\n\n## Risk tier\n\n${tierLabel}\n\n## Goal and scope\n\n- ${cleanGoal}\n\n## Acceptance criteria\n\n- AC-1: ${cleanGoal}\n`
-  );
-  writeFileSync(join(itemDir, 'TASKS.md'), `# Tasks — ${name}\n\n- [ ] ${cleanGoal}\n`);
-  writeFileSync(
-    join(itemDir, 'REPORT.md'),
-    readFileSync(join(repoRoot, 'templates', 'item', 'REPORT.md'), 'utf8').replaceAll('{{item}}', name)
-  );
-  setItemStage(itemDir, { stage: 'executing', runMode: 'Run-to-Merge-Gate', ballInCourt: 'Agent' });
+  try {
+    writeFileSync(
+      join(itemDir, 'SPEC.md'),
+      `# ${name}\n\n## Risk tier\n\n${tierLabel}\n\n## Goal and scope\n\n- ${cleanGoal}\n\n## Acceptance criteria\n\n- AC-1: ${cleanGoal}\n`
+    );
+    writeFileSync(join(itemDir, 'TASKS.md'), `# Tasks — ${name}\n\n- [ ] ${cleanGoal}\n`);
+    writeFileSync(
+      join(itemDir, 'REPORT.md'),
+      readFileSync(join(repoRoot, 'templates', 'item', 'REPORT.md'), 'utf8').replaceAll('{{item}}', name)
+    );
+    setItemStage(itemDir, { stage: 'executing', runMode: 'Run-to-Merge-Gate', ballInCourt: 'Agent' });
+    appendStatusEntry(wsDir, name);
+  } catch (error) {
+    rmSync(itemDir, { recursive: true, force: true });
+    throw error;
+  }
 
   let activated = false;
   if (options.activate !== false) {

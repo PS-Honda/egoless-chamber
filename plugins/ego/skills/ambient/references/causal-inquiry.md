@@ -30,7 +30,7 @@ Skip formal methods on ~90% of CRUD, UI, and wiring tasks. Apply them only when 
 | Trigger | Method (TypeScript + Bun) |
 | --- | --- |
 | Parsers, encoders, or conservation laws | Seeded property tests (`forAll` in `cli/__tests__/helpers/prop.ts`) |
-| Combinatorial rules, bounds, or RBAC/pricing conflicts | SMT solver (`z3-solver` WASM on Bun) for exhaustive counterexamples |
+| Combinatorial rules, bounds, or RBAC/pricing conflicts | Optional external SMT solver (e.g. `z3-solver` WASM; not a repo dependency) |
 | Tier 3 concurrency, retries, or multi-step state machines | Finite-state BFS (`exploreStateSpace` in `prop.ts`) or `TLA+` |
 
 Record the counterexample trace (or checked state count) alongside the criterion it proves.
