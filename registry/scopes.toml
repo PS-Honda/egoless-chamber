@@ -96,7 +96,7 @@ max_parallel = 1
 description = "Independent runtime/container proof (crystallized / ship-check)"
 
 [scopes.stuck_escalate]
-tier = "apex"
+tier = "lead"
 default_effort = "high"
 max_parallel = 1
 description = "Escalation when a lane stalls or hits an unexpected boundary"
