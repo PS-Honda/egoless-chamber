@@ -7,7 +7,8 @@ description: Review a proposed contract or delivered change in an independent co
 
 ## Select review scope
 
-- Use the risk gates in `kernel/DELEGATION.md`. A Tier 1 change normally closes with targeted and required repository checks. Tier 2 gets a scoped independent post-batch review. Tier 3 also gets a fresh pre-implementation check and a broader post-batch review of the affected risk boundaries.
+- Use the risk gates in `kernel/DELEGATION.md`. Tier 1 closes with targeted and repo checks (no `pressuring` unless required). Tier 2 gets one focused post-batch review at `medium` effort. Tier 3 gets a fresh pre-lock check plus a broader `high`/`max` post-batch review of affected risk boundaries.
+- **Stateless Judge authority:** An orchestrator cannot self-override a `changes requested` blocker. Fix the issue and recheck the affected scope with new raw evidence, or escalate the trade-off to the owner. Enforce Tier 2/3 verdicts with `ego item gate <slug> --review`.
 - A micro-audit after each lane or round reviews only that round's diff with moderate effort, so the final review stays small. Record it like any other review.
 - Resolve `ego route blind_review --json` and pin a suitable bound reviewer. For Tier 2, start with focused scope and moderate effort where the harness supports it, even if the route suggests maximum effort. Use deeper effort for Tier 3 or a named unresolved risk that needs it. Check the actual model and effort when available and record material escalation.
 
@@ -45,9 +46,7 @@ description: Review a proposed contract or delivered change in an independent co
 - Check unnecessary flags, abstractions, and unrequested additions.
 - Check for real-use cases the spec missed that have no blocker at a flow seam, and for downstream handling that duplicates what an upstream blocker already guarantees.
 - Check test proportion: seam blockers and branches are covered, and three or more cases with the same arrange-act-assert shape are a data-driven test.
-- Give each actionable finding a location (`path:Lstart-Lend`), severity (`must-fix`, `should-fix`, `nice-to-have`), a concrete trigger, the smallest fix, impact, and evidence.
-- Check that generated outputs have appropriate sources.
-- Use concrete locations and evidence for each actionable finding.
+- Use concrete locations (`path:Lstart-Lend`), severity (`must-fix`, `should-fix`, `nice-to-have`), trigger, smallest fix, impact, and evidence for each actionable finding; check that generated outputs match their sources.
 - Block on evidence that the diff violates an agreed criterion or required gate, introduces or worsens material harm, or newly exposes an existing issue on the changed path. Block when a required check lacks evidence and release depends on it. Record unchanged legacy debt as a follow-up unless an applicable gate requires remediation. State impact and evidence before requesting a fix.
 - Do not infer correctness from the author claiming success.
 

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { egoHome } from './persona';
+import { reviewSectionLines } from './report-markdown';
 
 export function worktreeGitDir(cwd: string): string | undefined {
   const git = spawnSync('git', ['-C', cwd, 'rev-parse', '--is-inside-work-tree', '--absolute-git-dir'], { encoding: 'utf8' });
@@ -123,6 +124,50 @@ export function evaluateItemGate(
   }
 
   return { ok: reasons.length === 0, ...(riskTier ? { riskTier } : {}), reasons };
+}
+
+/** Verify that Tier 2/3 items have an approved independent review recorded in REPORT.md. */
+export function evaluateReviewGate(itemDir: string): string | null {
+  const gate = evaluateItemGate(itemDir, { requireActive: false });
+  if (gate.riskTier !== 'Tier 2' && gate.riskTier !== 'Tier 3') return null;
+
+  const hint = 'Run ego route blind_review and record verdicts with ego item review <slug> --summary-file <json>.';
+  const reportPath = join(itemDir, 'REPORT.md');
+  if (!existsSync(reportPath)) {
+    return `${gate.riskTier} requires an independent review in REPORT.md. ${hint}`;
+  }
+  const lines = reviewSectionLines(readFileSync(reportPath, 'utf8')).map(l => l.trim()).filter(Boolean);
+  if (!lines.length) {
+    return `${gate.riskTier} is missing review verdicts in ## PR & Security Review. ${hint}`;
+  }
+
+  const problems: string[] = [];
+  const prLines = lines.filter(l => /^(?:[-*]\s*)?PR\s*:/i.test(l));
+  if (prLines.length !== 1 || !/^(?:[-*]\s*)?PR:\s*approved$/i.test(prLines[0])) {
+    problems.push(prLines.length > 1 ? 'conflicting/duplicate PR verdict lines' : 'PR verdict must be "approved"');
+  }
+  const secLines = lines.filter(l => /^(?:[-*]\s*)?Security\s*:/i.test(l));
+  const secRe = gate.riskTier === 'Tier 3'
+    ? /^(?:[-*]\s*)?Security:\s*no findings$/i
+    : /^(?:[-*]\s*)?Security:\s*(?:no findings|not assessed)$/i;
+  if (secLines.length !== 1 || !secRe.test(secLines[0])) {
+    problems.push(
+      secLines.length > 1
+        ? 'conflicting/duplicate Security verdict lines'
+        : gate.riskTier === 'Tier 3' ? 'Security verdict must be "no findings"' : 'Security verdict must be "no findings" or "not assessed"'
+    );
+  }
+  const openLines = lines.filter(l => /^(?:[-*]\s*)?Open\s*:/i.test(l));
+  if (openLines.length !== 1 || !/^(?:[-*]\s*)?Open:\s*none$/i.test(openLines[0])) {
+    problems.push(openLines.length > 1 ? 'conflicting/duplicate Open lines' : 'Open items must be "none"');
+  }
+  if (!lines.some(l => /^(?:[-*]\s*)?Reviewed:\s*\S+/i.test(l))) {
+    problems.push('at least one Reviewed ref is required');
+  }
+  if (problems.length) {
+    return `${gate.riskTier} review gate failed (${problems.join('; ')}). ${hint}`;
+  }
+  return null;
 }
 
 export type RunMode = 'Step-Gate' | 'Run-to-Merge-Gate';

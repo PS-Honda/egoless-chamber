@@ -21,8 +21,9 @@ description: Reproduce a failure and establish its cause before applying and ver
 - Follow the actual path from entry point to failed boundary.
 - Inspect relevant state changes and data transformations.
 - Use targeted instrumentation or existing logs when needed.
-- Compare competing explanations against observed evidence.
+- Compare competing hypotheses against observed timeline and artifacts; eliminate unsupported explanations before editing.
 - Identify the earliest incorrect condition that explains the symptom.
+- After two failed repair attempts on the same symptom, stop guessing: run `ego route stuck_escalate --json` and apply [causal inquiry](../ambient/references/causal-inquiry.md) with raw logs.
 - Check the callers and constraints that make that condition possible.
 - Prove why the observed failure follows from the cause.
 - Avoid speculative measurement tasks when real execution can answer the question.

@@ -85,7 +85,7 @@ description = "Failure reproduction and root-cause analysis (coring)"
 
 [scopes.blind_review]
 tier = "light"
-default_effort = "max"
+default_effort = "medium"
 max_parallel = 3
 description = "Zero-context standards, spec, and security review (pressuring)"
 
@@ -96,7 +96,7 @@ max_parallel = 1
 description = "Independent runtime/container proof (crystallized / ship-check)"
 
 [scopes.stuck_escalate]
-tier = "mid"
+tier = "lead"
 default_effort = "high"
 max_parallel = 1
 description = "Escalation when a lane stalls or hits an unexpected boundary"

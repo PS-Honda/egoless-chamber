@@ -13,7 +13,8 @@ import {
   sanitizeTerminalText,
   visibleWidth,
 } from '../lib/ui';
-import { forAll } from './helpers/prop';
+import { forAll, exploreStateSpace } from './helpers/prop';
+import { evaluateReviewGate } from '../lib/active-item';
 
 const root = mkdtempSync(join(tmpdir(), 'ego-prop-'));
 const itemDir = join(root, 'item');
@@ -157,4 +158,92 @@ test('property: stripGlobalUiFlags preserves flag-like values of value options',
       if (standalone === '--no-color') expect(flags.noColor).toBe(true);
     }
   );
+});
+
+test('model check: exploreStateSpace reports shortest counterexample traces and deadlocks', () => {
+  type Counter = { value: number; locked: boolean };
+  expect(() =>
+    exploreStateSpace<Counter>({
+      name: 'faulty-counter',
+      initial: [{ value: 0, locked: false }],
+      key: s => `${s.value}:${s.locked}`,
+      actions: [
+        { name: 'inc', enabled: s => s.value < 3, step: s => ({ ...s, value: s.value + 1 }) },
+        { name: 'lock', enabled: s => !s.locked, step: s => ({ ...s, locked: true }) },
+      ],
+      invariants: [{ name: 'below-two', check: s => s.value < 2 }],
+    })
+  ).toThrow(/violated invariant "below-two" after \[inc -> inc\]/);
+
+  expect(() =>
+    exploreStateSpace<Counter>({
+      name: 'deadlock-counter',
+      initial: [{ value: 0, locked: false }],
+      key: s => `${s.value}:${s.locked}`,
+      actions: [
+        { name: 'lock', enabled: s => !s.locked, step: s => ({ ...s, locked: true }) },
+      ],
+      invariants: [],
+      checkDeadlock: true,
+    })
+  ).toThrow(/hit deadlock after \[lock\]/);
+});
+
+test('model check: Tier 2/3 items never reach PROVEN without passing evaluateReviewGate', () => {
+  type Pr = 'none' | 'approved' | 'changes requested' | 'not assessed' | 'conflict';
+  type Sec = 'none' | 'no findings' | 'changes requested' | 'not assessed' | 'conflict';
+  type State = { tier: 'Tier 1' | 'Tier 2' | 'Tier 3'; pr: Pr; sec: Sec; open: boolean; proven: boolean };
+
+  const reviewOk = (s: State): boolean => {
+    if (s.tier === 'Tier 1') return true;
+    const itemDir = join(root, 'fsm-item');
+    mkdirSync(itemDir, { recursive: true });
+    writeFileSync(join(itemDir, 'SPEC.md'), `# fsm\n\n## Risk tier\n\n${s.tier}\n`);
+    writeFileSync(join(itemDir, 'TASKS.md'), '# Tasks\n');
+    const prBlock = s.pr === 'conflict' ? '- PR: approved\n- PR: changes requested' : `- PR: ${s.pr}`;
+    const secBlock = s.sec === 'conflict' ? '- Security: no findings\n- Security: changes requested' : `- Security: ${s.sec === 'none' ? 'not assessed' : s.sec}`;
+    const reviewLines = s.pr === 'none'
+      ? ''
+      : [
+          '## PR & Security Review',
+          prBlock,
+          secBlock,
+          '- Reviewed: main..head',
+          `- Open: ${s.open ? 'BLK-1' : 'none'}`,
+        ].join('\n');
+    writeFileSync(join(itemDir, 'REPORT.md'), `# Report\n\n- \`bun test\` PASS\n\n${reviewLines}\n`);
+    return evaluateReviewGate(itemDir) === null;
+  };
+
+  const result = exploreStateSpace<State>({
+    name: 'review-before-proven',
+    initial: [
+      { tier: 'Tier 1', pr: 'none', sec: 'none', open: false, proven: false },
+      { tier: 'Tier 2', pr: 'none', sec: 'none', open: false, proven: false },
+      { tier: 'Tier 3', pr: 'none', sec: 'none', open: false, proven: false },
+    ],
+    key: s => `${s.tier}|${s.pr}|${s.sec}|${s.open}|${s.proven}`,
+    actions: [
+      { name: 'approve-pr', enabled: s => !s.proven && s.pr !== 'approved', step: s => ({ ...s, pr: 'approved', sec: 'no findings', open: false }) },
+      { name: 'request-changes', enabled: s => !s.proven && s.pr !== 'changes requested', step: s => ({ ...s, pr: 'changes requested', sec: 'no findings', open: true }) },
+      { name: 'conflict-pr', enabled: s => !s.proven && s.pr === 'approved', step: s => ({ ...s, pr: 'conflict' }) },
+      { name: 'conflict-sec', enabled: s => !s.proven && s.pr === 'approved' && s.sec === 'no findings', step: s => ({ ...s, sec: 'conflict' }) },
+      { name: 'open-blocker', enabled: s => !s.proven && s.pr === 'approved' && !s.open, step: s => ({ ...s, open: true }) },
+      { name: 'sec-not-assessed', enabled: s => !s.proven && s.pr === 'approved' && s.sec !== 'not assessed', step: s => ({ ...s, sec: 'not assessed' }) },
+      { name: 'sec-changes', enabled: s => !s.proven && s.sec !== 'changes requested', step: s => ({ ...s, pr: 'approved', sec: 'changes requested', open: false }) },
+      { name: 'claim-proven', enabled: s => !s.proven && reviewOk(s), step: s => ({ ...s, proven: true }) },
+    ],
+    invariants: [
+      {
+        name: 'tier2-3-proven-requires-approved-review',
+        check: s => {
+          if (!s.proven || s.tier === 'Tier 1') return true;
+          if (s.pr !== 'approved' || s.open) return false;
+          return s.tier === 'Tier 3' ? s.sec === 'no findings' : s.sec === 'no findings' || s.sec === 'not assessed';
+        },
+      },
+    ],
+  });
+  expect(result.visited).toBeGreaterThan(20);
+  expect(result.truncated).toBe(false);
 });

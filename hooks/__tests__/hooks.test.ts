@@ -247,6 +247,50 @@ test('bearing resolves active item first, emits anchor/delivery, and adds POST-C
 
   const compacted = buildBearingContext({ cwd: repoDir, home, env, source: 'compact' });
   expect(compacted).toContain('POST-COMPACT:');
+  expect(normal).toContain('TIER RAIL: Focused medium blind_review + ego item review required');
+});
+
+test('seal enforces Tier 2/3 review gate on PROVEN claims while ignoring legacy items without Risk tier', () => {
+  const home = join(root, 'seal-review-gate-home');
+  const repoDir = join(root, 'seal-review-gate-repo');
+  const itemDir = join(home, 'workspaces', 'seal-review-gate-repo', 'items', 'improve-rev');
+  mkdirSync(join(itemDir, 'evidence'), { recursive: true });
+  mkdirSync(repoDir, { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: repoDir });
+  spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'init'], { cwd: repoDir });
+
+  const env: NodeJS.ProcessEnv = { ...process.env, EGO_HOME: home };
+  setActiveItem(worktreeGitDir(repoDir)!, itemDir, env);
+  const validFooter = 'Done.\n\nStage: verify -> done\nBall in court: Owner\nBlocker: None\nRemaining & ETA: 0m';
+
+  writeFileSync(join(itemDir, 'evidence', 'ok.txt'), 'ok\n');
+  writeFileSync(join(itemDir, 'SPEC.md'), '# improve-rev\n\n## Risk tier\n\nTier 2\n\n## Acceptance criteria\n- AC-1: Checked\n');
+  writeFileSync(join(itemDir, 'TASKS.md'), '# Tasks\n');
+  writeFileSync(join(itemDir, 'REPORT.md'), '# Report\n\n- `bun test` PASS\n');
+  writeFileSync(
+    join(itemDir, 'proof-report.json'),
+    JSON.stringify({
+      revision: 'abc1234',
+      acceptanceCriteria: [
+        { id: 'AC-1', title: 'Checked', classification: 'LOCAL-CONTAINER-PROVEN', evidence: ['evidence/ok.txt'], checks: [{ title: 'Checked', result: 'PASS', evidence: ['evidence/ok.txt'] }] },
+      ],
+    })
+  );
+  shipCheck('improve-rev', { repo: 'seal-review-gate-repo', root: join(home, 'workspaces'), env: 'local-container', locale: 'en' });
+
+  // Unreviewed Tier 2 claiming PROVEN -> blocked by review gate
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `LOCAL-CONTAINER-PROVEN\n\n${validFooter}` }, { env })
+  ).toContain('Tier 2');
+
+  // Record approved review -> passes
+  writeFileSync(
+    join(itemDir, 'REPORT.md'),
+    '# Report\n\n- `bun test` PASS\n\n## PR & Security Review\n\n- PR: approved\n- Security: no findings\n- Reviewed: main..head\n- Open: none\n'
+  );
+  expect(
+    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `LOCAL-CONTAINER-PROVEN\n\n${validFooter}` }, { env })
+  ).toBeNull();
 });
 
 test('ward guards non-force protected branch pushes and allows read-only shell under write_gate', () => {

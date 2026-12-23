@@ -30,8 +30,9 @@ Use the requested outcome to decide which steps below apply.
 | Work | Start with |
 | --- | --- |
 | Brainstorming or preparing for a conversation | A short brief with the goal, known facts, assumptions, viable options, and questions that affect the next decision. Stop when it is ready for that conversation. |
-| Isolated, reversible bug | Capture the expected behavior. For execution, use `coring` for reproduction, focused repair, and a targeted check. Use the delivery gate for the risk tier. |
+| Isolated, reversible bug or Tier 1–2 tweak | Capture expected behavior. Fast-track via `ego item quick [type] <slug> --goal "<outcome>" [--tier 1/2]`. For bugs, use `coring`. |
 | Feature or multi-component change | Develop the contract in slices, then hand grounded, approved slices to `grounding`. |
+| Tier 3, scientific design, or feedback-loop system | Load [causal inquiry](references/causal-inquiry.md) before locking scope or designing spikes. |
 
 Choose depth by the next decision, uncertainty, and consequences. Use the risk tiers in `kernel/DELEGATION.md` to select implementation checks. A short request can expose a high-risk change.
 
@@ -48,7 +49,7 @@ Choose depth by the next decision, uncertainty, and consequences. Use the risk t
 ## Necessity and seam triage
 
 - Before locking a slice, apply [build or reuse](references/build-or-reuse.md): is the code needed, does equivalent code, a platform feature, or an installed dependency already do it, and what do the unbuilt options cost.
-- Hunt the real-use cases the spec or BRD missed. Sort each into Support, Block at seam, or Skip so downstream code stays small. Record the result in `SPEC.md`.
+- Hunt the real-use cases the spec or BRD missed. Sort each into Support, Block at seam, or Skip so downstream code stays small. **Seam stopping rule:** stop tracing downstream edge cases once an upstream seam blocks them or a question cannot change the next action. Record the result in `SPEC.md`.
 - Judge a proposed dependency by the nature of the feature, not by release frequency alone.
 - If the triage shows a smaller or no-code route, bring it to the owner as a recommendation before locking.
 

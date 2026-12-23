@@ -287,8 +287,9 @@ export function formatMainHelp(pretty: boolean): string {
       items: [
         ['workspace init|use|clear|storage', 'Manage ledger workspace and storage mode'],
         ['item new <type> <slug>', 'Create a new tracked item (feat|bug|improve|spike)'],
+        ['item quick [type] <slug> --goal <text>', 'Create and activate a lean Tier 1/2 item'],
         ['item scaffold|activate|deactivate <slug>', 'Scaffold templates or bind active item'],
-        ['item gate <slug>', 'Verify risk tier, TASKS.md, and active binding'],
+        ['item gate <slug> [--review]', 'Verify risk tier, TASKS.md, active binding, and review'],
         ['item stage <slug> <stage>', 'Persist item stage, run mode, and TASKS.md heartbeat'],
         ['item decisions <slug>', 'List locked decisions from SPEC.md'],
         ['item review <slug> --summary-file <json>', 'Record PR & Security review verdicts'],

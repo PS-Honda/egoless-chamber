@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { doctor } from './lib/doctor';
 import { sync } from './lib/sync';
 import { mcpSync } from './lib/mcp-sync';
-import { findItem, initWorkspace, newItem, scaffoldItem } from './lib/workspace';
-import { clearActiveItem, evaluateItemGate, listItemDecisions, setActiveItem, setItemStage, worktreeGitDir } from './lib/active-item';
+import { findItem, initWorkspace, newItem, quickItem, scaffoldItem } from './lib/workspace';
+import { clearActiveItem, evaluateItemGate, evaluateReviewGate, listItemDecisions, setActiveItem, setItemStage, worktreeGitDir } from './lib/active-item';
 import { selectLedgerStorage, selectWorkspace } from './lib/workspace-resolver';
 import { syncMemory, listMemory, auditMemory } from './lib/memory';
 import { triageHtml, applyDecisions, promote } from './lib/triage';
@@ -44,7 +44,7 @@ function option(name: string): string | undefined {
 }
 
 const SUBCOMMAND_HELP: Record<string, string> = {
-  item: 'Usage:\n  ego item new <type> <slug> [--repo <name>] [--root <path>]\n  ego item scaffold <slug> [--repo <name>] [--root <path>]\n  ego item activate <slug> [--repo <name>] [--root <path>]\n  ego item deactivate\n  ego item gate <slug> [--repo <name>] [--root <path>]\n  ego item stage <slug> <stage> [--mode <Step-Gate|Run-to-Merge-Gate>] [--ball <Owner|Agent>] [--note <text>] [--repo <name>] [--root <path>]\n  ego item decisions <slug> [--repo <name>] [--root <path>]\n  ego item review <slug> --summary-file <json> [--repo <name>] [--root <path>]',
+  item: 'Usage:\n  ego item new <type> <slug> [--repo <name>] [--root <path>]\n  ego item quick [type] <slug> --goal <text> [--tier <1|2>] [--no-activate] [--repo <name>] [--root <path>]\n  ego item scaffold <slug> [--repo <name>] [--root <path>]\n  ego item activate <slug> [--repo <name>] [--root <path>]\n  ego item deactivate\n  ego item gate <slug> [--review] [--repo <name>] [--root <path>]\n  ego item stage <slug> <stage> [--mode <Step-Gate|Run-to-Merge-Gate>] [--ball <Owner|Agent>] [--note <text>] [--repo <name>] [--root <path>]\n  ego item decisions <slug> [--repo <name>] [--root <path>]\n  ego item review <slug> --summary-file <json> [--repo <name>] [--root <path>]',
   workspace: 'Usage:\n  ego workspace init [name] [--root <path>]\n  ego workspace use <name>\n  ego workspace clear\n  ego workspace storage <external|repo>',
   tracker: 'Usage:\n  ego tracker configure <local|jira> [--site <url>] [--project <key>] [--cloud-id <uuid>]\n  ego tracker link <slug> --issue <KEY>\n  ego tracker status|check <slug>\n  ego tracker create <slug> --title <text> --type-id <id> --details-file <path> [--apply]\n  ego tracker comment <slug> --note-file <path> [--apply]',
   memory: 'Usage:\n  ego memory sync [--dir <path>] [--apply]\n  ego memory list [--root <path>] [--scope <scope>] [--untriaged]\n  ego memory audit [--root <path>]\n  ego memory triage-html [--root <path>] [--out <path>] [--locale <en|th>]\n  ego memory promote <path> --topic <topic> [--root <path>] [--apply]\n  ego memory apply <decisions.json> [--root <path>] [--apply]',
@@ -148,6 +148,26 @@ try {
     console.log(formatStatusLine('ok', 'Ledger storage: ' + value, prettyOut));
   } else if (command === 'item' && sub === 'new' && value && slug) {
     console.log(formatStatusLine('ok', newItem(value, slug, workspace.repo, workspace.root), prettyOut));
+  } else if (command === 'item' && sub === 'quick' && value && !value.startsWith('--')) {
+    const goal = option('--goal');
+    if (!goal) throw new Error('item quick requires --goal <text>.');
+    const isTyped = ['feat', 'bug', 'improve', 'spike'].includes(value) && !!slug && !slug.startsWith('--');
+    const created = quickItem({
+      type: isTyped ? value : 'improve',
+      slug: isTyped ? slug! : value,
+      goal,
+      tier: option('--tier'),
+      activate: !args.includes('--no-activate'),
+      repo: workspace.repo,
+      root: workspace.root,
+    });
+    console.log(
+      formatStatusLine(
+        'ok',
+        `Quick item ${created.name} (${created.tier})${created.activated ? ' [active]' : ''} -> ${created.dir}`,
+        prettyOut
+      )
+    );
   } else if (command === 'item' && sub === 'scaffold' && value && !value.startsWith('--')) {
     const files = scaffoldItem(value, workspace);
     console.log(formatStatusLine(files.length ? 'ok' : 'info', files.length ? 'Created ' + files.join(', ') : 'All item templates are already present.', prettyOut));
@@ -161,7 +181,11 @@ try {
     if (!gate.ok) {
       throw new Error(`Item gate failed for ${item.name}:\n- ${gate.reasons.join('\n- ')}`);
     }
-    console.log(formatStatusLine('ok', `Gate OK (${gate.riskTier}): ${item.name}`, prettyOut));
+    if (args.includes('--review')) {
+      const reviewErr = evaluateReviewGate(item.dir);
+      if (reviewErr) throw new Error(`Item review gate failed for ${item.name}: ${reviewErr}`);
+    }
+    console.log(formatStatusLine('ok', `Gate OK (${gate.riskTier}${args.includes('--review') ? ', reviewed' : ''}): ${item.name}`, prettyOut));
   } else if (command === 'item' && sub === 'stage' && value && !value.startsWith('--') && slug && !slug.startsWith('--')) {
     const item = findItem(value, workspace);
     const state = setItemStage(item.dir, {

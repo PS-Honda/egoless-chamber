@@ -48,6 +48,20 @@ export function deliveryEvidenceLines(text: string): string[] {
   return deliveryBlocks(blocks(text)).map(evidenceText).join('\n').split(/\r?\n/);
 }
 
+export function reviewSectionLines(text: string): string[] {
+  const document = blocks(text);
+  let inReview = false;
+  const collected: MarkdownNode[] = [];
+  for (const block of document) {
+    if (isSection(block)) {
+      inReview = isReview(block);
+      continue;
+    }
+    if (inReview) collected.push(block);
+  }
+  return collected.map(evidenceText).join('\n').split(/\r?\n/);
+}
+
 function reviewRanges(text: string, headings: MarkdownNode[]): Array<{ start: number; end: number }> {
   const ranges: Array<{ start: number; end: number }> = [];
   const lines = [...text.matchAll(/[^\r\n]*(?:\r\n|[\r\n]|$)/g)];

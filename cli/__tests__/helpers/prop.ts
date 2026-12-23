@@ -62,3 +62,92 @@ export function forAll<T>(
     }
   }
 }
+
+export type StateAction<S> = {
+  name: string;
+  enabled: (state: S) => boolean;
+  step: (state: S) => S;
+};
+
+export type StateInvariant<S> = {
+  name: string;
+  check: (state: S) => boolean;
+};
+
+export type StateSpaceOptions<S> = {
+  name: string;
+  initial: readonly S[];
+  key: (state: S) => string;
+  actions: readonly StateAction<S>[];
+  invariants: readonly StateInvariant<S>[];
+  isTerminal?: (state: S) => boolean;
+  checkDeadlock?: boolean;
+  maxStates?: number;
+  allowTruncated?: boolean;
+};
+
+export type StateSpaceResult<S> = {
+  visited: number;
+  transitions: number;
+  truncated: boolean;
+  sampleStates: S[];
+};
+
+/** Exhaustively explore a finite state machine via BFS and report shortest counterexample traces. */
+export function exploreStateSpace<S>(options: StateSpaceOptions<S>): StateSpaceResult<S> {
+  const maxStates = options.maxStates ?? 5000;
+  const seen = new Set<string>();
+  const queue: Array<{ state: S; trace: string[] }> = [];
+  const sampleStates: S[] = [];
+  let transitions = 0;
+
+  const checkInvariants = (state: S, trace: string[]) => {
+    for (const inv of options.invariants) {
+      if (!inv.check(state)) {
+        throw new Error(
+          `State-space "${options.name}" violated invariant "${inv.name}" after [${trace.join(' -> ')}]: state=${JSON.stringify(state)}`
+        );
+      }
+    }
+  };
+
+  for (const init of options.initial) {
+    const k = options.key(init);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    queue.push({ state: init, trace: [] });
+  }
+
+  let head = 0;
+  while (head < queue.length) {
+    const { state, trace } = queue[head++];
+    if (sampleStates.length < 5) sampleStates.push(state);
+    checkInvariants(state, trace);
+
+    let enabledCount = 0;
+    for (const action of options.actions) {
+      if (!action.enabled(state)) continue;
+      enabledCount++;
+      transitions++;
+      const next = action.step(state);
+      const k = options.key(next);
+      if (seen.has(k)) continue;
+      if (seen.size >= maxStates) {
+        if (options.allowTruncated) {
+          return { visited: seen.size, transitions, truncated: true, sampleStates };
+        }
+        throw new Error(`State-space "${options.name}" exceeded maxStates=${maxStates}.`);
+      }
+      seen.add(k);
+      queue.push({ state: next, trace: [...trace, action.name] });
+    }
+
+    if (options.checkDeadlock && enabledCount === 0 && !options.isTerminal?.(state)) {
+      throw new Error(
+        `State-space "${options.name}" hit deadlock after [${trace.join(' -> ')}]: state=${JSON.stringify(state)}`
+      );
+    }
+  }
+
+  return { visited: seen.size, transitions, truncated: false, sampleStates };
+}
