@@ -470,7 +470,7 @@ function evaluateWriteGate(input: Record<string, unknown>, env: NodeJS.ProcessEn
     if (!activeDir) {
       return {
         decision: writeGate === 'block' ? 'deny' : 'ask',
-        reason: 'No active EGO item. Run ego item activate <slug> and ego item gate <slug> before editing product files.',
+        reason: 'No active EGO item. Run ego item quick <slug> --goal "<outcome>" (Tier 1/2) or ego item activate <slug> && ego item gate <slug> before editing product files.',
       };
     }
     const gate = evaluateItemGate(activeDir, { cwd, requireActive: false, env });

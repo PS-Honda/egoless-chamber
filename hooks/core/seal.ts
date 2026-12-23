@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { activeItemDir, activeReport } from '../../cli/lib/active-item';
+import { activeItemDir, activeReport, evaluateReviewGate } from '../../cli/lib/active-item';
 import { loadPersona } from '../../cli/lib/persona';
 import { deliveryEvidenceLines } from '../../cli/lib/report-markdown';
 import { evaluateShipCheckDir } from '../../cli/lib/ship-check-core';
@@ -182,6 +182,8 @@ export function evaluateStopChecks(
   const messageClaimsProven = lastMessage.trim().length > 0 && claimsProven(lastMessage);
 
   if (reportProvenLines.length > 0 || messageClaimsProven) {
+    const reviewError = evaluateReviewGate(activeDir);
+    if (reviewError) return reviewError;
     const claimText = [lastMessage, ...reportProvenLines].filter(Boolean).join('\n');
     const shipCheckError = verifyFreshShipCheck(activeDir, claimText);
     if (shipCheckError) return shipCheckError;

@@ -16,6 +16,7 @@ const bundleResources = [
   'skills/pick-and-paste/templates/pick-and-paste.html',
   'skills/pick-and-paste/references/mermaid-svg.md',
   'skills/ambient/references/build-or-reuse.md',
+  'skills/ambient/references/causal-inquiry.md',
   'skills/service-blueprint/scripts/render-blueprint.ts',
   'skills/service-blueprint/examples/order-fulfillment.json',
 ];

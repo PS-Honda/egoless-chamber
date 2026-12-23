@@ -575,3 +575,55 @@ test('item stage updates state.json and TASKS.md heartbeat, and item decisions l
   expect(decRes.stdout).toContain('- Keep Slice 3 deferred.');
   expect(decRes.stdout).toContain('- Default route_gate is ask.');
 });
+
+test('item quick creates lean 3-file Tier 1/2 items, auto-activates, rejects Tier 3, and gate --review enforces verdicts', () => {
+  const repoDir = join(root, 'quick-repo');
+  mkdirSync(repoDir, { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: repoDir });
+  spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'init'], { cwd: repoDir });
+
+  const runCli = (...args: string[]) =>
+    spawnSync(process.execPath, ['run', join(import.meta.dir, '..', 'ego.ts'), ...args, '--repo', 'quick-repo', '--root', root], {
+      cwd: repoDir,
+      encoding: 'utf8',
+      env: isolatedEnv,
+    });
+
+  // 1-arg slug defaults to improve + Tier 1 + active
+  const q1 = runCli('item', 'quick', 'fast-fix', '--goal', 'Fix blank header');
+  expect(q1.status).toBe(0);
+  expect(q1.stdout).toContain('improve-fast-fix (Tier 1) [active]');
+  const q1Dir = join(root, 'quick-repo', 'items', 'improve-fast-fix');
+  expect(existsSync(join(q1Dir, 'SPEC.md'))).toBe(true);
+  expect(existsSync(join(q1Dir, 'TASKS.md'))).toBe(true);
+  expect(existsSync(join(q1Dir, 'REPORT.md'))).toBe(true);
+  expect(existsSync(join(q1Dir, 'BIZ.md'))).toBe(false);
+  expect(existsSync(join(q1Dir, 'DDD.md'))).toBe(false);
+  expect(existsSync(join(q1Dir, 'QA.md'))).toBe(false);
+  expect(runCli('item', 'gate', 'fast-fix', '--review').status).toBe(0);
+
+  // Tier 3 rejected with guidance to use ego item new
+  const q3 = runCli('item', 'quick', 'feat', 'risky-auth', '--tier', '3', '--goal', 'Change auth');
+  expect(q3.status).toBe(2);
+  expect(q3.stderr).toContain('ego item new');
+
+  // 2-arg type + slug at Tier 2 blocks gate --review until approved
+  const q2 = runCli('item', 'quick', 'bug', 'seam-guard', '--tier', '2', '--goal', 'Block invalid input');
+  expect(q2.status).toBe(0);
+  expect(q2.stdout).toContain('bug-seam-guard (Tier 2) [active]');
+  expect(runCli('item', 'gate', 'seam-guard').status).toBe(0);
+  const unreviewed = runCli('item', 'gate', 'seam-guard', '--review');
+  expect(unreviewed.status).toBe(2);
+  expect(unreviewed.stderr).toContain('Tier 2');
+
+  const summaryPath = join(root, 'quick-review.json');
+  writeFileSync(summaryPath, JSON.stringify({
+    pr: 'approved',
+    security: 'no findings',
+    reviewed: ['main..head'],
+    open: [],
+    evidence: [],
+  }));
+  expect(runCli('item', 'review', 'seam-guard', '--summary-file', summaryPath).status).toBe(0);
+  expect(runCli('item', 'gate', 'seam-guard', '--review').status).toBe(0);
+});

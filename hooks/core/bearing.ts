@@ -71,6 +71,12 @@ export function buildBearingContext(options: {
     lines.push(
       `ACTIVE ITEM: ${slug} | Tier: ${gate.riskTier ?? 'unset'} | Stage: ${state?.stage ?? 'unset'} | Mode: ${state?.runMode ?? 'unset'} | Ball: ${state?.ballInCourt ?? 'unset'}`
     );
+    const tierRail: Record<string, string> = {
+      'Tier 1': 'TIER RAIL: Targeted fail-to-pass check only; skip extra docs and pressuring.',
+      'Tier 2': 'TIER RAIL: Focused medium blind_review + ego item review required; 2 failed fix rounds -> ego route stuck_escalate.',
+      'Tier 3': 'TIER RAIL: Pre-lock review + causal-inquiry/formal check + blind_review + runtime proof required.',
+    };
+    if (gate.riskTier && tierRail[gate.riskTier]) lines.push(tierRail[gate.riskTier]);
   }
 
   const delivery = formatDeliverySummary(home, env);
