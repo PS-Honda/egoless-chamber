@@ -19,6 +19,10 @@
 - Classify by the changed behavior, its consequences, and reversibility. Inspect the affected boundary before escalating uncertainty. Reclassify when consequential impact remains unclear. Honor required repository and owner gates at every tier.
 - Risk tiers govern verification. Model tiers govern reasoning cost. Managed Tier 4 refers to worktree isolation.
 
+## Agent verification contract
+- Design automated checks for coding-agent self-correction: (1) **single-step** (no manual login or service startup), (2) **fast** inner loop, (3) **actionable errors** (expected vs actual, failing path/check, and next command), and (4) **deterministic** (isolated from host config and non-flaky).
+- Select Test Pyramid depth by risk tier: **Tier 1** — static (types, lint, build) + unit; **Tier 2** — add integration/E2E and property-based tests for parsers, guards, or invariants; **Tier 3** — add formal/state-machine verification (e.g., TLA+) where critical concurrency or state invariants warrant it.
+
 ## Brief and workspace
 - Check each named path, type, limit, and claimed existing behavior against real code before writing the brief.
 - Lock acceptance criteria and evidence requirements before work begins; prohibit unrequested extras.

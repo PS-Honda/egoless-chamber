@@ -75,7 +75,7 @@ function sectionBody(markdown: string, heading: string): string {
 
 export function evaluateItemGate(
   itemDir: string,
-  options: { cwd?: string; requireActive?: boolean } = {}
+  options: { cwd?: string; requireActive?: boolean; env?: NodeJS.ProcessEnv } = {}
 ): { ok: boolean; riskTier?: RiskTier; reasons: string[] } {
   const reasons: string[] = [];
   const specPath = join(itemDir, 'SPEC.md');
@@ -83,28 +83,28 @@ export function evaluateItemGate(
   let riskTier: RiskTier | undefined;
 
   if (!existsSync(specPath)) {
-    reasons.push('SPEC.md is missing.');
+    reasons.push('SPEC.md is missing. Run ego item scaffold <slug> or create SPEC.md with ## Risk tier.');
   } else {
     specText = readFileSync(specPath, 'utf8');
     const tierBody = sectionBody(specText, 'Risk tier');
     const tierMatches = [...tierBody.matchAll(/^\s*(?:[-*]\s*)?(?:Selected\s*:\s*)?\*{0,2}Tier\s*([123])\b/gim)].map(m => m[1]);
     const uniqueTiers = [...new Set(tierMatches)];
     if (uniqueTiers.length === 0) {
-      reasons.push('SPEC.md ## Risk tier is blank or missing Tier 1/2/3.');
+      reasons.push('SPEC.md ## Risk tier is blank or missing Tier 1/2/3. Add exactly one line such as "Tier 1", "Tier 2", or "Tier 3".');
     } else if (uniqueTiers.length > 1) {
-      reasons.push('SPEC.md ## Risk tier lists multiple tiers; specify exactly one.');
+      reasons.push(`SPEC.md ## Risk tier lists multiple tiers (${uniqueTiers.map(t => `Tier ${t}`).join(', ')}); keep exactly one.`);
     } else {
       riskTier = `Tier ${uniqueTiers[0]}` as RiskTier;
     }
   }
 
   if (!existsSync(join(itemDir, 'TASKS.md'))) {
-    reasons.push('TASKS.md is missing.');
+    reasons.push('TASKS.md is missing. Run ego item scaffold <slug> to create it.');
   }
 
   if (options.requireActive !== false) {
     const cwd = options.cwd ?? process.cwd();
-    const active = activeItemDir(cwd);
+    const active = activeItemDir(cwd, options.env);
     if (!active || !existsSync(active) || realpathSync(active) !== realpathSync(itemDir)) {
       reasons.push('Item is not active in this worktree. Run ego item activate <slug>.');
     }

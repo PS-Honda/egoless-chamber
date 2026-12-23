@@ -39,6 +39,7 @@ Use the requested outcome to decide which steps below apply.
 - Before slicing, run the prior-art check in [build or reuse](../ambient/references/build-or-reuse.md): necessity, existing code by function and by domain, platform feature, installed dependency. Approve a new dependency only after its fitness check.
 - Name the upstream seam that blocks each margin case, so downstream lanes do not add duplicate defensive code.
 - Tell lanes to test the normal flow, reachable branches, and seam blockers; skip pass-through wiring; and collapse three or more cases with the same arrange-act-assert shape into a data-driven test.
+- Specify single-step, fast, deterministic check commands (no manual login/service start; isolated from host config) and match the Test Pyramid layer (static, unit, integration/E2E, property-based, or formal/TLA+ for Tier 3 critical state machines) to the slice's risk tier.
 - Alternative proposal: when planning or a lane finds the change unnecessary, a smaller or reused path, or a better upstream blocker, send the lead a short proposal (option, reason, effect on criteria and risk). Do not change locked scope silently.
 - After each lane or round, run a small `pressuring` micro-audit of that round's diff so the final review stays small.
 - Split long lists into roughly 12–16 items per lane.

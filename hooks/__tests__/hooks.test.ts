@@ -20,8 +20,8 @@ test('ward blocks dangerous git including develop and permits normal operations'
   for (const branch of ['main', 'master', 'develop', 'release-v1']) {
     expect(command(`git push --force origin ${branch}`)).not.toBeNull();
   }
-  expect(command('git push --force-with-lease origin develop')).not.toBeNull();
-  expect(command('git push -f origin HEAD:main')).not.toBeNull();
+  expect(command('git push --force-with-lease origin develop')).toContain('develop');
+  expect(command('git push -f origin HEAD:main')).toContain('HEAD:main');
   expect(command('git push origin main --force')).not.toBeNull();
   expect(command('git -C repo -c core.abbrev=8 push --force origin main')).not.toBeNull();
   expect(command('git --git-dir=repo/.git push origin "+HEAD:refs/heads/develop"')).not.toBeNull();
@@ -212,21 +212,12 @@ test('ward write_gate defaults to off, blocks/asks without gated active item, al
   mkdirSync(itemDir, { recursive: true });
   writeFileSync(join(itemDir, 'SPEC.md'), '# feat-test\n\n## Risk tier\n<!-- blank -->\n');
   writeFileSync(join(itemDir, 'TASKS.md'), '# Tasks\n');
-  const { setActiveItem } = require('../../cli/lib/active-item');
-  const { worktreeGitDir } = require('../../cli/lib/active-item');
-  const prevHome = process.env.EGO_HOME;
-  process.env.EGO_HOME = home;
-  try {
-    setActiveItem(worktreeGitDir(repoDir)!, itemDir);
-    expect(evaluateWard(productEdit, env).decision).toBe('deny');
+  setActiveItem(worktreeGitDir(repoDir)!, itemDir, env);
+  expect(evaluateWard(productEdit, env).decision).toBe('deny');
 
-    // Fill Risk tier -> allows
-    writeFileSync(join(itemDir, 'SPEC.md'), '# feat-test\n\n## Risk tier\nTier 1\n');
-    expect(evaluateWard(productEdit, env)).toEqual({ decision: 'allow' });
-  } finally {
-    if (prevHome === undefined) delete process.env.EGO_HOME;
-    else process.env.EGO_HOME = prevHome;
-  }
+  // Fill Risk tier -> allows
+  writeFileSync(join(itemDir, 'SPEC.md'), '# feat-test\n\n## Risk tier\nTier 1\n');
+  expect(evaluateWard(productEdit, env)).toEqual({ decision: 'allow' });
 });
 
 test('bearing resolves active item first, emits anchor/delivery, and adds POST-COMPACT on compact', () => {
@@ -387,7 +378,7 @@ test('seal enforces Ball-in-Court footer and fresh ship-check for Proven claims'
   // Claiming Proven without DELIVERY-REPORT.md -> blocks (both labeled and plain PROVEN)
   expect(
     evaluateStopChecks({ cwd: repoDir, last_assistant_message: `Status: PROVEN\n\n${validFooter}` }, { env })
-  ).toContain('ship-check');
+  ).toContain('missing DELIVERY-REPORT.md, proof-report.json, SPEC.md');
   expect(
     evaluateStopChecks({ cwd: repoDir, last_assistant_message: `This is PROVEN.\n\n${validFooter}` }, { env })
   ).toContain('ship-check');
@@ -449,16 +440,16 @@ test('seal enforces Ball-in-Court footer and fresh ship-check for Proven claims'
 
   // Downgraded local-container ship-check blocks claiming REAL-PROVEN, allows LOCAL-CONTAINER-PROVEN
   shipCheck('feat-seal', { repo: 'seal-checks-repo', root: join(home, 'workspaces'), env: 'local-container', locale: 'en' });
-  expect(
-    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
-  ).toContain('ship-check');
+  const mismatchErr = evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env });
+  expect(mismatchErr).toContain('claimed REAL-PROVEN');
+  expect(mismatchErr).toContain('LOCAL-CONTAINER-PROVEN');
   expect(
     evaluateStopChecks({ cwd: repoDir, last_assistant_message: `LOCAL-CONTAINER-PROVEN\n\n${validFooter}` }, { env })
   ).toBeNull();
 
   // Deleting cited evidence invalidates PROVEN claim -> blocks
   rmSync(join(itemDir, 'evidence', 'log.txt'));
-  expect(
-    evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env })
-  ).toContain('ship-check');
+  const missingEvErr = evaluateStopChecks({ cwd: repoDir, last_assistant_message: `REAL-PROVEN\n\n${validFooter}` }, { env });
+  expect(missingEvErr).toContain('ship-check');
+  expect(missingEvErr).toContain('evidence/log.txt');
 });

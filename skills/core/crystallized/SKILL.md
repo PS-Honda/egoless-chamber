@@ -20,6 +20,7 @@ description: Separate tested completion from independent system proof and produc
 ## Completed
 
 - Run targeted checks for the lane and any required build.
+- Verify through the applicable Test Pyramid layers for the risk tier (static → unit → integration/E2E → property-based for parsers/invariants, plus formal/TLA+ for Tier 3 critical state machines), keeping check output deterministic and expected-vs-actual.
 - Where applicable demonstrate that an AC-derived test fails before the fix and passes after it.
 - Record the actual before and after evidence or explain why it was unavailable.
 - Integrate the batch where the owner has authorized integration.

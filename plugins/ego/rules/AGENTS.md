@@ -13,9 +13,9 @@
 2. Reproduce faults and establish their cause. Do not hide errors, silently substitute results, or repair only symptoms.
 3. Place complexity behind deep modules with narrow, clean seams. Use straightforward layers and dependency injection when useful.
 4. Make retryable operations idempotent and failures explicit, observable, and recoverable.
-5. Derive test expectations from the locked specification and acceptance criteria, never from the implementation under test.
+5. Derive test expectations from the locked specification and acceptance criteria, never from the implementation under test. Automated checks should be single-step, fast, deterministic, and emit unambiguous expected-vs-actual diagnostics so coding agents can self-correct.
 6. Keep context within the configured window policy. The default is 400k tokens, with a warning at 350k and compaction at 380k.
-7. Put critical constraints into deterministic commands or hooks so the shortest path is the correct path.
+7. Put critical constraints into deterministic commands or hooks so the shortest path is the correct path. Match verification depth across the test pyramid (static, unit, integration, end-to-end, property-based for parsers/invariants, and formal methods such as TLA+ when Tier 3 critical state invariants warrant them).
 8. Give independent reviewers the diff, artifact, and raw evidence. Start a fresh context and use a different model family when available. Record the level of independence actually used.
 9. Investigate unfamiliar domains and primary sources before asking abstract design questions.
 10. Mark recommendations separately from owner-locked decisions. A question is not a decision; do not ask again about settled policy.
@@ -105,6 +105,10 @@
 3. **Tier 3** covers security-sensitive changes, data integrity, irreversible behavior, or broad architectural impact, including changes whose behavior depends on external infrastructure boundaries outside the repo (load balancer, TLS termination, ingress, API gateway, DNS, redirects, CDN) until a read-only runtime probe verifies live topology. Review the proposed contract and recovery in a fresh context before locking it, then run the required integration suite and independent post-batch standards, spec, and security review. Plan independent system proof for the affected flow.
 - Classify by the changed behavior, its consequences, and reversibility. Inspect the affected boundary before escalating uncertainty. Reclassify when consequential impact remains unclear. Honor required repository and owner gates at every tier.
 - Risk tiers govern verification. Model tiers govern reasoning cost. Managed Tier 4 refers to worktree isolation.
+
+## Agent verification contract
+- Design automated checks for coding-agent self-correction: (1) **single-step** (no manual login or service startup), (2) **fast** inner loop, (3) **actionable errors** (expected vs actual, failing path/check, and next command), and (4) **deterministic** (isolated from host config and non-flaky).
+- Select Test Pyramid depth by risk tier: **Tier 1** — static (types, lint, build) + unit; **Tier 2** — add integration/E2E and property-based tests for parsers, guards, or invariants; **Tier 3** — add formal/state-machine verification (e.g., TLA+) where critical concurrency or state invariants warrant it.
 
 ## Brief and workspace
 - Check each named path, type, limit, and claimed existing behavior against real code before writing the brief.
