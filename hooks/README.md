@@ -24,13 +24,13 @@ Gates live in `[policy]` of `persona.toml`. Each accepts `off`, `ask`, or `block
 ```toml
 [policy]
 write_gate = "ask"             # default off: product edits need an active ledger item
-route_gate = "ask"             # default ask: subagent calls need a route receipt
+route_gate = "ask"             # default ask: subagent and external CLI lane launches need a route receipt
 protected_branch_push = "ask"  # default ask: pushes to protected branches
 footer_gate = "on"             # default on: seal checks the Ball-in-Court footer
 ```
 
-- `write_gate` asks or blocks product-file edits when no ledger item is active. Its message points to `ego item quick`. Under `block`, `ego item stage` shell calls are denied as well.
-- `route_gate` applies to subagent (`Agent`) calls in Claude Code. A call needs an explicit `model` and a recent `ego route <scope> --json` receipt, and Opus needs approval.
+- `write_gate` asks or blocks product-file edits and non-read-only shell commands when no active item passes `ego item gate` (pointing to `ego item quick`). Only read-only `ego` subcommands (`route`, `tierlist`, `doctor`, `item decisions|gate`, `tracker status|check`, `memory list|audit`, `ship-check --dry-run`, `build-plugin --check`) bypass it; mutating `ego` commands such as `ego item stage` are gated until an active item passes.
+- `route_gate` covers both Claude Code subagent (`Agent`) calls (requiring an explicit non-Opus `model` and a recent `ego route <scope> --json` receipt; Opus requires approval) and shell launches of external CLI lanes (`claude -p`, `codex exec`, `kiro-cli chat`, `opencode run`, `agy run|chat|exec`, `run-lane(s).sh`) unless dispatched via `ego lane run` or backed by a recent route receipt.
 - `protected_branch_push` covers ordinary pushes to `protected_branches`. Force pushes stay blocked.
 - `footer_gate` makes `seal` require the 4-line Ball-in-Court footer in the final reply.
 - `seal` also refuses a Proven claim without a fresh `ship-check`, and for Tier 2/3 items without a passing `ego item gate --review`.

@@ -72,7 +72,6 @@ export function verifyPluginBundle(root = projectRoot): string[] {
     join(root, '.grok-plugin', 'marketplace.json'),
   ];
   const versionedManifests = [
-    join(bundle, 'plugin.json'),
     join(bundle, '.antigravity-plugin', 'plugin.json'),
     join(bundle, '.claude-plugin', 'plugin.json'),
     join(bundle, '.codex-plugin', 'plugin.json'),
@@ -91,21 +90,11 @@ export function verifyPluginBundle(root = projectRoot): string[] {
     else {
       try {
         const manifest = JSON.parse(readFileSync(path, 'utf8')) as {
-          $schema?: string;
-          displayName?: string;
           version?: string;
           plugins?: Array<{ name: string; version?: string }>;
         };
         if (versionedManifests.includes(path) && manifest?.version !== version) {
           errors.push(`Expected plugin version ${version} in ${path}`);
-        }
-        if (path === join(bundle, 'plugin.json')) {
-          if (manifest?.$schema !== 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json') {
-            errors.push(`Expected Agent Plugins 1.1.0 $schema in ${path}`);
-          }
-          if ('displayName' in manifest) {
-            errors.push(`Unexpected displayName in ${path} (not in Agent Plugins 1.1.0 schema)`);
-          }
         }
         if (versionedMarketplaces.includes(path) && manifest?.plugins?.find(plugin => plugin.name === 'ego')?.version !== version) {
           errors.push(`Expected plugin version ${version} in ${path}`);
@@ -138,6 +127,9 @@ export function verifyPluginBundle(root = projectRoot): string[] {
       // Missing or unreadable resources fail together with empty ones.
     }
     errors.push('Missing, empty, or unreadable bundle resource: ' + file);
+  }
+  if (existsSync(join(bundle, 'plugin.json'))) {
+    errors.push(`Unexpected root plugin.json in ${bundle} (conflicts with Codex .codex-plugin/plugin.json discovery).`);
   }
   if (existsSync(bundle)) {
     const symlink = hasSymlink(bundle);
@@ -190,13 +182,6 @@ export function buildPlugin(options: { root?: string; check?: boolean } = {}): s
     ],
   });
 
-  writeJson(join(bundle, 'plugin.json'), {
-    $schema: 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json',
-    name: 'ego',
-    version,
-    description,
-    license: 'MIT',
-  });
   writeJson(join(bundle, '.antigravity-plugin', 'plugin.json'), {
     name: 'ego',
     version,
