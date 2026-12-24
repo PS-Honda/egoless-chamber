@@ -23,6 +23,12 @@ secondary = "agy"
 protected_branches = ["main", "master", "develop", "release"]
 # Optional pre-write gate for product files: off | ask | block (default: off).
 write_gate = "off"
+# Optional delegation routing gate: off | ask | block (default: ask).
+# route_gate = "ask"
+# Optional guard for ordinary pushes to protected_branches: off | ask | block (default: ask).
+# protected_branch_push = "ask"
+# Optional Ball-in-Court 4-line footer check in seal hook: on | off (default: on).
+# footer_gate = "on"
 # Optional extra connector control: blocker | ask | allowed (use harness permissions).
 online_mcp_mode = "allowed"
 online_mcp_prefixes = ["mcp__claude_ai_"]

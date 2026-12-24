@@ -20,9 +20,14 @@ test('build-plugin produces valid zero-symlink 4-harness bundle with /ego aliase
     expect(summary).toContain('8 command aliases');
     expect(summary).toContain('4 hooks');
     expect(verifyPluginBundle(source)).toEqual([]);
-    const rootManifest = JSON.parse(readFileSync(join(source, 'plugins', 'ego', 'plugin.json'), 'utf8'));
-    expect(rootManifest.$schema).toBe('https://agent-plugins.org/schemas/1.1.0/plugin.schema.json');
-    expect(rootManifest.displayName).toBeUndefined();
+    expect(existsSync(join(source, 'plugins', 'ego', 'plugin.json'))).toBe(false);
+    const codexManifest = JSON.parse(readFileSync(join(source, 'plugins', 'ego', '.codex-plugin', 'plugin.json'), 'utf8'));
+    expect(codexManifest.hooks).toBe('./hooks/codex-hooks.json');
+    const agyManifest = JSON.parse(readFileSync(join(source, 'plugins', 'ego', '.antigravity-plugin', 'plugin.json'), 'utf8'));
+    expect(agyManifest.name).toBe('ego');
+    writeFileSync(join(source, 'plugins', 'ego', 'plugin.json'), JSON.stringify({ name: 'ego' }));
+    expect(verifyPluginBundle(source).some(err => err.includes('Unexpected root plugin.json'))).toBe(true);
+    rmSync(join(source, 'plugins', 'ego', 'plugin.json'));
     const bundle = join(temp, 'installed ego');
     cpSync(join(source, 'plugins', 'ego'), bundle, { recursive: true });
     expect(readFileSync(join(bundle, 'commands', 'cor.md'), 'utf8')).toContain('skills/coring/SKILL.md');
