@@ -247,16 +247,12 @@ function badge(kind: 'ok' | 'fail' | 'warn' | 'muted', p: Palette): string {
 
 function tierBadge(tier: string, p: Palette): string {
   switch (tier.trim().toLowerCase()) {
-    case 'apex':
-      return p.magenta(p.bold(tier));
     case 'lead':
       return p.cyan(p.bold(tier));
     case 'mid':
       return p.green(tier);
-    case 'light':
-      return p.yellow(tier);
     case 'cheap':
-      return p.dim(tier);
+      return p.yellow(tier);
     default:
       return tier;
   }
@@ -269,8 +265,8 @@ export function formatMainHelp(pretty: boolean): string {
     {
       title: 'Setup & Health',
       items: [
-        ['doctor [--home <path>]', 'Check harnesses, context policy, and config/hooks'],
-        ['setup [options]', 'Configure host, models, proof env, and optional tools'],
+        ['doctor [--home <path>]', 'Check harnesses, models, context policy, and config/hooks'],
+        ['setup [options]', 'Save host, tools, and options; asks nothing'],
         ['sync [--target <h>] [--apply]', 'Sync skills and context policy (dry-run by default)'],
         ['mcp sync [--profile <p>] [--apply]', 'Sync MCP server configurations across harnesses'],
       ],
@@ -278,7 +274,7 @@ export function formatMainHelp(pretty: boolean): string {
     {
       title: 'Routing',
       items: [
-        ['tierlist [--abstract]', 'List all scopes and bound model routing'],
+        ['tierlist [--abstract]', 'List all scopes and their model routing'],
         ['route <scope> [--json] [--abstract]', 'Show routing and CLI hint for a scope'],
       ],
     },
@@ -359,12 +355,22 @@ export function formatDoctor(lines: string[], pretty: boolean): string {
   const tools: string[] = [];
   const policy: string[] = [];
   const configs: string[] = [];
+  const models: string[] = [];
   let okCount = 0;
   let missingCount = 0;
   let issueCount = 0;
 
   for (const rawLine of lines) {
     const line = sanitizeTerminalText(rawLine);
+    if (line.startsWith('models ')) {
+      models.push(`  ${badge('ok', p)} ${line.slice('models '.length)}`);
+      continue;
+    }
+    if (line.startsWith('warning: ')) {
+      issueCount++;
+      models.push(`  ${badge('warn', p)} ${p.yellow(line.slice('warning: '.length))}`);
+      continue;
+    }
     if (line.endsWith(': available') || line.includes(': missing')) {
       const idx = line.indexOf(': ');
       const name = line.slice(0, idx);
@@ -426,6 +432,9 @@ export function formatDoctor(lines: string[], pretty: boolean): string {
   const out: string[] = [banner('ego doctor', 'Environment & harness diagnostics', true), ''];
   if (tools.length) {
     out.push(section('Harnesses & Tools', true), ...tools, '');
+  }
+  if (models.length) {
+    out.push(section('Models', true), ...models, '');
   }
   if (policy.length) {
     out.push(section('Environment & Policy', true), ...policy, '');
@@ -566,7 +575,7 @@ export function formatSetup(rawText: string, pretty: boolean): string {
   const lines = rawText.split(/\r?\n/);
   const out: string[] = [banner('ego setup', 'Harness & model routing configuration', true), ''];
   for (const line of lines) {
-    const kv = /^([^:]+):\s*(.+)$/.exec(line);
+    const kv = /^([^:]+):\s+(.+)$/.exec(line);
     if (kv) {
       out.push(`  ${p.bold(kv[1] + ':')} ${p.cyan(kv[2])}`);
     } else if (line.trim()) {

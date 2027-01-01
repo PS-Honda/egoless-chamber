@@ -1,17 +1,27 @@
 import { test, expect, afterAll } from 'bun:test';
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { adaptTierlist, loadScopesRegistry, renderLocalModelsToml, SUPPORTED_HARNESSES } from '../lib/setup';
-import { routes, route, tierlist } from '../lib/route';
+import { adaptTierlist, loadScopesRegistry, renderLocalModelsToml, setup, SUPPORTED_HARNESSES } from '../lib/setup';
+import { route, routes } from '../lib/route';
+import { doctor } from '../lib/doctor';
+import { loadFamilies, resolveModel, type ModelCatalog } from '../lib/models';
+import { repoRoot } from '../lib/persona';
+import { formatDoctor, stripAnsi } from '../lib/ui';
+import { fakeTools, isolatedEnv } from './helpers/fake-tools';
 import { codebaseSearchMode, configureCodebaseSearch } from '../lib/codebase-search';
 
 const root = mkdtempSync(join(tmpdir(), 'ego-setup-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-const adapt = (host: string, availableHarnesses: string[], modelCatalog?: Record<string, Record<string, string>>) =>
-  adaptTierlist({ host, availableHarnesses, modelCatalog, home: join(root, 'empty-home') });
+// Every spawned `ego` sees only these fake tools and never the real ego home.
+const path = fakeTools(join(root, 'bin'), { codex: null, agy: null, 'kiro-cli': null, opencode: null, claude: '', grok: '' });
+const spawnEgo = (args: string[], env = isolatedEnv(path), cwd?: string) =>
+  Bun.spawnSync([process.execPath, join(import.meta.dir, '..', 'ego.ts'), ...args], { env, cwd });
 
+const families = loadFamilies(repoRoot);
+const adapt = (host: string, availableHarnesses: string[], local: ModelCatalog = {}) =>
+  adaptTierlist({ host, availableHarnesses, resolve: (tool, tier) => resolveModel(tool, tier, { families, local, cache: {} }) });
 const choices = (a: ReturnType<typeof adaptTierlist>) =>
   Object.values(a.task_routing).flatMap(r => [r.primary, ...r.fallbacks]);
 
@@ -31,10 +41,8 @@ test('global instructions are opt-in, idempotent, short, and reversible in nativ
   writeFileSync(inactive, '# Original Codex rules\n');
   writeFileSync(paths[3], '# OpenCode rules\n');
   const out = join(home, 'models.toml');
-  const run = (...args: string[]) => Bun.spawnSync([
-    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--host', 'codex',
-    '--available', 'codex,claude,agy,grok,kiro-cli,opencode', '--home', home, '--out', out, ...args,
-  ]);
+  const run = (...args: string[]) => spawnEgo(['setup', '--host', 'codex',
+    '--available', 'codex,claude,agy,grok,kiro-cli,opencode', '--home', home, '--out', out, ...args]);
   const preview = run('--global-instructions', 'on', '--dry-run', '--json');
   expect(preview.exitCode).toBe(0);
   expect(JSON.parse(preview.stdout.toString()).host).toBe('codex');
@@ -72,10 +80,8 @@ test('setup keeps the OpenCode Claude fallback and restores pre-existing empty f
   mkdirSync(dirname(kiro), { recursive: true });
   writeFileSync(claude, 'Keep my shared rules.');
   writeFileSync(kiro, '');
-  const run = (available: string, mode: string) => Bun.spawnSync([
-    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--host', 'opencode',
-    '--available', available, '--home', home, '--out', join(home, 'models.toml'), '--global-instructions', mode,
-  ]);
+  const run = (available: string, mode: string) => spawnEgo(['setup', '--host', 'opencode',
+    '--available', available, '--home', home, '--out', join(home, 'models.toml'), '--global-instructions', mode]);
   const openCodeOnly = run('opencode', 'on');
   expect(openCodeOnly.exitCode).toBe(2);
   expect(openCodeOnly.stderr.toString()).toContain('OpenCode inherits existing Claude global instructions');
@@ -99,17 +105,18 @@ test('setup keeps the OpenCode Claude fallback and restores pre-existing empty f
 test('setup selects and preserves an OpenCode worker while keeping review independent', () => {
   const home = join(root, 'custom-worker');
   const out = join(home, 'models.toml');
-  const run = (...args: string[]) => Bun.spawnSync([
-    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--host', 'codex',
-    '--available', 'codex,agy,opencode', '--home', home, '--out', out, '--json', ...args,
-  ]);
-  const models = JSON.stringify({ codex: { light: 'review-codex' }, agy: { mid: 'worker-agy', light: 'review-agy' },
-    opencode: { mid: 'bailian-token-plan/qwen4-max' } });
-  expect(run('--code-worker', 'opencode').stderr.toString()).toContain('Bind a mid-tier model');
-  expect(run('--models', JSON.stringify({ opencode: { mid: 'provider/model;extra' } }), '--code-worker', 'opencode')
+  const run = (...args: string[]) => spawnEgo(['setup', '--host', 'codex',
+    '--available', 'codex,agy,opencode', '--home', home, '--out', out, '--json', ...args]);
+  expect(run('--models', JSON.stringify({ opencode: { mid: 'provider/model;extra' } }))
+    .stderr.toString()).toContain('Use the full provider/model ID');
+  expect(run('--models', JSON.stringify({ opencode: { cheap: 'bare-model' } }), '--code-worker', 'opencode')
     .stderr.toString()).toContain('Use the full provider/model ID');
   expect(existsSync(out)).toBe(false);
-  const selected = run('--models', models, '--code-worker', 'opencode');
+  // No bound mid model is needed any more.
+  const unbound = JSON.parse(run('--code-worker', 'opencode', '--dry-run').stdout.toString());
+  expect(unbound.task_routing.code_standard.primary).toMatchObject({ harness: 'opencode', model: 'default' });
+
+  const selected = run('--models', JSON.stringify({ opencode: { mid: 'bailian-token-plan/qwen4-max' } }), '--code-worker', 'opencode');
   expect(selected.exitCode).toBe(0);
   const configured = JSON.parse(selected.stdout.toString());
   expect(configured.task_routing.code_standard.primary).toMatchObject({ harness: 'opencode', model: 'bailian-token-plan/qwen4-max' });
@@ -119,48 +126,158 @@ test('setup selects and preserves an OpenCode worker while keeping review indepe
   const retained = run();
   expect(retained.exitCode).toBe(0);
   expect(JSON.parse(retained.stdout.toString()).task_routing.code_standard.primary).toEqual(configured.task_routing.code_standard.primary);
-  expect(JSON.parse(route('code-standard', true, { configPath: out })).cli_hint).toBe('opencode --model bailian-token-plan/qwen4-max');
+  expect(JSON.parse(route('code-standard', true, { configPath: out, home, env: {}, lister: () => null, cwd: home })).cli_hint)
+    .toBe('opencode --model bailian-token-plan/qwen4-max');
   const reset = run('--code-worker', 'auto');
   expect(reset.exitCode).toBe(0);
   expect(JSON.parse(reset.stdout.toString()).task_routing.code_standard.primary.harness).toBe('agy');
 });
 
-test('setup preserves saved bindings over discovery and across temporary harness removal', () => {
+test('setup keeps saved overrides and the worker across temporary harness removal', () => {
   const home = join(root, 'saved-models');
   const out = join(home, 'models.toml');
-  mkdirSync(join(home, '.codex'), { recursive: true });
-  writeFileSync(join(home, '.codex', 'config.toml'), 'model = "discovered-codex"\n');
   const run = (available: string, ...args: string[]) => {
-    const result = Bun.spawnSync([
-      process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--host', 'codex',
-      '--available', available, '--home', home, '--out', out, '--json', ...args,
-    ]);
+    const result = spawnEgo(['setup', '--host', 'codex', '--available', available, '--home', home, '--out', out, '--json', ...args]);
     expect(result.stderr.toString()).toBe('');
     expect(result.exitCode).toBe(0);
     return JSON.parse(result.stdout.toString());
   };
-
-  const models = { codex: { mid: 'saved-codex', light: 'review-codex' }, opencode: { mid: 'provider/saved-worker' } };
+  const models = { codex: { mid: 'saved-codex' }, opencode: { mid: 'provider/saved-worker' } };
   const initial = run('codex,opencode', '--models', JSON.stringify(models), '--code-worker', 'opencode');
-  expect(initial.model_catalog).toEqual(models);
-  expect(run('codex,opencode').model_catalog).toEqual(models);
+  expect(initial.model_overrides).toEqual(models);
 
   const parked = run('codex');
-  expect(parked.model_catalog).toEqual(models);
+  expect(parked.model_overrides).toEqual(models);
+  expect(parked.code_standard_harness).toBe('opencode');
   expect(parked.task_routing.code_standard.primary).toMatchObject({ harness: 'codex', model: 'saved-codex' });
   expect(run('codex,opencode').task_routing.code_standard.primary).toEqual(initial.task_routing.code_standard.primary);
 
   const updated = run('codex,opencode', '--models', JSON.stringify({ codex: { mid: 'updated-codex' } }));
-  expect(updated.model_catalog).toEqual({ ...models, codex: { ...models.codex, mid: 'updated-codex' } });
-  expect(run('codex,opencode').model_catalog).toEqual(updated.model_catalog);
+  expect(updated.model_overrides).toEqual({ ...models, codex: { mid: 'updated-codex' } });
 });
 
-test('route omits a CLI command for untrusted model identifiers', () => {
-  const configPath = join(root, 'unsafe-route.toml');
-  writeFileSync(configPath, '[task_routing.code_standard.primary]\nharness = "opencode"\nmodel = "provider/model;extra"\n');
-  const result = JSON.parse(route('code-standard', true, { configPath }));
-  expect(result.primary.model).toBe('provider/model;extra');
-  expect(result.cli_hint).toBe('Check the harness configuration and select the model in its native CLI.');
+test('setup asks nothing, needs no flags, and uses no second tool on its own', () => {
+  const home = join(root, 'fresh');
+  const out = join(home, '.egoless-chamber', 'models.local.toml');
+  const env = isolatedEnv(path, { CLAUDECODE: '1' });
+  const preview = spawnEgo(['setup', '--home', home, '--dry-run'], env);
+  expect(preview.stderr.toString()).toBe('');
+  expect(preview.exitCode).toBe(0);
+  expect(existsSync(join(home, '.egoless-chamber'))).toBe(false);
+
+  const result = spawnEgo(['setup', '--home', home], env);
+  expect(result.exitCode).toBe(0);
+  const text = result.stdout.toString();
+  expect(text).toContain('Host: claude');
+  expect(text).toContain('Tools in use: claude\n');
+  expect(text).toContain('Found but not used: codex, agy, grok, kiro-cli, opencode. To use them: ego setup --available claude,codex,agy,grok,kiro-cli,opencode');
+  expect(text).toContain('Models for claude: cheap haiku, mid sonnet, lead default');
+  expect(text).toContain('--codebase-search guide|install');
+  expect(Bun.TOML.parse(readFileSync(out, 'utf8'))).toEqual({
+    host: 'claude', proof_env: 'local-container', available_harnesses: ['claude'],
+  });
+  expect(existsSync(`${out}.bak`)).toBe(false);
+});
+
+test('--models takes only the three tiers', () => {
+  const result = spawnEgo(['setup', '--host', 'claude', '--home', join(root, 'tiers'), '--models', '{"claude":{"light":"haiku"}}']);
+  expect(result.exitCode).toBe(2);
+  expect(result.stderr.toString()).toContain('--models takes the tiers cheap, mid, lead');
+});
+
+// The shape that setup wrote before: computed routes and a catalog beside the choices.
+const oldFile = [
+  'host = "agy"',
+  'secondary_host = "claude"',
+  'code_standard_harness = "agy"',
+  'host_mode = "host-native-plus-heavy-lanes"',
+  'proof_env = "local-device"',
+  'available_harnesses = ["agy", "claude", "opencode"]',
+  'opencode_confirmed_cheap_model = "provider/auto"',
+  '[model_catalog]',
+  'agy = { apex = "gemini-carbon-high", mid = "gemini-helium-high", cheap = "gemini-hydrogen-low", lead = "gemini-neon-high", light = "gemini-helium-medium" }',
+  'claude = { lead = "sonnet", mid = "sonnet", light = "sonnet" }',
+  'opencode = { mid = "provider/flash", cheap = "provider/gone" }',
+  'codex = { mid = "gpt-6.1-sol" }',
+  '[task_routing.code_standard]',
+  'primary = { harness = "agy", model = "gemini-old", effort = "medium" }',
+  'fallbacks = []',
+  'max_parallel = 4',
+  'tier = "mid"',
+  '',
+].join('\n');
+const lists: Record<string, string> = {
+  agy: 'gemini-helium-high\tHelium\ngemini-4-hydrogen-low\tHydrogen\ngemini-4-neon-high\tNeon\n',
+  opencode: 'provider/flash\nprovider/auto\n',
+  codex: JSON.stringify({ models: [{ slug: 'gpt-6.2-sol', visibility: 'list' }, { slug: 'gpt-6.1-sol', visibility: 'list' }] }),
+};
+const lister = (command: string[]) => lists[command[0]] ?? null;
+
+test('an old file gives working routes without setup; setup migrates it, backs it up and names what it dropped', async () => {
+  const home = join(root, 'old-format');
+  const out = join(home, '.egoless-chamber', 'models.local.toml');
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, oldFile);
+  const env = { PATH: '' };
+  const table = routes({ home, env, lister });
+  expect(table.code_standard.primary).toMatchObject({ harness: 'agy', model: 'gemini-helium-high' });
+  // OpenCode comes first for cheap work, but it has no known cheap model left here.
+  expect(table.code_cheap.primary).toMatchObject({ harness: 'claude', model: 'haiku' });
+  expect(table.code_cheap.fallbacks).toContainEqual({ harness: 'agy', model: 'gemini-4-hydrogen-low', effort: 'auto' });
+  expect(table.stakeholder_docs.primary).toMatchObject({ harness: 'claude', model: 'sonnet' });
+  expect(table.frame_grill.primary).toMatchObject({ harness: 'agy', model: 'default' });
+  expect(readFileSync(out, 'utf8')).toBe(oldFile);
+  expect(doctor(home, root, { env, lister })).toContain('warning: settings file has the old format; run ego setup to rewrite it');
+
+  writeFileSync(`${out}.bak`, 'an earlier backup');
+  const text = await setup({ home, env, lister });
+  expect(readFileSync(`${out}.bak`, 'utf8')).toBe('an earlier backup');
+  expect(readFileSync(`${out}.bak.1`, 'utf8')).toBe(oldFile);
+  expect(text).toContain(`Backup: ${out}.bak.1`);
+  for (const line of [
+    'Kept: host agy', 'Kept: secondary_host claude', 'Kept: code_standard_harness agy', 'Kept: proof_env local-device',
+    'Kept: available_harnesses agy,claude,opencode', 'Kept: opencode mid provider/flash as an override',
+    'Dropped: agy mid gemini-helium-high (the family gives the same model)',
+    'Dropped: agy cheap gemini-hydrogen-low (no longer in the agy model list)',
+    'Dropped: claude mid sonnet (the family gives the same model)',
+    'Dropped: codex mid gpt-6.1-sol (older version of the family; now follows the newest)',
+    'Dropped: opencode cheap provider/gone (no longer in the opencode model list)',
+    "Dropped: agy lead gemini-neon-high (lead is now the tool's own default)",
+    'Dropped: agy apex gemini-carbon-high (this tier no longer exists)',
+    'Dropped: claude light sonnet (this tier no longer exists)',
+    'Dropped: task_routing (routes are now computed at each call)',
+  ]) expect(text.split('\n')).toContain(line);
+  expect(Bun.TOML.parse(readFileSync(out, 'utf8'))).toEqual({
+    host: 'agy', secondary_host: 'claude', code_standard_harness: 'agy', proof_env: 'local-device',
+    available_harnesses: ['agy', 'claude', 'opencode'], model_overrides: { opencode: { mid: 'provider/flash' } },
+  });
+  expect(routes({ home, env, lister })).toEqual(table);
+});
+
+test('doctor shows each tool in use and warns about what needs attention', () => {
+  const home = join(root, 'doctor');
+  const ego = join(home, '.egoless-chamber');
+  mkdirSync(ego, { recursive: true });
+  writeFileSync(join(ego, 'models.local.toml'), [
+    'host = "agy"', 'available_harnesses = ["agy", "codex", "claude"]',
+    '[model_overrides.agy]', 'cheap = "gemini-removed"',
+  ].join('\n'));
+  writeFileSync(join(ego, 'persona.toml'), '[model_catalog.claude]\nlight = "haiku"\napex = "opus"\n');
+  writeFileSync(join(ego, 'models.cache.json'), JSON.stringify({
+    agy: { at: '2027-01-01T00:00:00.000Z', resolved: { mid: 'gemini-helium-high' } },
+  }));
+  const env = { PATH: '' };
+  const lines = doctor(home, root, { env, lister: command => command[0] === 'agy' ? 'gemini-4-hydrogen-low\tH\n' : null });
+  expect(lines).toContain("models agy: cheap gemini-removed (local override), mid default (tool default: no match)");
+  expect(lines).toContain("models codex: cheap default (tool default: model list not available), mid default (tool default: model list not available)");
+  expect(lines).toContain('models claude: cheap haiku (family alias), mid sonnet (family alias)');
+  expect(lines).toContain('warning: agy cheap override gemini-removed is not in the agy model list');
+  expect(lines).toContain('warning: agy mid: no listed model matches the family gemini-{version}-helium-high');
+  expect(lines).toContain('warning: codex model list not available');
+  expect(lines).toContain('warning: persona model_catalog.claude.light is ignored; the tiers are cheap, mid, lead');
+  expect(lines).toContain('warning: persona model_catalog.claude.apex is ignored; the tiers are cheap, mid, lead');
+  expect(lines.some(line => /^warning: agy mid changed on \d{4}-\d\d-\d\d: gemini-helium-high -> default$/.test(line))).toBe(true);
+  expect(stripAnsi(formatDoctor(lines, true))).toContain('Models\n');
 });
 
 test('codebase search defaults to skip without probing or running any command', () => {
@@ -245,17 +362,12 @@ test('codebase search skips an existing global install and unsupported Node.js',
 
 test('setup CLI keeps optional tool messages off JSON stdout and validates the mode before writing', () => {
   const out = join(root, 'search-setup', 'models.toml');
-  const run = (...args: string[]) => Bun.spawnSync([
-    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--host', 'codex', '--available', 'codex',
-    '--home', join(root, 'empty-home'), '--out', out, '--json', ...args,
-  ]);
+  const run = (...args: string[]) => spawnEgo(['setup', '--host', 'codex', '--available', 'codex',
+    '--home', join(root, 'empty-home'), '--out', out, '--json', ...args]);
   const invalid = run('--codebase-search', 'invalid');
   expect(invalid.exitCode).toBe(2);
   expect(invalid.stderr.toString()).toContain('--codebase-search must be skip, guide, or install');
   expect(existsSync(out)).toBe(false);
-  const jsonWithoutHost = Bun.spawnSync([process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--json']);
-  expect(jsonWithoutHost.exitCode).toBe(2);
-  expect(jsonWithoutHost.stdout.toString()).toBe('');
   const preview = run('--dry-run', '--codebase-search', 'install');
   expect(preview.exitCode).toBe(0);
   expect(JSON.parse(preview.stdout.toString()).host).toBe('codex');
@@ -278,137 +390,36 @@ test('core scopes.toml has 14 abstract scopes and zero hardcoded vendor models',
 
 test('multi-harness setup routes prefer_host scopes to host and separates blind_review from code_standard', () => {
   const a = adapt('claude', ['claude', 'codex', 'agy'], {
-    claude: { lead: 'claude-lead', mid: 'claude-mid', light: 'claude-light' },
-    codex: { lead: 'codex-lead', mid: 'codex-mid', light: 'codex-light' },
-    agy: { lead: 'agy-lead', mid: 'agy-mid', light: 'agy-light' },
+    codex: { mid: 'codex-mid' },
+    agy: { mid: 'agy-mid' },
   });
   expect(a.host_mode).toBe('external-lane-first');
-  expect(a.proof_env).toBe('local-container');
   expect(Object.keys(a.task_routing)).toHaveLength(14);
-  expect(a.task_routing.frame_grill.primary).toMatchObject({ harness: 'claude', model: 'claude-lead' });
+  expect(a.task_routing.frame_grill.primary).toMatchObject({ harness: 'claude', model: 'default' });
   expect(a.task_routing.code_standard.primary).toMatchObject({ harness: 'codex', model: 'codex-mid' });
-  expect(a.task_routing.blind_review.primary.harness).not.toBe(a.task_routing.code_standard.primary.harness);
+  expect(a.task_routing.raw_research.primary).toMatchObject({ harness: 'codex', model: 'codex-mid' });
+  const review = a.task_routing.blind_review.primary;
+  expect(review.harness).not.toBe('codex');
+  expect(review.model).not.toBe('codex-mid');
   expect(a.task_routing.blind_review.adapted_note).toContain('Cross-model review');
 });
 
-test('proof_env validates and round-trips through local TOML', () => {
-  const a = adaptTierlist({ host: 'claude', availableHarnesses: ['claude'], proofEnv: 'local-device', home: join(root, 'empty-home') });
-  expect(a.proof_env).toBe('local-device');
-  expect(Bun.TOML.parse(renderLocalModelsToml(a)).proof_env).toBe('local-device');
-  expect(() => adaptTierlist({ host: 'claude', availableHarnesses: ['claude'], proofEnv: 'invalid-env', home: join(root, 'empty-home') })).toThrow('Invalid proof environment');
+test('proof_env validates and is kept in the local file', async () => {
+  const home = join(root, 'proof');
+  const run = (proofEnv?: string) => setup({ host: 'claude', proofEnv, home, env: { PATH: '' } });
+  await expect(run('invalid-env')).rejects.toThrow('Invalid proof environment');
+  await run('local-device');
+  await run();
+  expect((Bun.TOML.parse(readFileSync(join(home, '.egoless-chamber', 'models.local.toml'), 'utf8')) as Record<string, unknown>).proof_env).toBe('local-device');
 });
 
 test('Claude and OpenCode can separate review and never fall back to the implementer', () => {
-  const a = adapt('claude', ['claude', 'opencode'], {
-    claude: { mid: 'implementation-model' },
-    opencode: { light: 'review-model' },
-  });
+  const a = adapt('claude', ['claude', 'opencode'], { opencode: { mid: 'provider/review-model' } });
   expect(a.task_routing.code_standard.primary.harness).toBe('claude');
-  expect(a.task_routing.blind_review.primary).toMatchObject({ harness: 'opencode', model: 'review-model' });
+  expect(a.task_routing.blind_review.primary).toMatchObject({ harness: 'opencode', model: 'provider/review-model' });
   expect(a.task_routing.blind_review.fallbacks).toEqual([]);
-  const same = adapt('claude', ['claude', 'opencode'], {
-    claude: { mid: 'shared-model' },
-    opencode: { light: 'shared-model' },
-  });
+  const same = adapt('claude', ['claude', 'opencode'], { claude: { mid: 'shared/model' }, opencode: { mid: 'shared/model' } });
   expect(same.task_routing.blind_review.adapted_note).toContain('same model ID');
-});
-
-test('unbound review model displays setup guidance instead of an invocation', () => {
-  const a = adapt('claude', ['claude', 'opencode']);
-  const local = join(root, 'unbound.toml');
-  writeFileSync(local, renderLocalModelsToml(a));
-  const result = JSON.parse(route('blind_review', true, { configPath: local }));
-  expect(result.primary.harness).toBe('opencode');
-  expect(result.adapted_note).toContain('bind the missing model IDs');
-  expect(result.cli_hint).not.toContain('--model ');
-});
-
-test('raw research ranks explicit light then cheap across available harnesses', () => {
-  const a = adapt('codex', ['codex', 'agy', 'opencode'], {
-    codex: { lead: 'parent-model', cheap: 'economy-model' },
-    agy: { mid: 'regular-model' },
-    opencode: { light: 'provider/light-model', cheap: 'provider/economy-model' },
-    grok: { light: 'unavailable-model' },
-  });
-  const local = join(root, 'research-models.toml');
-  writeFileSync(local, renderLocalModelsToml(a));
-  const research = JSON.parse(route('raw-research', true, { configPath: local }));
-  expect(research.primary).toMatchObject({ harness: 'opencode', model: 'provider/light-model', model_tier: 'light' });
-  expect(research.fallbacks.map(({ model }: { model: string }) => model)).toEqual(['economy-model', 'provider/economy-model']);
-  expect(research.cli_hint).toBe('opencode --model provider/light-model');
-});
-
-test('raw research asks the owner when only native defaults or mid and lead are present', () => {
-  const home = join(root, 'research-home');
-  const native = join(home, '.config', 'opencode', 'opencode.json');
-  const local = join(home, 'models.toml');
-  mkdirSync(dirname(native), { recursive: true });
-  writeFileSync(native, JSON.stringify({ model: 'provider/parent' }));
-  const runSetup = (...args: string[]) => Bun.spawnSync([
-    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--host', 'opencode',
-    '--available', 'opencode', '--json', '--home', home, '--out', local, ...args,
-  ]);
-  const runRoute = () => Bun.spawnSync([
-    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'route', 'raw_research', '--config', local, '--json',
-  ]);
-  expect(runSetup('--models', JSON.stringify({ opencode: { mid: 'provider/regular', lead: 'provider/parent' } })).exitCode).toBe(0);
-  const blocked = runRoute();
-  expect(blocked.exitCode).toBe(2);
-  expect(blocked.stdout.toString()).toBe('');
-  expect(blocked.stderr.toString()).toContain('Ask the owner which model to use before delegating');
-
-  const saved = Bun.TOML.parse(readFileSync(local, 'utf8')) as ReturnType<typeof adaptTierlist>;
-  saved.task_routing.raw_research.primary.model = 'provider/regular';
-  writeFileSync(local, renderLocalModelsToml(saved));
-  expect(runRoute().exitCode).toBe(2);
-
-  expect(runSetup('--models', JSON.stringify({ opencode: { cheap: 'provider/explicit-cheap' } })).exitCode).toBe(0);
-  expect(runSetup().exitCode).toBe(0);
-  expect(JSON.parse(runRoute().stdout.toString()).primary).toMatchObject({
-    harness: 'opencode', model: 'provider/explicit-cheap', model_tier: 'cheap',
-  });
-});
-
-test('OpenCode research confirmation stays with the stored cheap model across disable and re-enable', () => {
-  const home = join(root, 'research-reenable-home');
-  const native = join(home, '.config', 'opencode', 'opencode.json');
-  const local = join(home, 'models.toml');
-  mkdirSync(dirname(native), { recursive: true });
-  writeFileSync(native, JSON.stringify({ model: 'provider/parent' }));
-  const runSetup = (harness: string, cheap?: string) => Bun.spawnSync([
-    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'setup', '--host', harness,
-    '--available', harness, '--json', '--home', home, '--out', local,
-    ...(cheap ? ['--models', JSON.stringify({ opencode: { cheap } })] : []),
-  ]);
-  const runRoute = () => Bun.spawnSync([
-    process.execPath, join(import.meta.dir, '..', 'ego.ts'), 'route', 'raw_research', '--config', local, '--json',
-  ]);
-
-  expect(runSetup('opencode').exitCode).toBe(0);
-  expect(runSetup('codex', 'provider/requested-cheap').exitCode).toBe(0);
-  expect(runSetup('opencode').exitCode).toBe(0);
-  const blocked = runRoute();
-  expect(blocked.exitCode).toBe(2);
-  expect(blocked.stderr.toString()).toContain('Ask the owner which model to use before delegating');
-
-  expect(runSetup('opencode', 'provider/confirmed-cheap').exitCode).toBe(0);
-  expect(runSetup('codex').exitCode).toBe(0);
-  expect(runSetup('opencode').exitCode).toBe(0);
-  expect(JSON.parse(runRoute().stdout.toString()).primary.model).toBe('provider/confirmed-cheap');
-
-  const saved = Bun.TOML.parse(readFileSync(local, 'utf8')) as ReturnType<typeof adaptTierlist>;
-  expect(saved.opencode_confirmed_cheap_model).toBe('provider/confirmed-cheap');
-  saved.model_catalog.opencode.cheap = 'provider/unconfirmed-replacement';
-  writeFileSync(local, renderLocalModelsToml(saved));
-  expect(runRoute().exitCode).toBe(2);
-  expect(runSetup('opencode').exitCode).toBe(0);
-  expect(runRoute().exitCode).toBe(2);
-
-  delete saved.model_catalog.opencode.cheap;
-  writeFileSync(local, renderLocalModelsToml(saved));
-  writeFileSync(native, JSON.stringify({ model: 'provider/confirmed-cheap' }));
-  expect(runSetup('opencode').exitCode).toBe(0);
-  expect(runRoute().exitCode).toBe(2);
 });
 
 test('agy host selects host-native-plus-heavy-lanes mode', () => {
@@ -428,20 +439,117 @@ for (const host of SUPPORTED_HARNESSES) {
   });
 }
 
-test('local TOML round trips and routing selects it unless --abstract requested', () => {
-  const a = adapt('grok', ['grok'], { grok: { lead: 'grok-lead', mid: 'grok-mid', light: 'grok-light' } });
-  const local = join(root, 'models.local.toml');
-  writeFileSync(local, renderLocalModelsToml(a));
-  expect(Bun.TOML.parse(readFileSync(local, 'utf8'))).toEqual(a);
-  expect(JSON.parse(route('code-standard', true, { configPath: local })).primary).toMatchObject({
-    harness: 'grok',
-    model: 'grok-mid',
-  });
-  expect(JSON.parse(route('code_standard', true, { abstract: true })).primary.harness).toBe('setup-required');
-  expect(tierlist({ abstract: true })).toContain('setup-required');
+test('the local file round trips and a model that is not a safe word gets no command', () => {
+  const local = join(root, 'unsafe-route.toml');
+  const config = { host: 'opencode', available_harnesses: ['opencode'], model_overrides: { opencode: { mid: 'provider/model;extra' } } };
+  writeFileSync(local, renderLocalModelsToml(config));
+  expect(Bun.TOML.parse(readFileSync(local, 'utf8'))).toEqual(config);
+  const result = JSON.parse(route('code-standard', true, { configPath: local, home: root, env: {}, lister: () => null, cwd: root }));
+  expect(result.primary.model).toBe('provider/model;extra');
+  expect(result.cli_hint).toBe('Check the harness configuration and select the model in its native CLI.');
 });
 
 test('invalid host and empty availability are rejected', () => {
   expect(() => adapt('agy', ['claude'])).toThrow('host must be');
   expect(() => adapt('claude', [])).toThrow('Provide available harnesses');
+});
+
+/** Runs `body` as if the shell had EGO_HOME pointing at a directory that holds the user's own files. */
+async function withShellEgoHome(name: string, body: () => Promise<void> | void) {
+  const shell = join(root, name);
+  const marker = 'host = "codex"\navailable_harnesses = ["codex"]\n';
+  mkdirSync(shell, { recursive: true });
+  writeFileSync(join(shell, 'models.local.toml'), marker);
+  writeFileSync(join(shell, 'persona.toml'), '[model_catalog.claude]\nmid = "from-shell-persona"\n');
+  const previous = process.env.EGO_HOME;
+  process.env.EGO_HOME = shell;
+  try {
+    await body();
+    expect(readdirSync(shell).sort()).toEqual(['models.local.toml', 'persona.toml']);
+    expect(readFileSync(join(shell, 'models.local.toml'), 'utf8')).toBe(marker);
+  } finally {
+    if (previous === undefined) delete process.env.EGO_HOME;
+    else process.env.EGO_HOME = previous;
+  }
+}
+
+test('a home named by the caller and an injected environment win over EGO_HOME of the shell', async () => {
+  await withShellEgoHome('shell-ego', async () => {
+    for (const [name, env] of [['named-home', undefined], ['injected-env', { PATH: '' }]] as const) {
+      const home = join(root, name);
+      const ego = join(home, '.egoless-chamber');
+      await setup({ host: 'claude', home, env, lister: () => null });
+      expect(existsSync(join(ego, 'models.local.toml'))).toBe(true);
+      const table = routes({ home, env, lister: () => null });
+      expect(table.code_standard.primary).toMatchObject({ harness: 'claude', model: 'sonnet' });
+      const lines = doctor(home, root, { env, lister: () => null });
+      expect(lines).toContain(`ego home: ${ego}`);
+      expect(lines).toContain('models claude: cheap haiku (family alias), mid sonnet (family alias)');
+    }
+    // The CLI: --home wins; without it EGO_HOME is used.
+    const home = join(root, 'cli-home');
+    const env = isolatedEnv(path, { EGO_HOME: process.env.EGO_HOME! });
+    expect(spawnEgo(['tierlist', '--home', home], { ...env, CLAUDECODE: '1' }).stdout.toString()).toContain('claude sonnet');
+    expect(spawnEgo(['tierlist'], env).stdout.toString()).toContain('codex default');
+    rmSync(join(process.env.EGO_HOME!, 'models.cache.json'), { force: true });
+  });
+});
+
+const oldCatalog = (catalog: string) => [
+  'host = "agy"', 'secondary_host = "claude"', 'available_harnesses = ["agy", "claude"]', '[model_catalog]', catalog, '',
+].join('\n');
+
+function withOldFile(name: string, content: string) {
+  const home = join(root, name);
+  const out = join(home, '.egoless-chamber', 'models.local.toml');
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, content);
+  return { home, out, env: { PATH: '' } };
+}
+
+test('a versioned name of a listing tool is dropped also when no list can be read', async () => {
+  const { home, out, env } = withOldFile('no-list', oldCatalog('agy = { mid = "gemini-3-helium-high", cheap = "my-own-model" }'));
+  const text = await setup({ home, env, lister: () => null });
+  expect(text.split('\n')).toContain('Dropped: agy mid gemini-3-helium-high (older version of the family; now follows the newest)');
+  expect(text.split('\n')).toContain('Kept: agy cheap my-own-model as an override');
+  expect((Bun.TOML.parse(readFileSync(out, 'utf8')) as Record<string, unknown>).model_overrides).toEqual({ agy: { cheap: 'my-own-model' } });
+});
+
+test('a catalog without task_routing is the old format too', async () => {
+  const { home, out, env } = withOldFile('catalog-only', oldCatalog('agy = { mid = "kept-model", apex = "x" }'));
+  expect(doctor(home, root, { env, lister: () => null })).toContain('warning: settings file has the old format; run ego setup to rewrite it');
+  const text = await setup({ home, env, lister: () => null });
+  expect(text).toContain(`Backup: ${out}.bak`);
+  expect((Bun.TOML.parse(readFileSync(out, 'utf8')) as Record<string, unknown>).model_overrides).toEqual({ agy: { mid: 'kept-model' } });
+});
+
+test('overrides beside an old catalog are kept and win over it', async () => {
+  const { home, out, env } = withOldFile('both', oldCatalog('claude = { mid = "old-mid", cheap = "old-cheap" }') + '\n[model_overrides.claude]\nmid = "opus"\n');
+  const text = await setup({ home, env, lister: () => null });
+  expect(text).toContain('Dropped: claude mid old-mid (model_overrides defines it)');
+  expect((Bun.TOML.parse(readFileSync(out, 'utf8')) as Record<string, unknown>).model_overrides).toEqual({ claude: { mid: 'opus', cheap: 'old-cheap' } });
+});
+
+test('persona wins over an entry of the old file', async () => {
+  const { home, out, env } = withOldFile('persona-wins', oldCatalog('agy = { mid = "old-model" }'));
+  writeFileSync(join(home, '.egoless-chamber', 'persona.toml'), '[model_catalog.agy]\nmid = "persona-model"\n');
+  expect(routes({ home, env, lister: () => null }).code_standard.fallbacks.concat(routes({ home, env, lister: () => null }).code_standard.primary))
+    .toContainEqual({ harness: 'agy', model: 'persona-model', effort: 'medium' });
+  const text = await setup({ home, env, lister: () => null });
+  expect(text.split('\n')).toContain('Dropped: agy mid old-model (persona defines it)');
+  expect((Bun.TOML.parse(readFileSync(out, 'utf8')) as Record<string, unknown>).model_overrides).toBeUndefined();
+});
+
+test('a saved secondary host that is not in use stays in the file, and Kept lines show the final choices', async () => {
+  const { home, out, env } = withOldFile('secondary', oldCatalog('agy = { mid = "kept-model" }'));
+  const text = await setup({ home, env, available: 'agy', models: '{"agy":{"mid":"new-model"}}', lister: () => null });
+  const lines = text.split('\n');
+  expect(lines).toContain('Kept: secondary_host claude');
+  expect(lines).toContain('Dropped: available_harnesses agy,claude (replaced)');
+  expect(lines).toContain('Dropped: agy mid kept-model (replaced)');
+  expect(lines.filter(line => line.startsWith('Kept: ') && line.includes('kept-model'))).toEqual([]);
+  expect((Bun.TOML.parse(readFileSync(out, 'utf8')) as Record<string, unknown>).secondary_host).toBe('claude');
+  await setup({ home, env, available: 'agy', lister: () => null });
+  expect((Bun.TOML.parse(readFileSync(out, 'utf8')) as Record<string, unknown>).secondary_host).toBe('claude');
+  expect(routes({ home, env, lister: () => null }).code_standard.primary.harness).toBe('agy');
 });

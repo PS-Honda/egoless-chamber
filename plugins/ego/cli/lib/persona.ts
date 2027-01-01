@@ -38,6 +38,16 @@ export function egoHome(home = homedir(), env: NodeJS.ProcessEnv = process.env):
   return envHome ? expandHome(envHome, home) : join(home, '.egoless-chamber');
 }
 
+/**
+ * The environment that decides the ego directory of a call: an injected one as it is; else, when the caller
+ * named a home, this process's without EGO_HOME, so that the named home wins; else this process's.
+ */
+export function scopedEnv(home?: string, env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (env) return env;
+  if (home === undefined) return process.env;
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'EGO_HOME'));
+}
+
 export function expandHome(value: string, home = homedir()): string {
   if (value === '~') return home;
   if (value.startsWith('~/') || value.startsWith('~\\')) return join(home, value.slice(2));
@@ -89,6 +99,6 @@ export function defaultMemoryRoot(home = homedir(), root = repoRoot): string {
   return memoryLayout(home, root).memory;
 }
 
-export function defaultModelsLocalPath(home = homedir()): string {
-  return join(egoHome(home), 'models.local.toml');
+export function defaultModelsLocalPath(home = homedir(), env: NodeJS.ProcessEnv = process.env): string {
+  return join(egoHome(home, env), 'models.local.toml');
 }

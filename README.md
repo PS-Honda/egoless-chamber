@@ -35,7 +35,7 @@ By default, the item lives at `~/.egoless-chamber/workspaces/example-shop/items/
 
 When you take the item into a product Git worktree, run `ego item activate missing-total --repo example-shop` there. In harnesses with the Stop hook, `seal` will use that binding to find the ledger's `REPORT.md`. Run `ego item deactivate` when work on the item ends.
 
-Use [harness setup](docs/SETUP.md) to install the plugin or sync skills and bind your own models.
+Use [harness setup](docs/SETUP.md) to install the plugin or sync skills. `ego setup` asks nothing and needs no model names.
 
 ## What counts as evidence
 
@@ -62,7 +62,7 @@ See the [evidence walkthrough](docs/EVIDENCE.md) for a report example, exit code
 
 Two standalone skills ship alongside: [`pick-and-paste`](skills/standalone/pick-and-paste/SKILL.md) prepares offline decision and triage forms with a JSON answer export, and [`service-blueprint`](skills/standalone/service-blueprint/SKILL.md) draws a service blueprint as offline HTML and SVG. Command availability varies by harness.
 
-For a small Tier 1 change, `ego item quick bug missing-total --goal "..."` creates and activates a light item in one step. `ego item gate <slug> [--review]` checks that the item is ready, and with `--review` that Tier 2/3 work has one PR verdict, one Security verdict, and no open blockers. `ego lane run <scope> --brief <file>` dispatches a bounded lane to the harness that `ego route <scope>` resolves. The causal-inquiry reference in `ambient` gives a compact method for tracing a cause and for checking small state machines with the TypeScript helper in `cli/__tests__/helpers/prop.ts`.
+For a small Tier 1 change, `ego item quick bug missing-total --goal "..."` creates and activates a light item in one step. `ego item gate <slug> [--review]` checks that the item is ready, and with `--review` that Tier 2/3 work has one PR verdict, one Security verdict, and no open blockers. `ego lane run <scope> --brief <file>` dispatches a bounded lane to the harness that `ego route <scope>` resolves; `--check "<command>"` runs the check after the worker. The causal-inquiry reference in `ambient` gives a compact method for tracing a cause and for checking small state machines with the TypeScript helper in `cli/__tests__/helpers/prop.ts`.
 
 ## Where things live
 
@@ -70,4 +70,4 @@ Your product repo holds the change. The external Context Ledger holds work items
 
 Hooks run locally without calling a model. `bearing` points the session to its ledger and memory and prints a `TIER RAIL` line for the active item, `ward` checks common intercepted operations (write, route and protected-branch gates are configurable), `sweep` reports leftovers, and `seal` checks the report format, the Ball-in-Court footer, and the Tier 2/3 review gate before it accepts a Proven claim. Their coverage depends on the harness. Keep branch protection and filesystem permissions in place. See the [hook coverage table](hooks/README.md).
 
-Working solo with one harness is supported. For independent review, use a fresh reviewer context and record the reviewer and implementer model IDs when they are available. Model bindings and personal configuration live locally. See [setup and routing](docs/SETUP.md#model-routing), the [CLI reference](cli/README.md), or the [architecture blueprint](docs/ARCHITECTURE-BLUEPRINT.md).
+Working solo with one harness is supported. For independent review, use a fresh reviewer context and record the reviewer and implementer model IDs when they are available. Model choices and personal configuration live locally. See [setup and routing](docs/SETUP.md#models), the [CLI reference](cli/README.md), or the [architecture blueprint](docs/ARCHITECTURE-BLUEPRINT.md).

@@ -46,7 +46,7 @@ function fixture(name: string) {
   git(repo, 'remote', 'add', 'origin', origin);
   git(repo, 'push', 'origin', 'HEAD:' + parent);
 
-  const setup = (...args: string[]) => ego(repo, 'setup', '--host', 'codex', '--available', 'codex',
+  const setup = (...args: string[]) => ego(repo, 'setup', '--host', 'claude', '--available', 'claude',
     '--home', base, '--out', join(base, 'models.toml'), ...args);
   const open = () => {
     expect(ego(repo, 'lane', 'open', lane, '--worktree', checkout)).toContain('Opened managed Tier 4 lane');

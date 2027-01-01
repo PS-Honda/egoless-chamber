@@ -3,14 +3,14 @@
 ## Roles
 - **Lead:** frames the work, verifies every factual claim before briefing, merges permitted work, and owns proof.
 - **Strong Lane:** implements or reviews a bounded contract using the user's configured harnesses from `ego setup`.
-- **Cheap Worker:** handles tightly bounded work using any configured `cheap`-tier harness at low concurrency.
+- **Cheap Worker:** takes small work (one or two files, an exact request, a check that a program can run) on `code_cheap` with `--check`. All else goes to `code_standard` or `code_complex`. No model review for each small task; the risk-tier gates stay.
 - Evaluate the delivered contract and evidence, not the worker's private sequence of steps.
 
 ## Host Orchestrator Mode
-- Concrete host-to-model routing is discovered and bound during `ego setup` (stored in `~/.egoless-chamber/models.local.toml` and `persona.toml`).
+- `ego route <scope>` picks tool and model at each call: your override, else the tool's family in `registry/model-families.toml`, else the tool's own default. `ego setup` saves only choices, in `~/.egoless-chamber/models.local.toml`.
 - **External-lane-first:** host orchestrator plans, frames, merges, and delegates implementation, review, and research to external lanes.
 - **Host-native-plus-heavy-lanes:** host uses its native plan/execute loop for framing and small slices, and dispatches external lanes for parallel worktrees, exhaustive audits, and zero-bias `pressuring` reviews.
-- **Single-harness:** all scopes route to the single available harness mapped across abstract tiers (`apex`, `lead`, `mid`, `light`, `cheap`).
+- **Single-harness:** all scopes route to that harness at the `cheap`, `mid`, or `lead` model tier. A second harness is used only when the user lists it.
 
 ## Risk tiers
 1. **Tier 1** covers reversible, isolated changes with clear checks. Run targeted verification and required repository checks. Invoke independent review when required by the repository or owner, or when the change is reclassified.
@@ -33,7 +33,7 @@
 - Split long lists into lanes of approximately 12–16 items when practical.
 - Each lane lands as one squashed conventional commit when authorized; resolve conflicts per hunk.
 - Integrate when authorized and apply the checks for the selected risk tier.
-- Local commits are permitted. On an owned working branch (`feat/*`, `improve/*`, `fix/*`, ticket or issue branch created for the work), the lead may merge a lane that passed its checks and micro-audit, push the branch to `origin` as backup, and close the lane worktree. Merges and pushes to shared `develop`, `release`, or `main` require an owner request.
+- Local commits are permitted. On an owned working branch (`feat/*`, `improve/*`, `fix/*`, ticket or issue branch created for the work), the lead may merge a lane that passed its checks and any micro-audit, push the branch to `origin` as backup, and close the lane worktree. Merges and pushes to shared `develop`, `release`, or `main` require an owner request.
 
 ## Delivery gates
 - **Cross-Model Review** uses a fresh context and a different model family when available. Verify the actual review and implementation models before starting. Record the independence available when reusing a model family.

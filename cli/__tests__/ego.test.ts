@@ -155,7 +155,7 @@ test('sync defaults to a no-write preview', () => {
 });
 
 test('doctor checks tools and missing configs', () => {
-  const result = doctor(join(root, 'empty-home')).join('\n');
+  const result = doctor(join(root, 'empty-home'), root, { env: { PATH: '' } }).join('\n');
   expect(result).toContain('bun:');
   expect(result).toContain('400000 OK');
   expect(result).toContain('warn 350000, compact 380000, max 400000');
@@ -529,7 +529,7 @@ test('doctor flags missing hook executables in Claude settings and passes when p
       },
     })
   );
-  const badOut = doctor(home, root).join('\n');
+  const badOut = doctor(home, root, { env: { PATH: '' } }).join('\n');
   expect(badOut).toContain('hook missing');
   expect(badOut).toContain('missing-hook.sh');
 
@@ -543,7 +543,7 @@ test('doctor flags missing hook executables in Claude settings and passes when p
       },
     })
   );
-  const okOut = doctor(home, root).join('\n');
+  const okOut = doctor(home, root, { env: { PATH: '' } }).join('\n');
   expect(okOut).toContain('hooks (');
   expect(okOut).toContain(': OK');
   expect(okOut).toContain('claude global instructions:');

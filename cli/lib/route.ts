@@ -1,70 +1,45 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { homedir } from 'node:os';
 import { recordRouteReceipt } from './active-item';
-import { projectRoot } from './doctor';
-import { defaultModelsLocalPath } from './persona';
-import { isUnboundModel, loadScopesRegistry, researchRoute, type Adapted, type Choice, type Routing } from './setup';
+import { TOOL_DEFAULT } from './models';
+import { adaptTierlist, loadScopesRegistry, loadSettings, type Choice, type Routing, type SettingsOptions } from './setup';
 
-export type RouteOptions = {
+export type RouteOptions = Omit<SettingsOptions, 'force'> & {
+  /** The registry view: tiers only, nothing read from this machine and nothing listed. */
   abstract?: boolean;
-  root?: string;
-  home?: string;
-  configPath?: string;
   cwd?: string;
-  env?: NodeJS.ProcessEnv;
 };
 
 export function routes(options: RouteOptions = {}): Record<string, Routing> {
-  const root = options.root ?? projectRoot;
-  const home = options.home ?? homedir();
-  const candidates = [
-    ...(options.configPath ? [options.configPath] : []),
-    defaultModelsLocalPath(home),
-    join(root, 'registry', 'models.local.toml'),
-  ];
-  if (!options.abstract) {
-    for (const path of candidates) {
-      if (existsSync(path)) {
-        const parsed = Bun.TOML.parse(readFileSync(path, 'utf8')) as Partial<Adapted>;
-        if (parsed.task_routing) {
-          const research = parsed.task_routing.raw_research;
-          if (research) {
-            const available = parsed.available_harnesses ?? [research.primary, ...research.fallbacks].map(choice => choice.harness);
-            parsed.task_routing.raw_research = researchRoute(research, available, parsed.model_catalog ?? {}, parsed.opencode_confirmed_cheap_model);
-          }
-          return parsed.task_routing;
-        }
-      }
-    }
-  }
-  const registry = loadScopesRegistry(root);
-  const out: Record<string, Routing> = {};
-  for (const [name, scope] of Object.entries(registry.scopes)) {
-    out[name] = {
-      primary: { harness: 'setup-required', model: `<${scope.tier}>`, effort: scope.default_effort },
+  if (options.abstract) {
+    return Object.fromEntries(Object.entries(loadScopesRegistry(options.root).scopes).map(([name, scope]) => [name, {
+      primary: { harness: 'host', model: `<${scope.tier}>`, effort: scope.default_effort },
       fallbacks: [],
       max_parallel: scope.max_parallel,
       tier: scope.tier,
       ...(scope.prefer_host ? { prefer_host: true } : {}),
       ...(scope.description ? { description: scope.description } : {}),
-    };
+    }]));
   }
-  return out;
+  const { config, resolve } = loadSettings(options);
+  return adaptTierlist({
+    host: config.host,
+    secondaryHost: config.secondary_host && config.available_harnesses.includes(config.secondary_host) ? config.secondary_host : undefined,
+    availableHarnesses: config.available_harnesses,
+    codeWorker: config.code_standard_harness,
+    resolve,
+    root: options.root,
+  }).task_routing;
 }
 
-const format = (c: Choice) => `${c.harness} ${c.model}${c.model_tier ? ` [${c.model_tier}]` : ''}${c.effort ? ` (${c.effort})` : ''}`;
+const format = (c: Choice) => `${c.harness} ${c.model}${c.effort ? ` (${c.effort})` : ''}`;
 
 export function route(name: string, json = false, options: RouteOptions = {}): string {
   const normalized = name.replaceAll('-', '_');
+  // Checked first so that a wrong name does not list any models.
+  if (!(normalized in loadScopesRegistry(options.root).scopes)) throw new Error(`Unknown scope: ${name}`);
   const item = routes(options)[normalized];
-  if (!item) throw new Error(`Unknown scope: ${name}`);
-  if (normalized === 'raw_research' && !options.abstract && !item.primary.model_tier) {
-    throw new Error('No bound light or cheap model for raw_research. Ask the owner which model to use before delegating.');
-  }
 
-  const cliHint = routeHint(item.primary);
-  if (!options.abstract && item.primary.harness !== 'setup-required' && !isUnboundModel(item.primary)) {
+  const cliHint = options.abstract ? 'Run without --abstract to see the models of this machine.' : routeHint(item.primary);
+  if (!options.abstract) {
     try {
       recordRouteReceipt(
         options.cwd ?? process.cwd(),
@@ -97,25 +72,21 @@ export function route(name: string, json = false, options: RouteOptions = {}): s
 }
 
 function routeHint({ harness, model, effort }: Choice): string {
-  if (harness === 'setup-required') return 'Run ego setup to select the available harnesses for this route.';
-  if (isUnboundModel({ harness, model, effort })) {
-    return 'Bind a model with ego setup --models before running this route.';
-  }
   const manual = 'Check the harness configuration and select the model in its native CLI.';
   if (!/^[a-z0-9][a-z0-9._:/-]*(?:\[1m\])?$/i.test(model)) return manual;
-  const modelArg = model.endsWith('[1m]') ? `"${model}"` : model;
+  const words = [harness];
+  if (model !== TOOL_DEFAULT) words.push('--model', model.endsWith('[1m]') ? `"${model}"` : model);
   switch (harness) {
     case 'codex':
     case 'claude':
       if (!/^[a-z0-9][a-z0-9_-]*$/i.test(effort)) return manual;
-      return harness === 'codex'
-        ? `codex --model ${modelArg} -c model_reasoning_effort=${effort}`
-        : `claude --model ${modelArg} --effort ${effort}`;
+      if (effort !== 'auto') words.push(...(harness === 'codex' ? ['-c', `model_reasoning_effort=${effort}`] : ['--effort', effort]));
+      return words.join(' ');
     case 'grok':
     case 'agy':
     case 'kiro-cli':
     case 'opencode':
-      return `${harness} --model ${modelArg}`;
+      return words.join(' ');
     default:
       return manual;
   }

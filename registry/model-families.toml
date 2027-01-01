@@ -1,0 +1,24 @@
+# The only place with vendor model family names. `{version}` is digits joined by `.` or `-`;
+# the highest one in the tool's own list wins. A name without `list` is an alias the tool keeps current.
+[claude]
+cheap = "haiku"
+mid = "sonnet"
+
+[codex]
+list = ["codex", "debug", "models"]
+cheap = "gpt-{version}-luna"
+mid = "gpt-{version}-sol"
+
+[agy]
+list = ["agy", "models"]
+cheap = "gemini-{version}-hydrogen-low"
+mid = "gemini-{version}-helium-high"
+
+[kiro-cli]
+list = ["kiro-cli", "chat", "--list-models", "--format", "json"]
+cheap = "claude-haiku-{version}"
+mid = "claude-sonnet-{version}"
+
+[opencode]
+# Only used to check overrides: providers differ per user.
+list = ["opencode", "models"]
