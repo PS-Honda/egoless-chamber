@@ -1,95 +1,83 @@
 # Set up EGOLESS//CHAMBER
 
-Start with [the README's CLI walkthrough](../README.md#try-the-cli). Keep Bun and Git available to the CLI and to any harness that runs hooks.
-
-## Model routing
-
-From the EGOLESS//CHAMBER checkout, run `ego setup` to discover your coding harnesses and write local model bindings to `~/.egoless-chamber/models.local.toml`. One harness is enough to use the ledger and skills.
+From the EGOLESS//CHAMBER checkout, run:
 
 ```bash
 ego setup
-ego tierlist
-ego route blind_review
 ```
 
-For non-interactive setup, pass the harnesses you actually have. You can supply explicit bindings with `--models` when automatic discovery leaves a scope unbound.
+It asks nothing and names no model you have to look up. The host is Claude inside Claude Code, otherwise the first supported tool on your PATH. Only the host is used. If `ego` is not linked yet, see [the README's CLI walkthrough](../README.md#try-the-cli). Keep Bun and Git available to the CLI and to any harness that runs hooks.
 
-Setup keeps saved model bindings ahead of auto-discovery, including bindings for harnesses temporarily omitted from `--available`. A persona binding or a new `--models` value can replace a saved value, with `--models` taking precedence.
+## Add a second tool
 
 ```bash
-ego setup --host claude --available claude,codex --proof-env local-container
+ego setup --available claude,codex
 ```
 
-The repository defines [14 work scopes and five capability tiers](../registry/scopes.toml). You can inspect the abstract defaults with `ego tierlist --abstract`. The default context policy warns at 350,000 tokens, compacts at 380,000, and uses a 400,000-token window. Each harness applies the thresholds it supports.
+List the host and each tool you want used. **Another tool can send your code to another vendor**, so none is added on its own. `--code-worker <harness>` sends `code_standard` to one of them (`auto` clears it). `--host`, `--secondary` and `--proof-env` set the other choices, and `--dry-run` writes nothing. Setup keeps your choices in `~/.egoless-chamber/models.local.toml` for later runs.
 
-With multiple harnesses, setup can separate `blind_review` from `code_standard` and prefers a different bound model ID. Check the actual reviewer and implementer when independence matters. Route hints describe the configured choices. They do not attest to which agent ran.
+## Models
 
-`ego route raw_research --json` lists explicit `light` and `cheap` bindings across available harnesses, with each choice's `model_tier`. The orchestrator pins one eligible model when dispatching and asks the owner if it cannot pin one. Set `opencode.cheap` via `ego setup --models` or the persona model catalog and run setup with OpenCode in `--available` to confirm the exact model ID for research. Its confirmation survives temporarily removing OpenCode from `--available` while the saved binding still matches that ID.
+The [14 work scopes](../registry/scopes.toml) use three tiers: `cheap`, `mid` and `lead`. For `cheap` and `mid`, each tool's [model family](../registry/model-families.toml) picks the highest version the tool lists. `lead` is the tool's own default. Where no model can be picked, the route says `default`, passes no model flag, and notes why. This project has measured only Claude's `haiku` and `sonnet` for these tiers; the other families are a starting choice.
 
-`--code-worker <harness>` selects the primary harness for `code_standard`. The harness must be in `--available` and have a `mid` model binding. For OpenCode, use the full `provider/model` ID reported by `opencode models`. Setup retains the choice on later runs and routes automatically while the selected worker is unavailable. `--code-worker auto` clears the saved choice.
-
-For example, after connecting Alibaba Cloud directly in OpenCode, substitute your provider ID in this model catalog and run setup from the checkout.
-
-```json
-{
-  "codex": { "light": "gpt-6-sol" },
-  "opencode": { "mid": "bailian-token-plan/qwen4-max" }
-}
-```
+To override one model:
 
 ```bash
-ego setup --host codex --available codex,opencode --models models.json --code-worker opencode
+ego setup --models '{"claude":{"mid":"opus"}}'
 ```
 
-Optional personal settings live in `~/.egoless-chamber/persona.toml`. Start with the [example persona](../registry/persona.example.toml) to set the ledger or memory root, report locale, theme, or interaction mode. Use the [CLI reference](../cli/README.md) for sync and memory commands.
+The keys are `cheap`, `mid` and `lead`; `--models` also takes a JSON file. The saved override wins over a `[model_catalog.<tool>]` entry in your persona. With several tools, `blind_review` prefers another tool and model than `code_standard`. OpenCode has no family, so give it the full `provider/model` ID from `opencode models`.
 
-For connectors that need additional approval controls, see the optional [Ward MCP policy](../hooks/README.md#ward-mcp-policy).
+`ego doctor` shows the `cheap` and `mid` model of each tool in use and where it came from. It warns about an override the tool no longer lists, a list it cannot get, a family without a match, an old settings file, old `light` or `apex` persona keys, and the last time a model changed. `ego tierlist` and `ego route <scope>` show the routes. Model lists are refreshed after a day, and a changed model is reported in one line.
+
+A settings file from an earlier version still works. `ego setup` rewrites it, keeps the old one as a `.bak` file, and prints what it kept and dropped.
+
+## Other settings
+
+Optional personal settings live in `~/.egoless-chamber/persona.toml`. Start with the [example persona](../registry/persona.example.toml) to set the ledger or memory root, report locale, theme, or interaction mode. The default context policy warns at 350,000 tokens, compacts at 380,000, and uses a 400,000-token window; each harness applies the thresholds it supports. Use the [CLI reference](../cli/README.md) for sync and memory commands, and the optional [Ward MCP policy](../hooks/README.md#ward-mcp-policy) for connectors that need more approval controls.
 
 The memory store has `standard/`, `inbox/`, `archive/`, and `projects/<repo>/memory/`. When neither a custom root nor the default store exists, the CLI can read the legacy split across `~/.agents/memory/` and `~/.agents/projects/`. To sync a legacy project separately, pass its scoped Git directory to `ego memory sync --dir`.
 
 ## Optional global instructions
 
-Choose `on` in interactive setup or pass `--global-instructions on` to add a short EGO pointer for the selected harnesses. Setup updates Claude Code's `CLAUDE.md`, Codex's active `AGENTS.md` or `AGENTS.override.md`, Kiro's global `steering/AGENTS.md`, and OpenCode's global `AGENTS.md` in their native config directories. Agy loads rules from its plugin.
+`--global-instructions on` adds a short EGO pointer for the selected harnesses, in Claude Code's `CLAUDE.md`, Codex's active `AGENTS.md` or `AGENTS.override.md`, Kiro's `steering/AGENTS.md`, and OpenCode's `AGENTS.md`, each in its native config directory. Agy loads rules from its plugin. The pointer asks for `kernel/AGENTS.md` only when applying EGO.
 
-The pointer asks the harness to read `kernel/AGENTS.md` only when applying EGO. `--dry-run` lists the files that would change. `--global-instructions off` removes EGO's block from the selected harnesses and preserves user guidance. Setup keeps the current installation when the option is omitted. Rerun with `on` after moving the EGO checkout to refresh its path.
+`off` removes EGO's block and keeps your own text; without the option, setup leaves the installation as it is. `--dry-run` lists the files that would change. Run `on` again after moving the EGO checkout.
 
-OpenCode can inherit `~/.claude/CLAUDE.md` when its native instructions are absent. If that fallback contains guidance, select Claude alongside OpenCode to install one shared EGO pointer in Claude's default config directory. For an independent OpenCode setup, first migrate the existing rules to its native `AGENTS.md`. Select Claude again when removing the shared pointer.
+OpenCode can inherit `~/.claude/CLAUDE.md` when it has no instructions of its own. If that file has guidance, select Claude with OpenCode so one pointer serves both, and select Claude again to remove it. To keep OpenCode separate, first move the rules into its own `AGENTS.md`.
 
 ## Optional codebase search tools
 
-Interactive setup offers `skip`, `guide`, and `install`. The default is `skip`. Pass `--codebase-search` to choose a mode in scripts. The tools are machine-level CLIs shared by harnesses whose PATH includes them.
+`--codebase-search skip|guide|install` covers machine-level search CLIs; the default is `skip`.
 
-- `guide` shows installation commands and upstream links for missing tools.
-- `install` installs missing `ast-grep` and `repomix` globally with Bun on supported Windows, macOS, and Linux hosts. Their packages require Node.js 20 and 22 or newer, respectively. On macOS and Linux, an existing Homebrew installation can install `tgrep`. If a tool cannot be installed or verified on PATH, setup prints its upstream link and continues.
-- `--dry-run` previews the commands and leaves both tools and setup files untouched. Run `ego doctor` to check tool availability from a harness's environment.
+- `guide` shows install commands and upstream links for missing tools.
+- `install` adds missing `ast-grep` (Node.js 20+) and `repomix` (Node.js 22+) globally with Bun on Windows, macOS, and Linux, and `tgrep` through an existing Homebrew on macOS and Linux. Where it cannot install or find a tool on PATH, it prints the link and continues.
 
-```bash
-ego setup --host claude --available claude,codex,agy --codebase-search guide
-```
+`--dry-run` previews the commands. `ego doctor` checks which tools a harness can see.
 
 ## Optional Tier 4 lane cleanup
 
-From the product checkout, choose `on` or `off` in interactive `ego setup`, or pass `--lane-auto-clean on|off`. The setting is local to the Git repository and shared across its worktrees. It starts off. A blank answer or omitted flag keeps the current setting.
+In the product checkout, run `ego setup --lane-auto-clean on`, or `off` (the default). The setting belongs to the Git repository and all its worktrees.
 
-`grounding` creates managed sub-lanes with `ego lane open <branch> --worktree <path>` from the branch that will receive the work. After the worker stops, integrate the lane and record the full landing commit ID. Once the parent is pushed to `origin`, the lead runs `ego lane close <branch> --landed <commit>` from the parent checkout. Branch names follow the project's workflow.
+`grounding` creates a sub-lane with `ego lane open <branch> --worktree <path>` from the branch that will receive the work. After the worker stops, integrate the lane, push the parent to `origin`, and run `ego lane close <branch> --landed <commit>` from the parent checkout.
 
-Cleanup checks the live parent ref at the `origin` push destination and verifies the current lane tip is in the landing, including conflict-free squash merges whose resulting tree matches exactly. It removes the local worktree and local branch. Locked, dirty, moved, unmanaged, and unverifiable worktrees are kept. Ignored files, links, submodules, and hidden index flags also keep a worktree in place. Stop lane workers and avoid parallel Git changes to the same branch or worktree during closeout.
+Cleanup checks that the lane tip is in that landing on `origin`, including a conflict-free squash merge with the same tree, then removes the local worktree and branch. It keeps a worktree that is locked, dirty, moved, unmanaged, unverifiable, or holds ignored files, links, submodules, or hidden index flags. Stop lane workers and other Git work on that branch first.
 
-An interrupted EGO process can leave a PID lock under `egoless-chamber/lanes` in the common Git directory. If the process has exited and no other lane operation is running, remove its `.lock` file before retrying the same command. Keep the adjacent JSON record and any Git worktree lock that EGO created so it can verify ownership during recovery.
+An interrupted run can leave a PID lock under `egoless-chamber/lanes` in the common Git directory. When that process is gone and no other lane command is running, remove the `.lock` file and retry. Keep the JSON record beside it and any Git worktree lock.
 
 ## Ledger workspaces
 
-By default the ledger lives under `~/.egoless-chamber/workspaces/` or the `workspace_root` in your persona. Commands and the `bearing` hook resolve the same workspace from a monorepo root, its subdirectories, or a linked worktree. They use the primary checkout's directory name unless you select a different workspace. From a folder outside Git, ledger commands default to the folder name.
+The ledger lives under `~/.egoless-chamber/workspaces/`, or the persona's `workspace_root`. A monorepo root, its subdirectories, and linked worktrees share one workspace, named after the primary checkout. Outside Git, ledger commands use the folder name.
 
-To share ledger Markdown with the team, run `ego workspace storage repo` followed by `ego workspace init`. Commit `.ego-ledger/.gitignore` and the handoff Markdown with the product change. The storage selection is local Git config. A teammate can read the committed files immediately and run `ego workspace storage repo` to use them through EGO. Linked worktrees use `.ego-ledger/` in their own checkout so the Markdown follows the current branch.
+To share ledger Markdown with the team, run `ego workspace storage repo`, then `ego workspace init`, and commit `.ego-ledger/.gitignore` and the handoff Markdown with the product change. The choice is local Git config, so a teammate runs the same storage command to use the files. Each linked worktree uses its own `.ego-ledger/`, so the Markdown follows the branch.
 
-Repo mode shares `STATUS.md`, `SUMMARY.md`, and each item's `SPEC.md`, `TASKS.md`, `QA.md`, `BIZ.md`, `DDD.md`, and `REPORT.md`. Use `REPORT.md` for the outcome, tested revision, repeatable checks, and links the team can open. Keep screenshots, logs, `proof-report.json`, generated reports, tracker metadata, and private archives outside Git. The ledger's `.gitignore` travels with the Markdown and excludes these files in every clone. Build outputs stored separately use their existing locations.
+Repo mode shares `STATUS.md`, `SUMMARY.md`, and each item's `SPEC.md`, `TASKS.md`, `QA.md`, `BIZ.md`, `DDD.md`, and `REPORT.md`. Put the outcome, tested revision, repeatable checks, and team-readable links in `REPORT.md`. The ledger's `.gitignore` keeps screenshots, logs, `proof-report.json`, generated reports, tracker metadata, and private archives out of Git.
 
-For Tier 2–3, `pressuring` uses `ego item review` to replace the PR and security summary in the item's `REPORT.md`. Use the reviewed PR or commit range and link to the pinned diff list for larger batches. A single repo, a monorepo, and a cross-repo workspace each use one report per item. `seal` checks delivery evidence outside the Markdown review section.
+For Tier 2–3, `pressuring` uses `ego item review` to replace the PR and security summary in the item's `REPORT.md`, one report per item. Use the reviewed PR or commit range, with a link to the pinned diff list for larger batches. `seal` checks delivery evidence outside that review section.
 
-Run `ego workspace storage external` to switch back. Neither command migrates existing files. Re-activate an item if it should use the newly selected ledger. `--repo <name>` or `--root <dir>` opens an external ledger for a single command.
+`ego workspace storage external` switches back. Neither command moves existing files. Re-activate an item to use the new ledger. `--repo <name>` or `--root <dir>` opens an external ledger for one command.
 
-For work spanning independent repos, use external storage in each participating repo and opt in to one named workspace. Repos in the same parent folder keep their own workspaces until selected. Run `ego workspace clear` before changing a repo with a named workspace to repo storage.
+For work across independent repos, keep external storage in each and select one named workspace; `ego workspace clear` restores a repo's default, and is needed before switching it to repo storage.
 
 ```bash
 ego workspace init service-team
@@ -99,9 +87,9 @@ cd ../service-web
 ego workspace use service-team
 ```
 
-The selection lives in local Git config and applies to all worktrees of the selected repo. `ego workspace clear` restores its default. From the non-Git parent, use `ego tracker status <slug> --repo service-team` to access a shared item. Keep one item for the cross-repo work and record each repo's revision, PR, and evidence plus the integrated check there. Activate the item separately in each worktree that needs its report checked at Stop.
+The selection is local Git config and covers all worktrees of that repo. From the non-Git parent, `ego tracker status <slug> --repo service-team` reaches a shared item. Keep one item for the cross-repo work, with each repo's revision, PR, and evidence and the integrated check, and activate it in each worktree whose report Stop should check.
 
-Existing ledgers keep their paths. If a ledger was created with a subdirectory or worktree name, use `--repo <old-name>` for one command or `ego workspace use <old-name>` to keep using it. The same override also distinguishes two checkouts with the same directory name.
+Existing ledgers keep their paths. For one made from a subdirectory or worktree name, or to tell apart two checkouts with the same name, use `--repo <old-name>` or `ego workspace use <old-name>`.
 
 ## Install the plugin
 

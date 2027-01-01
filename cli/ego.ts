@@ -48,7 +48,7 @@ const SUBCOMMAND_HELP: Record<string, string> = {
   workspace: 'Usage:\n  ego workspace init [name] [--root <path>]\n  ego workspace use <name>\n  ego workspace clear\n  ego workspace storage <external|repo>',
   tracker: 'Usage:\n  ego tracker configure <local|jira> [--site <url>] [--project <key>] [--cloud-id <uuid>]\n  ego tracker link <slug> --issue <KEY>\n  ego tracker status|check <slug>\n  ego tracker create <slug> --title <text> --type-id <id> --details-file <path> [--apply]\n  ego tracker comment <slug> --note-file <path> [--apply]',
   memory: 'Usage:\n  ego memory sync [--dir <path>] [--apply]\n  ego memory list [--root <path>] [--scope <scope>] [--untriaged]\n  ego memory audit [--root <path>]\n  ego memory triage-html [--root <path>] [--out <path>] [--locale <en|th>]\n  ego memory promote <path> --topic <topic> [--root <path>] [--apply]\n  ego memory apply <decisions.json> [--root <path>] [--apply]',
-  lane: 'Usage:\n  ego lane open <branch> --worktree <path>\n  ego lane close <branch> --landed <commit>\n  ego lane run <scope> --brief <file> [--cwd <dir>] [--dry-run] [--json] [--timeout <sec>]',
+  lane: 'Usage:\n  ego lane open <branch> --worktree <path>\n  ego lane close <branch> --landed <commit>\n  ego lane run <scope> --brief <file> [--check <command>] [--cwd <dir>] [--dry-run] [--json] [--timeout <sec>]',
   setup: 'Usage: ego setup [--host <h>] [--available <list>] [--models <spec>] [--proof-env <env>] [--codebase-search skip|guide|install] [--global-instructions on|off] [--code-worker auto|<harness>] [--lane-auto-clean on|off] [--dry-run] [--json]',
   sync: 'Usage: ego sync [--target <harness>] [--skills auto|link|skip] [--apply] [--home <path>]',
   mcp: 'Usage: ego mcp sync [--home <path>] [--mcp-file <path>] [--profile <name>] [--target <harness>] [--apply]',
@@ -99,7 +99,7 @@ try {
     console.log(formatStatusLine('ok', closeLane(process.cwd(), value, landed), prettyOut));
   } else if (command === 'lane' && sub === 'run' && value && !value.startsWith('--')) {
     const briefPath = option('--brief');
-    if (!briefPath) throw new Error('Usage: ego lane run <scope> --brief <file> [--cwd <dir>] [--dry-run] [--json] [--timeout <sec>].');
+    if (!briefPath) throw new Error('Usage: ego lane run <scope> --brief <file> [--check <command>] [--cwd <dir>] [--dry-run] [--json] [--timeout <sec>].');
     const timeoutRaw = option('--timeout');
     const timeoutSec = timeoutRaw ? Number(timeoutRaw) : undefined;
     if (timeoutRaw !== undefined && (!Number.isFinite(timeoutSec) || timeoutSec! <= 0)) {
@@ -109,6 +109,7 @@ try {
       briefPath,
       cwd: option('--cwd'),
       dryRun: args.includes('--dry-run'),
+      check: option('--check'),
       timeoutSec,
       home: option('--home'),
       configPath: option('--config'),
@@ -118,7 +119,18 @@ try {
     } else {
       if (result.stdout) process.stdout.write(result.stdout);
       if (result.stderr) process.stderr.write(result.stderr);
-      console.error(`Lane ${result.scope} (${result.harness} ${result.model}) exited ${result.exitCode} in ${result.elapsedSeconds}s.`);
+      if (!result.steps) {
+        console.error(`Lane ${result.scope} (${result.harness} ${result.model}) exited ${result.exitCode} in ${result.elapsedSeconds}s.`);
+      } else {
+        const final = result.steps[result.steps.length - 1]!;
+        if (final.exitCode !== 0 && final.output) console.error(final.output.trimEnd());
+        for (const step of result.steps) {
+          const name = step.step === 'worker' ? `worker ${step.scope} (${step.harness} ${step.model})` : 'check';
+          console.error(`Step ${name} exited ${step.exitCode} in ${step.elapsedSeconds}s${step.timedOut ? ', time limit reached' : ''}.`);
+        }
+        for (const note of result.notes ?? []) console.error(note);
+        console.error(`Lane ${result.scope}: check ${result.check!.passed ? 'passed' : 'failed'} after ${result.elapsedSeconds}s.`);
+      }
     }
     if (!result.dryRun && result.exitCode !== 0) process.exitCode = result.exitCode;
   } else if (command === 'sync') {

@@ -38,7 +38,7 @@ Combines grilling, decision forms, research, DDD-Lite, and Tech Design into one 
 
 ### Stage 2 — Draft and lock scope by slice
 - A discovery brief can close a conversation-preparation request. For delivery, draft each stable slice in the ledger and link any DDD, QA, or stakeholder material to its criteria.
-- Use bound `light` or `cheap` research workers and bound `mid` document workers when delegation pays off. Reserve stronger reasoning for a material decision or risk.
+- Start small checked work on `code_cheap`; use `mid` research and document workers when delegation pays off. Reserve `lead` for a material decision or risk.
 - Lock a slice after required decisions and review are resolved. Grounding maps approved criteria to work, checks, dependencies, risk tier, and estimates before dispatch.
 
 ### Stage 3 — Living Spec Feedback Loop (`condensed`)

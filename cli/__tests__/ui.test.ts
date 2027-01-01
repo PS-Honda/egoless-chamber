@@ -1,6 +1,10 @@
 import { test, expect } from 'bun:test';
 import { join } from 'node:path';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { afterAll } from 'bun:test';
+import { isolatedEnv } from './helpers/fake-tools';
 import {
   formatDoctor,
   formatError,
@@ -21,11 +25,14 @@ import {
 } from '../lib/ui';
 
 const egoPath = join(import.meta.dir, '..', 'ego.ts');
+// An empty home that is also the PATH: setup finds no real tool and reads no real file.
+const home = mkdtempSync(join(tmpdir(), 'ego-ui-'));
+afterAll(() => rmSync(home, { recursive: true, force: true }));
 
-function runEgo(args: string[], env: Record<string, string | undefined> = {}) {
+function runEgo(args: string[], env: Record<string, string | undefined> = {}, base: NodeJS.ProcessEnv = process.env) {
   return spawnSync(process.execPath, [egoPath, ...args], {
     encoding: 'utf8',
-    env: { ...process.env, ...env },
+    env: { ...base, ...env },
   });
 }
 
@@ -103,7 +110,7 @@ test('formatters emit zero ANSI codes in plain mode and preserve key info in pre
   expect(stripAnsi(docPretty)).toContain('Harnesses & Tools');
   expect(stripAnsi(docPretty)).toContain('Summary: 2 OK · 2 missing · 2 issues');
 
-  const rawTier = 'Scope | Tier | Primary | Fallbacks | Max parallel\n--- | --- | --- | --- | ---\nraw_research | light | codex gpt-6-sol | - | 3';
+  const rawTier = 'Scope | Tier | Primary | Fallbacks | Max parallel\n--- | --- | --- | --- | ---\nraw_research | mid | codex gpt-6-sol | - | 3';
   expect(formatTierlist(rawTier, false)).toBe(rawTier);
   const tierPretty = formatTierlist(rawTier, true);
   expect(tierPretty).toContain('┌');
@@ -172,7 +179,7 @@ test('CLI subprocess defaults to plain when piped, honors --color/--plain/NO_COL
   expect(routeJson.stdout).not.toMatch(/\x1b\[/);
   expect(JSON.parse(routeJson.stdout).scope).toBe('code_standard');
 
-  const setupJson = runEgo(['setup', '--host', 'agy', '--available', 'agy', '--dry-run', '--json', '--color'], { FORCE_COLOR: '1' });
+  const setupJson = runEgo(['setup', '--host', 'agy', '--available', 'agy', '--home', home, '--dry-run', '--json', '--color'], { FORCE_COLOR: '1' }, isolatedEnv(home));
   expect(setupJson.status).toBe(0);
   expect(setupJson.stdout).not.toMatch(/\x1b\[/);
   expect(JSON.parse(setupJson.stdout).host).toBe('agy');

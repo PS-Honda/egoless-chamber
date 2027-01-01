@@ -1,19 +1,20 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
-import { createInterface } from 'node:readline/promises';
-import { stdin, stdout } from 'node:process';
-import { projectRoot } from './doctor';
-import { defaultModelsLocalPath, loadPersona } from './persona';
+import { defaultModelsLocalPath, loadPersona, repoRoot, type PersonaConfig } from './persona';
 import { codebaseSearchMode, configureCodebaseSearch } from './codebase-search';
 import { inLaneRepository, laneAutoCleanMode, setLaneAutoClean } from './lane';
 import { applyGlobalInstructions, globalInstructionsMode, planGlobalInstructions } from './global-instructions';
+import {
+  findTool, loadFamilies, matchFamily, MODEL_TIERS, refreshModels, resolveModel, TOOL_DEFAULT,
+  type Families, type Lister, type ModelCache, type ModelCatalog, type Resolved, type Tier,
+} from './models';
 
+export type { ModelCatalog, Tier } from './models';
 export const SUPPORTED_HARNESSES = ['claude', 'codex', 'agy', 'grok', 'kiro-cli', 'opencode'] as const;
 export const PROOF_ENVS = ['local-container', 'local-device', 'staging', 'custom'] as const;
 export type ProofEnv = (typeof PROOF_ENVS)[number];
-export type Tier = 'apex' | 'lead' | 'mid' | 'light' | 'cheap';
-export type Choice = { harness: string; model: string; effort: string; model_tier?: Tier };
+export type Choice = { harness: string; model: string; effort: string };
 export type ScopeDefinition = {
   tier: Tier;
   default_effort: string;
@@ -35,131 +36,152 @@ export type Routing = {
   description?: string;
   adapted_note?: string;
 };
-export type ModelCatalog = Record<string, Partial<Record<Tier, string>>>;
-export type SetupOptions = {
-  host: string;
-  secondaryHost?: string;
-  availableHarnesses: string[];
-  modelCatalog?: ModelCatalog;
-  savedModelCatalog?: ModelCatalog;
-  savedOpenCodeCheapModel?: string;
-  codeWorker?: string;
-  savedCodeWorker?: string;
-  proofEnv?: string;
-  home?: string;
-  root?: string;
-};
-export type Adapted = {
+/** The choices kept in models.local.toml. Routes are computed from them at each call. */
+export type LocalConfig = {
   host: string;
   secondary_host?: string;
   code_standard_harness?: string;
-  host_mode: string;
-  proof_env: string;
+  proof_env?: string;
   available_harnesses: string[];
-  context_policy: Record<string, number>;
-  model_catalog: ModelCatalog;
-  opencode_confirmed_cheap_model?: string;
-  task_routing: Record<string, Routing>;
+  model_overrides: ModelCatalog;
 };
+export type Adapted = { host_mode: string; task_routing: Record<string, Routing> };
+type Saved = Record<string, unknown>;
 
-export function discoverHarnesses(): string[] {
-  return SUPPORTED_HARNESSES.filter(name => Bun.which(name));
+export function discoverHarnesses(env: NodeJS.ProcessEnv = process.env): string[] {
+  return SUPPORTED_HARNESSES.filter(name => findTool(name, env));
 }
 
-export function discoverLocalModels(home = homedir()): ModelCatalog {
-  const catalog: ModelCatalog = {};
-  const codex = join(home, '.codex', 'config.toml');
-  if (existsSync(codex)) {
-    try {
-      const parsed = Bun.TOML.parse(readFileSync(codex, 'utf8')) as { model?: unknown };
-      if (typeof parsed.model === 'string' && parsed.model.trim()) {
-        catalog.codex = { mid: parsed.model.trim() };
-      }
-    } catch {
-      // ignore malformed user config during discovery
-    }
+function detectHost(env: NodeJS.ProcessEnv, among: readonly string[] = SUPPORTED_HARNESSES): string {
+  if (env.CLAUDECODE && among.includes('claude')) return 'claude';
+  const host = discoverHarnesses(env).find(name => among.includes(name)) ?? (among === SUPPORTED_HARNESSES ? undefined : among[0]);
+  if (!host) {
+    throw new Error(`No supported tool found on PATH. Install one of: ${SUPPORTED_HARNESSES.join(', ')}, or run ego setup --host <tool>.`);
   }
-  const claude = join(home, '.claude', 'settings.json');
-  if (existsSync(claude)) {
-    try {
-      const parsed = JSON.parse(readFileSync(claude, 'utf8')) as { model?: unknown };
-      if (typeof parsed.model === 'string' && parsed.model.trim()) {
-        catalog.claude = { lead: parsed.model.trim() };
-      }
-    } catch {
-      // ignore malformed user config during discovery
-    }
-  }
-  const grok = join(home, '.grok', 'config.toml');
-  if (existsSync(grok)) {
-    try {
-      const parsed = Bun.TOML.parse(readFileSync(grok, 'utf8')) as { model?: unknown };
-      if (typeof parsed.model === 'string' && parsed.model.trim()) {
-        catalog.grok = { mid: parsed.model.trim() };
-      }
-    } catch {
-      // ignore malformed user config during discovery
-    }
-  }
-  const opencode = join(home, '.config', 'opencode', 'opencode.json');
-  if (existsSync(opencode)) {
-    try {
-      const parsed = JSON.parse(readFileSync(opencode, 'utf8')) as { model?: unknown };
-      if (typeof parsed.model === 'string' && parsed.model.trim()) {
-        catalog.opencode = { cheap: parsed.model.trim() };
-      }
-    } catch {
-      // ignore malformed user config during discovery
-    }
-  }
-  return catalog;
+  return host;
 }
 
-export function loadScopesRegistry(root = projectRoot): ScopesRegistry {
+export function loadScopesRegistry(root = repoRoot): ScopesRegistry {
   return Bun.TOML.parse(readFileSync(join(root, 'registry', 'scopes.toml'), 'utf8')) as ScopesRegistry;
 }
 
-function resolveModel(harness: string, tier: Tier, catalog: ModelCatalog): string {
-  const entry = catalog[harness];
-  if (entry) {
-    if (entry[tier]) return entry[tier]!;
-    if (tier === 'cheap' && entry.light) return entry.light;
-    if (tier === 'light' && entry.mid) return entry.mid;
-    if (tier === 'apex' && entry.lead) return entry.lead;
-  }
-  return `${harness}:${tier}`;
-}
+/** The old format stored computed routes and a model catalog beside the choices. */
+const isOldFormat = (saved: Saved) => saved.task_routing !== undefined;
 
-export function isUnboundModel(choice: Choice): boolean {
-  return choice.model.startsWith(choice.harness + ':') &&
-    ['apex', 'lead', 'mid', 'light', 'cheap'].includes(choice.model.slice(choice.harness.length + 1));
-}
+const savedCatalog = (saved: Saved): ModelCatalog =>
+  ((isOldFormat(saved) ? saved.model_catalog : saved.model_overrides) ?? {}) as ModelCatalog;
 
-export function researchRoute(route: Routing, available: string[], catalog: ModelCatalog, confirmedOpenCodeCheapModel?: string): Routing {
-  const choices: Choice[] = [];
-  for (const tier of ['light', 'cheap'] as const) {
-    for (const harness of available) {
-      const binding = catalog[harness]?.[tier];
-      const model = typeof binding === 'string' ? binding.trim() : '';
-      if (!model || !/^[a-z0-9][a-z0-9._:/-]*(?:\[1m\])?$/i.test(model)) continue;
-      if (harness === 'opencode' && !/^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9._:/-]*$/i.test(model)) continue;
-      // Setup can infer cheap from the session default. Research requires confirmation of this exact ID.
-      if (harness === 'opencode' && tier === 'cheap' && model !== confirmedOpenCodeCheapModel) continue;
-      const choice = { harness, model, effort: route.primary.effort, model_tier: tier };
-      if (!isUnboundModel(choice) && !choices.some(bound => bound.harness === harness && bound.model === model)) {
-        choices.push(choice);
+const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
+
+/** Choices from either format. For the old one, `kept` and `dropped` say what happened to each entry. */
+function readChoices(saved: Saved, families: Families, cache: ModelCache) {
+  const kept: string[] = [];
+  const dropped: string[] = [];
+  const old = isOldFormat(saved);
+  const overrides: ModelCatalog = old ? {} : savedCatalog(saved);
+  const available = Array.isArray(saved.available_harnesses)
+    ? saved.available_harnesses.filter((name): name is string => (SUPPORTED_HARNESSES as readonly unknown[]).includes(name))
+    : [];
+  const choices = {
+    host: text(saved.host),
+    secondary_host: text(saved.secondary_host),
+    code_standard_harness: text(saved.code_standard_harness),
+    proof_env: text(saved.proof_env),
+    available_harnesses: available.length ? available : undefined,
+    model_overrides: overrides,
+  };
+  if (old) {
+    for (const [key, value] of Object.entries(choices)) {
+      if (key !== 'model_overrides' && value) kept.push(`${key} ${Array.isArray(value) ? value.join(',') : value}`);
+    }
+    for (const [tool, entry] of Object.entries(savedCatalog(saved))) {
+      for (const [tier, value] of Object.entries(entry ?? {})) {
+        const model = text(value);
+        if (!model) continue;
+        const label = `${tool} ${tier} ${model}`;
+        if (tier !== 'cheap' && tier !== 'mid') {
+          dropped.push(`${label} (${tier === 'lead' ? "lead is now the tool's own default" : 'this tier no longer exists'})`);
+          continue;
+        }
+        const family = families[tool];
+        const ids = cache[tool]?.ids;
+        const current = family?.[tier] && (family.list ? matchFamily(family[tier]!, ids ?? []) : family[tier]);
+        if (model === current) dropped.push(`${label} (the family gives the same model)`);
+        else if (ids && !ids.includes(model)) dropped.push(`${label} (no longer in the ${tool} model list)`);
+        // The old format could only name versions, so an older one of the family was a snapshot, not a choice.
+        else if (current && family?.list && matchFamily(family[tier]!, [model])) dropped.push(`${label} (older version of the family; now follows the newest)`);
+        else {
+          overrides[tool] = { ...overrides[tool], [tier]: model };
+          kept.push(`${label} as an override`);
+        }
       }
     }
+    dropped.push('task_routing (routes are now computed at each call)');
+    if (saved.opencode_confirmed_cheap_model) dropped.push('opencode_confirmed_cheap_model (no confirmation step any more)');
   }
-  const [primary, ...fallbacks] = choices;
+  return { choices, kept, dropped };
+}
+
+export type SettingsOptions = {
+  root?: string;
+  home?: string;
+  env?: NodeJS.ProcessEnv;
+  configPath?: string;
+  lister?: Lister;
+  now?: Date;
+  /** List again even when the cached list is recent. */
+  force?: boolean;
+};
+
+/** The effective choices of this machine and a model for each tool and tier. Works without any file. */
+export function loadSettings(options: SettingsOptions = {}) {
+  const root = options.root ?? repoRoot;
+  const home = options.home ?? homedir();
+  const env = options.env ?? process.env;
+  const path = [
+    ...(options.configPath ? [options.configPath] : []),
+    defaultModelsLocalPath(home),
+    join(root, 'registry', 'models.local.toml'),
+  ].find(candidate => existsSync(candidate));
+  const saved = path ? Bun.TOML.parse(readFileSync(path, 'utf8')) as Saved : {};
+  const families = loadFamilies(root);
+  const persona: PersonaConfig = loadPersona(home, root, { env });
+  const host = text(saved.host);
+  const tools = Array.isArray(saved.available_harnesses) && saved.available_harnesses.length
+    ? saved.available_harnesses as string[]
+    : [host ?? detectHost(env)];
+  const cache = refreshModels({
+    tools, families, home, env,
+    overrides: [persona.model_catalog as ModelCatalog, savedCatalog(saved)],
+    force: options.force, lister: options.lister, now: options.now,
+  });
+  const { choices } = readChoices(saved, families, cache);
+  const available = choices.available_harnesses ?? tools;
+  const config: LocalConfig = {
+    ...choices,
+    host: choices.host ?? detectHost(env, available),
+    available_harnesses: available,
+  };
+  const context = { families, persona: persona.model_catalog as ModelCatalog, local: config.model_overrides, cache };
   return {
-    ...route,
-    primary: primary ?? { harness: route.primary.harness, model: `${route.primary.harness}:light`, effort: route.primary.effort },
-    fallbacks,
+    path,
+    old: isOldFormat(saved),
+    config,
+    persona,
+    families,
+    cache,
+    resolve: (tool: string, tier: Tier) => resolveModel(tool, tier, context),
   };
 }
 
-export function adaptTierlist(opts: SetupOptions): Adapted {
+export function adaptTierlist(opts: {
+  host: string;
+  secondaryHost?: string;
+  availableHarnesses: string[];
+  codeWorker?: string;
+  resolve: (harness: string, tier: Tier) => Resolved;
+  root?: string;
+}): Adapted {
   const available = [...new Set(opts.availableHarnesses.map(h => h.trim()).filter(Boolean))];
   if (!available.length || available.some(h => !(SUPPORTED_HARNESSES as readonly string[]).includes(h))) {
     throw new Error(`Provide available harnesses: ${SUPPORTED_HARNESSES.join(', ')}.`);
@@ -169,47 +191,9 @@ export function adaptTierlist(opts: SetupOptions): Adapted {
     throw new Error('The secondary host must be an available harness.');
   }
 
-  const root = opts.root ?? projectRoot;
-  const home = opts.home ?? homedir();
-  const registry = loadScopesRegistry(root);
-  const persona = loadPersona(home, root);
-  const proofEnv = (opts.proofEnv?.trim() || persona.proof_env?.trim() || 'local-container');
-  if (!(PROOF_ENVS as readonly string[]).includes(proofEnv)) {
-    throw new Error(`Invalid proof environment: ${proofEnv}. Choose: ${PROOF_ENVS.join(', ')}.`);
-  }
-  const discovered = discoverLocalModels(home);
-  const catalog: ModelCatalog = { ...opts.savedModelCatalog };
-  for (const harness of available) {
-    catalog[harness] = {
-      ...(discovered[harness] ?? {}),
-      ...(opts.savedModelCatalog?.[harness] ?? {}),
-      ...(persona.model_catalog?.[harness] ?? {}),
-      ...(opts.modelCatalog?.[harness] ?? {}),
-    };
-  }
-  const configuredOpenCodeCheap = available.includes('opencode')
-    ? opts.modelCatalog?.opencode?.cheap ?? persona.model_catalog?.opencode?.cheap
-    : undefined;
-  const savedOpenCodeCheap = opts.savedModelCatalog?.opencode?.cheap;
-  const savedConfirmation = typeof savedOpenCodeCheap === 'string' && savedOpenCodeCheap.trim() === opts.savedOpenCodeCheapModel
-    ? opts.savedOpenCodeCheapModel : undefined;
-  const confirmation = configuredOpenCodeCheap ?? savedConfirmation;
-  const storedOpenCodeCheap = catalog.opencode?.cheap;
-  const confirmedOpenCodeCheapModel = typeof confirmation === 'string' && typeof storedOpenCodeCheap === 'string' &&
-    confirmation.trim() === storedOpenCodeCheap.trim() ? storedOpenCodeCheap.trim() : undefined;
-  if (opts.codeWorker && opts.codeWorker !== 'auto' && !available.includes(opts.codeWorker)) {
-    throw new Error('The code worker must be an available harness.');
-  }
-  const preferredWorker = opts.codeWorker === 'auto' ? undefined : (opts.codeWorker ?? opts.savedCodeWorker);
-  const codeWorker = preferredWorker && available.includes(preferredWorker) ? preferredWorker : undefined;
-  const workerModel = codeWorker ? catalog[codeWorker]?.mid : undefined;
-  if (codeWorker && (typeof workerModel !== 'string' || !workerModel.trim())) {
-    throw new Error('Bind a mid-tier model for the code worker with --models.');
-  }
-  if (codeWorker === 'opencode' && !/^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9._:/-]*$/i.test(workerModel ?? '')) {
-    throw new Error('Use the full provider/model ID for the OpenCode worker.');
-  }
-
+  const registry = loadScopesRegistry(opts.root);
+  // A saved worker that is not available is kept in the file and not used.
+  const codeWorker = opts.codeWorker && available.includes(opts.codeWorker) ? opts.codeWorker : undefined;
   const hostMode =
     available.length <= 1
       ? 'single-harness'
@@ -221,8 +205,9 @@ export function adaptTierlist(opts: SetupOptions): Adapted {
   const pickHarness = (tier: Tier, preferHost?: boolean): string => {
     if (preferHost) return opts.host;
     if (tier === 'cheap') {
-      if (available.includes('opencode')) return 'opencode';
-      return available.find(h => h !== opts.host) ?? opts.host;
+      const order = [...available.filter(h => h === 'opencode'), ...available.filter(h => h !== 'opencode' && h !== opts.host), opts.host];
+      // A tool without a known cheap model would run its default, which can be its dearest one.
+      return order.find(h => !opts.resolve(h, tier).reason) ?? order[0];
     }
     const external = nonCheap.find(h => h !== opts.host);
     return external ?? opts.host;
@@ -230,113 +215,105 @@ export function adaptTierlist(opts: SetupOptions): Adapted {
 
   const taskRouting: Record<string, Routing> = {};
   for (const [scopeName, scope] of Object.entries(registry.scopes)) {
+    const choose = (harness: string): Choice =>
+      ({ harness, model: opts.resolve(harness, scope.tier).model, effort: scope.default_effort });
     const primaryHarness = (scopeName === 'code_standard' && codeWorker) || pickHarness(scope.tier, scope.prefer_host);
-    const primary: Choice = {
-      harness: primaryHarness,
-      model: resolveModel(primaryHarness, scope.tier, catalog),
-      effort: scope.default_effort,
-    };
 
     const fallbackPool = [
       ...(opts.secondaryHost && opts.secondaryHost !== primaryHarness ? [opts.secondaryHost] : []),
       ...available.filter(h => h !== primaryHarness && h !== opts.secondaryHost),
     ];
+    const fallbacks = fallbackPool
+      .filter(h => h !== 'opencode' || scope.tier === 'cheap')
+      .slice(0, 2)
+      .map(choose);
 
-    const fallbacks: Choice[] = [];
-    for (const h of fallbackPool) {
-      if (h === 'opencode' && scope.tier !== 'cheap' && available.length > 1) continue;
-      const model = resolveModel(h, scope.tier, catalog);
-      if (!fallbacks.some(f => f.harness === h && f.model === model)) {
-        fallbacks.push({ harness: h, model, effort: scope.default_effort });
-      }
-      if (fallbacks.length >= 2) break;
-    }
-
+    const { reason } = opts.resolve(primaryHarness, scope.tier);
     taskRouting[scopeName] = {
-      primary,
+      primary: choose(primaryHarness),
       fallbacks,
       max_parallel: scope.max_parallel,
       tier: scope.tier,
       ...(scope.prefer_host ? { prefer_host: true } : {}),
       ...(scope.description ? { description: scope.description } : {}),
+      ...(reason ? { adapted_note: `${primaryHarness} ${scope.tier}: ${reason}; using the tool's own default model.` } : {}),
     };
   }
 
-  if (taskRouting.raw_research) {
-    taskRouting.raw_research = researchRoute(taskRouting.raw_research, available, catalog, confirmedOpenCodeCheapModel);
-  }
   const implementer = taskRouting.code_standard?.primary;
   const review = taskRouting.blind_review;
-  if (review && implementer && available.length >= 2) {
-    const preferred = new Set([review.primary.harness, ...(opts.secondaryHost ? [opts.secondaryHost] : []), ...available]);
-    preferred.delete(implementer.harness);
-    const candidates = [...preferred].map(harness => ({
-      harness,
-      model: resolveModel(harness, review.tier, catalog),
-      effort: review.primary.effort,
-    }));
-    const distinct = candidates.filter(choice => choice.model.toLowerCase() !== implementer.model.toLowerCase());
-    const bound = distinct.filter(choice => !isUnboundModel(choice));
-    review.primary = bound[0] ?? distinct[0] ?? candidates[0];
-    review.fallbacks = bound.filter(choice => choice.harness !== review.primary.harness).slice(0, 2);
-    if (isUnboundModel(review.primary) || isUnboundModel(implementer)) {
-      review.adapted_note = 'Cross-model review: bind the missing model IDs and confirm the actual model families before review.';
-    } else if (!distinct.length) {
-      review.adapted_note = 'Cross-model review unavailable: reviewer and implementer resolve to the same model ID.';
-    } else {
-      review.adapted_note = 'Cross-model review: routed to a different harness and model ID. Confirm the actual model families before review.';
+  if (review && implementer) {
+    let note = 'Single-harness review: use a fresh session and a different model family when one is available.';
+    if (available.length >= 2) {
+      const preferred = new Set([review.primary.harness, ...(opts.secondaryHost ? [opts.secondaryHost] : []), ...available]);
+      preferred.delete(implementer.harness);
+      const candidates = [...preferred].map(harness =>
+        ({ harness, model: opts.resolve(harness, review.tier).model, effort: review.primary.effort }));
+      const named = (c: Choice) => c.model !== TOOL_DEFAULT;
+      const distinct = candidates
+        .filter(c => !named(c) || c.model.toLowerCase() !== implementer.model.toLowerCase())
+        .sort((a, b) => Number(named(b)) - Number(named(a)));
+      review.primary = distinct[0] ?? candidates[0];
+      review.fallbacks = distinct.filter(c => c.harness !== review.primary.harness).slice(0, 2);
+      note = distinct.length
+        ? 'Cross-model review: routed to a different harness. Confirm the actual model families before review.'
+        : 'Cross-model review unavailable: reviewer and implementer resolve to the same model ID.';
     }
-  } else if (review) {
-    review.adapted_note = 'Single-harness review: use a fresh session and a different model family when one is available.';
+    const { reason } = opts.resolve(review.primary.harness, review.tier);
+    review.adapted_note = reason
+      ? `${note} ${review.primary.harness} ${review.tier}: ${reason}; using the tool's own default model.`
+      : note;
   }
 
-  return {
-    host: opts.host,
-    ...(opts.secondaryHost ? { secondary_host: opts.secondaryHost } : {}),
-    ...(preferredWorker ? { code_standard_harness: preferredWorker } : {}),
-    host_mode: hostMode,
-    proof_env: proofEnv,
-    available_harnesses: available,
-    context_policy: { ...registry.context_policy, ...(persona.context_policy ?? {}) },
-    model_catalog: catalog,
-    ...(confirmedOpenCodeCheapModel ? { opencode_confirmed_cheap_model: confirmedOpenCodeCheapModel } : {}),
-    task_routing: taskRouting,
-  };
+  return { host_mode: hostMode, task_routing: taskRouting };
 }
 
-function tomlValue(value: unknown): string {
-  if (typeof value === 'string') return JSON.stringify(value);
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  if (Array.isArray(value)) return `[${value.map(tomlValue).join(', ')}]`;
-  if (value && typeof value === 'object') {
-    return `{ ${Object.entries(value)
-      .map(([key, v]) => `${key} = ${tomlValue(v)}`)
-      .join(', ')} }`;
-  }
-  throw new Error('Unsupported TOML value');
-}
+const tomlKey = (key: string) => (/^[A-Za-z0-9_-]+$/.test(key) ? key : JSON.stringify(key));
 
-export function renderLocalModelsToml(adapted: Adapted): string {
+export function renderLocalModelsToml(config: LocalConfig): string {
   const lines = [
-    `host = ${tomlValue(adapted.host)}`,
-    ...(adapted.secondary_host ? [`secondary_host = ${tomlValue(adapted.secondary_host)}`] : []),
-    ...(adapted.code_standard_harness ? [`code_standard_harness = ${tomlValue(adapted.code_standard_harness)}`] : []),
-    `host_mode = ${tomlValue(adapted.host_mode)}`,
-    `proof_env = ${tomlValue(adapted.proof_env)}`,
-    `available_harnesses = ${tomlValue(adapted.available_harnesses)}`,
-    ...(adapted.opencode_confirmed_cheap_model ? [`opencode_confirmed_cheap_model = ${tomlValue(adapted.opencode_confirmed_cheap_model)}`] : []),
-    `\n[context_policy]`,
-    ...Object.entries(adapted.context_policy).map(([key, value]) => `${key} = ${tomlValue(value)}`),
-    `\n[model_catalog]`,
-    ...Object.entries(adapted.model_catalog).map(([key, value]) => `${key} = ${tomlValue(value)}`),
+    '# Your choices only. Models and routes are computed at each call (see `ego tierlist`).',
+    `host = ${JSON.stringify(config.host)}`,
+    ...(config.secondary_host ? [`secondary_host = ${JSON.stringify(config.secondary_host)}`] : []),
+    ...(config.code_standard_harness ? [`code_standard_harness = ${JSON.stringify(config.code_standard_harness)}`] : []),
+    ...(config.proof_env ? [`proof_env = ${JSON.stringify(config.proof_env)}`] : []),
+    `available_harnesses = ${JSON.stringify(config.available_harnesses)}`,
   ];
-  for (const [name, item] of Object.entries(adapted.task_routing)) {
+  for (const [tool, entry] of Object.entries(config.model_overrides)) {
     lines.push(
-      `\n[task_routing.${name}]`,
-      ...Object.entries(item).map(([key, value]) => `${key} = ${tomlValue(value)}`)
+      `\n[model_overrides.${tomlKey(tool)}]`,
+      ...Object.entries(entry).map(([tier, model]) => `${tomlKey(tier)} = ${JSON.stringify(model)}`)
     );
   }
   return `${lines.join('\n')}\n`;
+}
+
+/** OpenCode names a model `provider/model`; anything else given by hand is refused. */
+function checkOpenCodeModel(model: string) {
+  if (model !== TOOL_DEFAULT && !/^[a-z0-9][a-z0-9_.-]*\/[a-z0-9][a-z0-9._:/-]*$/i.test(model)) {
+    throw new Error(`Use the full provider/model ID for OpenCode, not "${model}".`);
+  }
+}
+
+function parseModelsOption(value: string): ModelCatalog {
+  const parsed = JSON.parse(existsSync(value) ? readFileSync(value, 'utf8') : value) as ModelCatalog;
+  for (const [tool, entry] of Object.entries(parsed ?? {})) {
+    for (const [tier, model] of Object.entries(entry ?? {})) {
+      if (!(MODEL_TIERS as readonly string[]).includes(tier)) {
+        throw new Error(`--models takes the tiers ${MODEL_TIERS.join(', ')}; "${tier}" is not one of them.`);
+      }
+      if (!text(model)) throw new Error(`--models needs a model ID for ${tier}.`);
+      if (tool === 'opencode') checkOpenCodeModel(model);
+    }
+  }
+  return parsed;
+}
+
+/** First free name for a copy of the previous settings file; an existing backup is never overwritten. */
+function backupPath(path: string): string {
+  let candidate = `${path}.bak`;
+  for (let i = 1; existsSync(candidate); i++) candidate = `${path}.bak.${i}`;
+  return candidate;
 }
 
 export async function setup(options: {
@@ -353,87 +330,77 @@ export async function setup(options: {
   laneAutoClean?: string;
   dryRun?: boolean;
   json?: boolean;
+  env?: NodeJS.ProcessEnv;
+  lister?: Lister;
 }): Promise<string> {
-  let { host, available, secondary, proofEnv } = options;
-  let searchMode = codebaseSearchMode(options.codebaseSearch);
-  let instructions = options.globalInstructions === undefined ? undefined : globalInstructionsMode(options.globalInstructions);
+  const searchMode = codebaseSearchMode(options.codebaseSearch);
+  const instructions = options.globalInstructions === undefined ? undefined : globalInstructionsMode(options.globalInstructions);
+  const laneAutoClean = options.laneAutoClean === undefined ? undefined : laneAutoCleanMode(options.laneAutoClean);
+  const flagModels = options.models ? parseModelsOption(options.models) : {};
+  const home = options.home ?? homedir();
+  const env = options.env ?? process.env;
   const out = options.out || defaultModelsLocalPath(options.home);
-  let codeWorker = options.codeWorker;
-  let savedCodeWorker: string | undefined;
-  let savedModelCatalog: ModelCatalog | undefined;
-  let savedOpenCodeCheapModel: string | undefined;
+  let saved: Saved = {};
+  let unreadable = false;
   if (existsSync(out)) {
     try {
-      const existing = Bun.TOML.parse(readFileSync(out, 'utf8')) as Partial<Adapted>;
-      if (typeof existing.code_standard_harness === 'string') savedCodeWorker = existing.code_standard_harness;
-      savedModelCatalog = existing.model_catalog;
-      savedOpenCodeCheapModel = existing.opencode_confirmed_cheap_model;
+      saved = Bun.TOML.parse(readFileSync(out, 'utf8')) as Saved;
     } catch {
-      // Setup can replace an older or invalid generated routing file.
-    }
-  }
-  let laneAutoClean = options.laneAutoClean === undefined ? undefined : laneAutoCleanMode(options.laneAutoClean);
-  const cwd = process.cwd();
-  if (!host || !available) {
-    if (options.json || !stdin.isTTY || !stdout.isTTY) throw new Error('Non-interactive setup requires --host and --available.');
-    const detected = discoverHarnesses();
-    const rl = createInterface({ input: stdin, output: stdout });
-    try {
-      host = host || (await rl.question(`Primary host [${detected[0] || 'claude'}]: `)).trim() || detected[0] || 'claude';
-      secondary = secondary || (await rl.question('Secondary host (optional): ')).trim() || undefined;
-      available =
-        available ||
-        (await rl.question(`Available harnesses, comma-separated [${detected.join(',')}]: `)).trim() ||
-        detected.join(',');
-      proofEnv =
-        proofEnv ||
-        (await rl.question('Default proof env [local-container | local-device | staging | custom] (local-container): ')).trim() ||
-        'local-container';
-      if (options.codebaseSearch === undefined) {
-        const choice = (await rl.question('Codebase Search [skip | guide | install] (skip): ')).trim();
-        searchMode = codebaseSearchMode(choice || undefined);
-      }
-      if (options.globalInstructions === undefined) {
-        const choice = (await rl.question('Global EGO instructions [on | off] (keep current, initially off): ')).trim();
-        if (choice) instructions = globalInstructionsMode(choice);
-      }
-      if (options.codeWorker === undefined) {
-        const choice = (await rl.question('Standard code worker [auto | harness] (' + (savedCodeWorker || 'auto') + '): ')).trim();
-        if (choice) codeWorker = choice;
-      }
-      if (laneAutoClean === undefined && inLaneRepository(cwd)) {
-        const choice = (await rl.question('Auto-clean local Tier 4 lanes after parent push [on | off] (keep current, initially off): ')).trim();
-        if (choice) laneAutoClean = laneAutoCleanMode(choice);
-      }
-    } finally {
-      rl.close();
+      unreadable = true;
     }
   }
 
-  let modelCatalog: ModelCatalog | undefined;
-  if (options.models) {
-    const raw = existsSync(options.models) ? readFileSync(options.models, 'utf8') : options.models;
-    modelCatalog = JSON.parse(raw) as ModelCatalog;
-  }
+  const families = loadFamilies(repoRoot);
+  const persona = loadPersona(home, repoRoot, { env });
+  const flagAvailable = options.available?.split(',').map(h => h.trim()).filter(Boolean);
+  const savedAvailable = readChoices(saved, families, {}).choices.available_harnesses;
+  const known = flagAvailable ?? savedAvailable;
+  const host = options.host ?? text(saved.host) ?? detectHost(env, known);
+  // A host named by flag joins the saved list; otherwise only the host is used.
+  const available = flagAvailable ?? [...new Set([...(savedAvailable ?? []), host])];
 
-  const adapted = adaptTierlist({
-    host,
-    secondaryHost: secondary,
-    availableHarnesses: available.split(','),
-    modelCatalog,
-    savedModelCatalog,
-    savedOpenCodeCheapModel,
-    codeWorker,
-    savedCodeWorker,
-    proofEnv,
-    home: options.home,
+  const cache = refreshModels({
+    tools: [...available, ...(isOldFormat(saved) ? Object.keys(savedCatalog(saved)) : [])],
+    overrides: [persona.model_catalog as ModelCatalog, savedCatalog(saved), flagModels],
+    families, home, env, force: true, write: !options.dryRun, lister: options.lister,
   });
-  const rendered = renderLocalModelsToml(adapted);
-  const instructionChanges = instructions ? planGlobalInstructions(instructions, adapted.available_harnesses, projectRoot, options.home) : [];
+  const { choices, kept, dropped } = readChoices(saved, families, cache);
+
+  const overrides: ModelCatalog = { ...choices.model_overrides };
+  for (const [tool, entry] of Object.entries(flagModels)) overrides[tool] = { ...overrides[tool], ...entry };
+  const proofEnv = options.proofEnv?.trim() || choices.proof_env || persona.proof_env?.trim() || 'local-container';
+  if (!(PROOF_ENVS as readonly string[]).includes(proofEnv)) {
+    throw new Error(`Invalid proof environment: ${proofEnv}. Choose: ${PROOF_ENVS.join(', ')}.`);
+  }
+  if (options.codeWorker && options.codeWorker !== 'auto' && !available.includes(options.codeWorker)) {
+    throw new Error('The code worker must be an available harness.');
+  }
+  const codeWorker = options.codeWorker === 'auto' ? undefined : (options.codeWorker ?? choices.code_standard_harness);
+  const secondary = options.secondary
+    ?? (choices.secondary_host && available.includes(choices.secondary_host) ? choices.secondary_host : undefined);
+
+  const config: LocalConfig = {
+    host,
+    ...(secondary ? { secondary_host: secondary } : {}),
+    ...(codeWorker ? { code_standard_harness: codeWorker } : {}),
+    proof_env: proofEnv,
+    available_harnesses: [...new Set(available)],
+    model_overrides: overrides,
+  };
+  const context = { families, persona: persona.model_catalog as ModelCatalog, local: overrides, cache };
+  const resolve = (tool: string, tier: Tier) => resolveModel(tool, tier, context);
+  const adapted = adaptTierlist({ host, secondaryHost: secondary, availableHarnesses: config.available_harnesses, codeWorker, resolve });
+  // Overrides from the file or persona were given by hand too.
+  if (codeWorker === 'opencode' && available.includes('opencode')) checkOpenCodeModel(resolve('opencode', 'mid').model);
+
+  const instructionChanges = instructions ? planGlobalInstructions(instructions, config.available_harnesses, repoRoot, options.home) : [];
+  const cwd = process.cwd();
   if (laneAutoClean !== undefined && !inLaneRepository(cwd)) throw new Error('Set lane auto-clean from inside the product Git checkout.');
+  const backup = isOldFormat(saved) || unreadable ? backupPath(out) : undefined;
   if (!options.dryRun) {
     mkdirSync(dirname(out), { recursive: true });
-    writeFileSync(out, rendered);
+    if (backup) copyFileSync(out, backup, constants.COPYFILE_EXCL);
+    writeFileSync(out, renderLocalModelsToml(config));
     if (laneAutoClean !== undefined) setLaneAutoClean(cwd, laneAutoClean);
   }
   if (laneAutoClean !== undefined) {
@@ -441,5 +408,30 @@ export async function setup(options: {
   }
   applyGlobalInstructions(instructionChanges, options.dryRun ?? false);
   configureCodebaseSearch(searchMode, options.dryRun ?? false, message => console.error(message));
-  return options.json ? JSON.stringify(adapted, null, 2) : options.dryRun ? rendered : `Wrote ${out}`;
+
+  const models = Object.fromEntries(config.available_harnesses.map(tool =>
+    [tool, Object.fromEntries(MODEL_TIERS.map(tier => [tier, resolve(tool, tier).model]))]));
+  if (options.json) {
+    return JSON.stringify({ ...config, ...adapted, models, ...(backup ? { backup, kept, dropped } : {}) }, null, 2);
+  }
+  const unused = discoverHarnesses(env).filter(tool => !config.available_harnesses.includes(tool));
+  return [
+    `Host: ${host}`,
+    `Tools in use: ${config.available_harnesses.join(', ')}`,
+    ...(unused.length
+      ? [`Found but not used: ${unused.join(', ')}. To use them: ego setup --available ${[...config.available_harnesses, ...unused].join(',')}`]
+      : []),
+    ...config.available_harnesses.map(tool => `Models for ${tool}: ` + MODEL_TIERS.map(tier => {
+      const { model, reason } = resolve(tool, tier);
+      return `${tier} ${model}${reason ? ` (${reason})` : ''}`;
+    }).join(', ')),
+    ...(backup
+      ? [unreadable ? 'The previous settings file could not be read.' : 'The previous settings file has the old format.',
+        `${options.dryRun ? 'Would back it up' : 'Backup'}: ${backup}`]
+      : []),
+    ...kept.map(line => `Kept: ${line}`),
+    ...dropped.map(line => `Dropped: ${line}`),
+    "Optional: --models '{\"<tool>\":{\"mid\":\"<id>\"}}', --code-worker <tool>, --proof-env <env>, --codebase-search guide|install, --global-instructions on, --lane-auto-clean on",
+    `${options.dryRun ? 'Would write' : 'Wrote'} ${out}`,
+  ].join('\n');
 }

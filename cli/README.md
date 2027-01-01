@@ -2,14 +2,14 @@
 
 Run `bun run cli/ego.ts --help` (or `ego --help`). `bun run doctor`, `bun run sync:dry`, and `bun test` need no package installation.
 
-- `doctor` reports harness/tool availability, `EGO_HOME`, and local context policy checks.
+- `doctor` reports harness/tool availability, `EGO_HOME`, and local context policy checks. For each tool in use it shows the `cheap` and `mid` model and where each comes from, and warns about stale overrides, model lists and old settings.
 - `setup --codebase-search skip|guide|install` controls optional search tools during setup. The default is `skip`. Installer status goes to stderr so `--json` stays machine-readable. See [optional codebase search tools](../docs/SETUP.md#optional-codebase-search-tools).
 - `setup --lane-auto-clean on|off` sets the current repository's Tier 4 cleanup preference. `lane open <branch> --worktree <path>` creates a managed sub-lane. `lane close <branch> --landed <commit>` checks the landing on `origin` and applies enabled local cleanup. See [Tier 4 lane cleanup](../docs/SETUP.md#optional-tier-4-lane-cleanup).
-- `setup --global-instructions on|off` adds or removes the short EGO block in the chosen harnesses' global files. `setup --code-worker auto|<harness>` sets the persistent primary harness for the `code_standard` scope using its bound `mid` model.
-- `setup [--host <h>] [--available <h1,h2,...>] [--secondary <h>] [--proof-env local-container|local-device|staging|custom] [--models <json>] [--out <path>] [--dry-run] [--json]` discovers installed harnesses and local model configs, separates `blind_review` from `code_standard` across harnesses when possible, and writes `~/.egoless-chamber/models.local.toml`.
+- `setup --global-instructions on|off` adds or removes the short EGO block in the chosen harnesses' global files. `setup --code-worker auto|<harness>` sets the persistent primary harness for the `code_standard` scope.
+- `setup [--host <h>] [--available <h1,h2,...>] [--secondary <h>] [--proof-env local-container|local-device|staging|custom] [--models <json>] [--out <path>] [--dry-run] [--json]` asks nothing. Each value comes from the flag, then the saved file, then detection, and only the host is used unless `--available` lists more. It saves your choices to `~/.egoless-chamber/models.local.toml`. See [model routing](../docs/SETUP.md#models).
 - `sync [--target all|claude|codex|agy|kiro|grok|opencode] [--skills auto|link|skip] [--apply]` previews or applies context policy and skill delivery. The default links skills for Kiro and OpenCode, while plugin harnesses keep their plugin skills.
 - `mcp sync [--home dir] [--mcp-file path] [--profile core|work] [--apply]` validates the incoming MCP config and adds absent server names. Existing entries take precedence. Changed files receive `.bak-ego` backups.
-- `tierlist [--abstract]` and `route <scope> [--json]` show the 14 work scopes and harness routing hints.
+- `tierlist [--abstract]` and `route <scope> [--json]` show the 14 work scopes with harness, model and effort, computed at each call. Model `default` and effort `auto` put no flag in the hint. `--abstract` lists no models.
 - `workspace init [name] [--root dir]` initializes the resolved ledger. Providing a name initializes an external ledger. `workspace use <name>` selects a named external ledger for the current Git repo and its worktrees. `workspace clear` clears that selection.
 - `workspace storage <external|repo>` chooses storage. `external` is the default. `repo` uses `.ego-ledger/` in the current checkout and an allowlist in `.ego-ledger/.gitignore` so teammates receive handoff Markdown through Git. Switching leaves existing files in place.
 - `item new <feat|bug|improve|spike> <slug> [--repo name] [--root dir]` creates an item and compacts completed status entries. Features get the full template set. Other types start with Spec, Tasks, and QA.
@@ -17,7 +17,7 @@ Run `bun run cli/ego.ts --help` (or `ego --help`). `bun run doctor`, `bun run sy
 - `item gate <slug> [--review] [--repo name] [--root dir]` checks that the item is ready for work. With `--review` it also requires `REPORT.md` for Tier 2/3 items to contain `PR: approved`, `Security: no findings` (or `not assessed` on Tier 2; strictly `no findings` on Tier 3), `Open: none` (each once, with no duplicate/conflicting lines), and at least one `Reviewed: <ref>` line.
 - `item stage <slug> <stage> [--mode Step-Gate|Run-to-Merge-Gate] [--ball Owner|Agent] [--note text] [--repo name] [--root dir]` persists the item's stage, run mode, and ball-in-court in `state.json` and updates the `TASKS.md` heartbeat.
 - `item decisions <slug> [--repo name] [--root dir]` lists locked decisions extracted from `SPEC.md` (`## Decisions and constraints`) (read-only).
-- `lane run <scope> --brief <file> [--cwd dir] [--dry-run] [--json] [--timeout sec]` runs a delegated lane on the harness that `route <scope>` resolves, from the given directory.
+- `lane run <scope> --brief <file> [--check "<command>"] [--cwd dir] [--dry-run] [--json] [--timeout sec]` runs a delegated lane on the harness that `route <scope>` resolves, from the given directory. `--check` runs through the shell there after the worker. If it fails on `code_cheap`, `code_standard` runs once with the brief and the failing output, then the check runs again. A failing last check gives a non-zero exit.
 - Global flags `--color`, `--no-color`, and `--plain` control the terminal styling. `--json` output is never styled.
 - `item scaffold <slug> [--repo name] [--root dir]` creates missing templates in an existing item.
 

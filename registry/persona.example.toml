@@ -33,9 +33,9 @@ write_gate = "off"
 online_mcp_mode = "allowed"
 online_mcp_prefixes = ["mcp__claude_ai_"]
 
-# Optional per-harness model overrides discovered or customized during `ego setup`
+# Optional model overrides per harness (cheap, mid, lead). Without one, cheap and mid come from the
+# harness's model family and lead is its own default.
 # [model_catalog.claude]
-# apex = "fable"
-# lead = "opus"
+# cheap = "haiku"
 # mid = "sonnet"
-# light = "haiku"
+# lead = "opus"

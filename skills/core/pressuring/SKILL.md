@@ -10,7 +10,7 @@ description: Review a proposed contract or delivered change in an independent co
 - Use the risk gates in `kernel/DELEGATION.md`. Tier 1 closes with targeted and repo checks (no `pressuring` unless required). Tier 2 gets one focused post-batch review at `medium` effort. Tier 3 gets a fresh pre-lock check plus a broader `high`/`max` post-batch review of affected risk boundaries.
 - **Stateless Judge authority:** An orchestrator cannot self-override a `changes requested` blocker. Fix the issue and recheck the affected scope with new raw evidence, or escalate the trade-off to the owner. Enforce Tier 2/3 verdicts with `ego item gate <slug> --review`.
 - A micro-audit after each lane or round reviews only that round's diff with moderate effort, so the final review stays small. Record it like any other review.
-- Resolve `ego route blind_review --json` and pin a suitable bound reviewer. For Tier 2, start with focused scope and moderate effort where the harness supports it, even if the route suggests maximum effort. Use deeper effort for Tier 3 or a named unresolved risk that needs it. Check the actual model and effort when available and record material escalation.
+- Resolve `ego route blind_review --json` and pin a suitable reviewer. For Tier 2, start with focused scope and moderate effort where the harness supports it, even if the route suggests maximum effort. Use deeper effort for Tier 3 or a named unresolved risk that needs it. Check the actual model and effort when available and record material escalation.
 
 ## Independence
 

@@ -10,7 +10,7 @@ Keep credentials and personal settings in `~/.egoless-chamber/` or gitignored `*
 
 ## Inspect and sync
 
-Run `ego doctor` (or `bun run doctor`) to inspect harness/tool availability and context limits.
+Run `ego doctor` (or `bun run doctor`) to inspect harness/tool availability, context limits, and the `cheap` and `mid` model of each tool in use.
 Run `ego sync` to preview skill and policy changes; pass `--apply` only for an intended update.
 Choose a harness with `--target claude|codex|agy|kiro|grok|opencode`, and use `--home <dir>` for an isolated home.
 Skill links point back to the skills in this checkout; existing non-link skill directories are protected from replacement.
@@ -21,10 +21,9 @@ The explicit MCP sync adds missing server names and preserves existing names and
 
 ## Setup and route work
 
-Run `ego setup` to discover installed harnesses and local model configurations interactively.
-For unattended setup, use `ego setup --host <h> --available <h1,h2,...>` (with `--secondary <h>`, `--models <json>`, `--out <path>`, `--dry-run`, or `--json` as needed).
-Setup writes `~/.egoless-chamber/models.local.toml` by default.
-Run `ego tierlist` to compare the 14 work scopes, or `ego route <scope> [--json]` for a route and CLI command hint.
+Run `ego setup`; it asks nothing and saves choices to `~/.egoless-chamber/models.local.toml`. `ego route` also works without it.
+Set a value with `--host`, `--available <h1,h2,...>`, `--secondary`, or `--models <json>` (keys `cheap`, `mid`, `lead`); `--dry-run` writes nothing. Only the host is used unless `--available` lists more; another tool can send code to another vendor.
+Run `ego tierlist` to compare the 14 work scopes, or `ego route <scope> [--json]` for a route and CLI command hint. Run a lane with `ego lane run <scope> --brief <file> [--check "<command>"]`.
 
 ## Manage memory
 

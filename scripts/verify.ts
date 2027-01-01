@@ -25,6 +25,7 @@ const UNIT_TESTS = [
   'cli/__tests__/tracker.test.ts',
   'cli/__tests__/sync-triage.test.ts',
   'cli/__tests__/setup.test.ts',
+  'cli/__tests__/models.test.ts',
   'cli/__tests__/property.test.ts',
   'hooks/__tests__/hooks.test.ts',
   'hooks/__tests__/ward.property.test.ts',

@@ -6,6 +6,7 @@
 - Owned paths: <verified paths>
 - Forbidden paths and unrequested extras: <explicit exclusions>
 - Baseline revision and worktree: <verified values>
+- Other places that show or store the same data: <screens, documents, history, exports, or none found and how it was searched>
 
 ## Verified facts
 | Claim: path, type, limit, or existing behavior | Evidence class (`code` / `git` / `runtime` / `doc` / `UNVERIFIED`) | Code location and verification |

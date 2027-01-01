@@ -41,9 +41,9 @@ Use the requested outcome to decide which steps below apply.
 - Tell lanes to test the normal flow, reachable branches, and seam blockers; skip pass-through wiring; and collapse three or more cases with the same arrange-act-assert shape into a data-driven test.
 - Specify single-step, fast, deterministic check commands (no manual login/service start; isolated from host config) and match the Test Pyramid layer (static, unit, integration/E2E, property-based, or formal/TLA+ for Tier 3 critical state machines) to the slice's risk tier.
 - Alternative proposal: when planning or a lane finds the change unnecessary, a smaller or reused path, or a better upstream blocker, send the lead a short proposal (option, reason, effect on criteria and risk). Do not change locked scope silently.
-- After each lane or round, run a small `pressuring` micro-audit of that round's diff so the final review stays small.
+- After each lane or round, run a small `pressuring` micro-audit of that round's diff so the final review stays small. Small checked tasks get no model review each.
 - Split long lists into roughly 12–16 items per lane.
-- Give each lane targeted tests and any required build. Select implementation models from the configured route based on the work in each lane. Verify the bound model before dispatch and record why any escalation is needed.
+- Give each lane targeted tests and any required build. Send small work (one or two files, an exact request, a check that a program can run) to `ego lane run code_cheap --brief <file> --check "<command>"`; a failed check gets one `code_standard` run. Send all else to `code_standard` or `code_complex`. Record why any escalation is needed.
 - Apply the risk-based delivery gates in `kernel/DELEGATION.md`. Check the Tier 3 pre-implementation review before dispatch when applicable.
 
 ## Worktrees and delivery
@@ -55,7 +55,7 @@ Use the requested outcome to decide which steps below apply.
 - Have the lane report commands, outcomes, evidence, and elapsed wall-clock time.
 - Evaluate the output against its contract rather than policing private steps.
 - Create one squashed conventional commit per lane when the task permits commits.
-- Owned working branches (`feat/*`, `improve/*`, `fix/*`, or the ticket or issue branch the work created): when a lane passes its targeted checks and micro-audit, the lead may merge it into that branch, push the branch to `origin` as backup, and close the lane worktree with `ego lane close`.
+- Owned working branches (`feat/*`, `improve/*`, `fix/*`, or the ticket or issue branch the work created): when a lane passes its targeted checks and any micro-audit, the lead may merge it into that branch, push the branch to `origin` as backup, and close the lane worktree with `ego lane close`.
 - Do not commit when a narrower owner instruction forbids it.
 - Resolve integration conflicts per hunk according to ownership.
 - Regenerate generated files from their source and build.
