@@ -129,7 +129,7 @@ try {
           console.error(`Step ${name} exited ${step.exitCode} in ${step.elapsedSeconds}s${step.timedOut ? ', time limit reached' : ''}.`);
         }
         for (const note of result.notes ?? []) console.error(note);
-        console.error(`Lane ${result.scope}: check ${result.check!.passed ? 'passed' : 'failed'} after ${result.elapsedSeconds}s.`);
+        console.error(`Lane ${result.scope}: ${result.check!.passed ? 'check passed' : `${final.step} failed`} after ${result.elapsedSeconds}s.`);
       }
     }
     if (!result.dryRun && result.exitCode !== 0) process.exitCode = result.exitCode;

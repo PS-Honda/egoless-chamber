@@ -1,7 +1,7 @@
 import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
-import { defaultModelsLocalPath, loadPersona, repoRoot, type PersonaConfig } from './persona';
+import { defaultModelsLocalPath, loadPersona, repoRoot, scopedEnv, type PersonaConfig } from './persona';
 import { codebaseSearchMode, configureCodebaseSearch } from './codebase-search';
 import { inLaneRepository, laneAutoCleanMode, setLaneAutoClean } from './lane';
 import { applyGlobalInstructions, globalInstructionsMode, planGlobalInstructions } from './global-instructions';
@@ -66,16 +66,15 @@ export function loadScopesRegistry(root = repoRoot): ScopesRegistry {
 }
 
 /** The old format stored computed routes and a model catalog beside the choices. */
-const isOldFormat = (saved: Saved) => saved.task_routing !== undefined;
+const isOldFormat = (saved: Saved) => saved.task_routing !== undefined || saved.model_catalog !== undefined;
 
 const savedCatalog = (saved: Saved): ModelCatalog =>
   ((isOldFormat(saved) ? saved.model_catalog : saved.model_overrides) ?? {}) as ModelCatalog;
 
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
 
-/** Choices from either format. For the old one, `kept` and `dropped` say what happened to each entry. */
-function readChoices(saved: Saved, families: Families, cache: ModelCache) {
-  const kept: string[] = [];
+/** Choices from either format. For the old one, `dropped` says which catalog entries are not carried over. */
+function readChoices(saved: Saved, families: Families, cache: ModelCache, persona: ModelCatalog = {}) {
   const dropped: string[] = [];
   const old = isOldFormat(saved);
   const overrides: ModelCatalog = old ? {} : savedCatalog(saved);
@@ -91,9 +90,6 @@ function readChoices(saved: Saved, families: Families, cache: ModelCache) {
     model_overrides: overrides,
   };
   if (old) {
-    for (const [key, value] of Object.entries(choices)) {
-      if (key !== 'model_overrides' && value) kept.push(`${key} ${Array.isArray(value) ? value.join(',') : value}`);
-    }
     for (const [tool, entry] of Object.entries(savedCatalog(saved))) {
       for (const [tier, value] of Object.entries(entry ?? {})) {
         const model = text(value);
@@ -106,20 +102,38 @@ function readChoices(saved: Saved, families: Families, cache: ModelCache) {
         const family = families[tool];
         const ids = cache[tool]?.ids;
         const current = family?.[tier] && (family.list ? matchFamily(family[tier]!, ids ?? []) : family[tier]);
-        if (model === current) dropped.push(`${label} (the family gives the same model)`);
+        if (text(persona[tool]?.[tier])) dropped.push(`${label} (persona defines it)`);
+        else if (model === current) dropped.push(`${label} (the family gives the same model)`);
         else if (ids && !ids.includes(model)) dropped.push(`${label} (no longer in the ${tool} model list)`);
         // The old format could only name versions, so an older one of the family was a snapshot, not a choice.
-        else if (current && family?.list && matchFamily(family[tier]!, [model])) dropped.push(`${label} (older version of the family; now follows the newest)`);
-        else {
-          overrides[tool] = { ...overrides[tool], [tier]: model };
-          kept.push(`${label} as an override`);
-        }
+        else if (family?.list && family[tier] && matchFamily(family[tier]!, [model])) dropped.push(`${label} (older version of the family; now follows the newest)`);
+        else overrides[tool] = { ...overrides[tool], [tier]: model };
       }
     }
     dropped.push('task_routing (routes are now computed at each call)');
     if (saved.opencode_confirmed_cheap_model) dropped.push('opencode_confirmed_cheap_model (no confirmation step any more)');
   }
-  return { choices, kept, dropped };
+  return { choices, dropped };
+}
+
+/** For the old format: each saved choice that the new file holds, and each that a flag replaced. */
+function migrationReport(choices: ReturnType<typeof readChoices>['choices'], config: LocalConfig) {
+  const kept: string[] = [];
+  const replaced: string[] = [];
+  const show = (value: unknown) => (Array.isArray(value) ? value.join(',') : String(value));
+  for (const key of ['host', 'secondary_host', 'code_standard_harness', 'proof_env', 'available_harnesses'] as const) {
+    const before = choices[key];
+    if (!before) continue;
+    if (show(config[key]) === show(before)) kept.push(`${key} ${show(before)}`);
+    else replaced.push(`${key} ${show(before)} (replaced by a flag)`);
+  }
+  for (const [tool, entry] of Object.entries(choices.model_overrides)) {
+    for (const [tier, model] of Object.entries(entry) as Array<[Tier, string]>) {
+      if (config.model_overrides[tool]?.[tier] === model) kept.push(`${tool} ${tier} ${model} as an override`);
+      else replaced.push(`${tool} ${tier} ${model} (replaced by a flag)`);
+    }
+  }
+  return { kept, replaced };
 }
 
 export type SettingsOptions = {
@@ -137,10 +151,10 @@ export type SettingsOptions = {
 export function loadSettings(options: SettingsOptions = {}) {
   const root = options.root ?? repoRoot;
   const home = options.home ?? homedir();
-  const env = options.env ?? process.env;
+  const env = scopedEnv(options.home, options.env);
   const path = [
     ...(options.configPath ? [options.configPath] : []),
-    defaultModelsLocalPath(home),
+    defaultModelsLocalPath(home, env),
     join(root, 'registry', 'models.local.toml'),
   ].find(candidate => existsSync(candidate));
   const saved = path ? Bun.TOML.parse(readFileSync(path, 'utf8')) as Saved : {};
@@ -155,7 +169,7 @@ export function loadSettings(options: SettingsOptions = {}) {
     overrides: [persona.model_catalog as ModelCatalog, savedCatalog(saved)],
     force: options.force, lister: options.lister, now: options.now,
   });
-  const { choices } = readChoices(saved, families, cache);
+  const { choices } = readChoices(saved, families, cache, persona.model_catalog as ModelCatalog);
   const available = choices.available_harnesses ?? tools;
   const config: LocalConfig = {
     ...choices,
@@ -338,8 +352,8 @@ export async function setup(options: {
   const laneAutoClean = options.laneAutoClean === undefined ? undefined : laneAutoCleanMode(options.laneAutoClean);
   const flagModels = options.models ? parseModelsOption(options.models) : {};
   const home = options.home ?? homedir();
-  const env = options.env ?? process.env;
-  const out = options.out || defaultModelsLocalPath(options.home);
+  const env = scopedEnv(options.home, options.env);
+  const out = options.out || defaultModelsLocalPath(home, env);
   let saved: Saved = {};
   let unreadable = false;
   if (existsSync(out)) {
@@ -364,7 +378,7 @@ export async function setup(options: {
     overrides: [persona.model_catalog as ModelCatalog, savedCatalog(saved), flagModels],
     families, home, env, force: true, write: !options.dryRun, lister: options.lister,
   });
-  const { choices, kept, dropped } = readChoices(saved, families, cache);
+  const { choices, dropped } = readChoices(saved, families, cache, persona.model_catalog as ModelCatalog);
 
   const overrides: ModelCatalog = { ...choices.model_overrides };
   for (const [tool, entry] of Object.entries(flagModels)) overrides[tool] = { ...overrides[tool], ...entry };
@@ -376,8 +390,8 @@ export async function setup(options: {
     throw new Error('The code worker must be an available harness.');
   }
   const codeWorker = options.codeWorker === 'auto' ? undefined : (options.codeWorker ?? choices.code_standard_harness);
-  const secondary = options.secondary
-    ?? (choices.secondary_host && available.includes(choices.secondary_host) ? choices.secondary_host : undefined);
+  // A saved secondary host that is not in use stays in the file; routing leaves it out.
+  const secondary = options.secondary ?? choices.secondary_host;
 
   const config: LocalConfig = {
     host,
@@ -389,11 +403,12 @@ export async function setup(options: {
   };
   const context = { families, persona: persona.model_catalog as ModelCatalog, local: overrides, cache };
   const resolve = (tool: string, tier: Tier) => resolveModel(tool, tier, context);
-  const adapted = adaptTierlist({ host, secondaryHost: secondary, availableHarnesses: config.available_harnesses, codeWorker, resolve });
+  const adapted = adaptTierlist({ host, secondaryHost: options.secondary ?? (secondary && available.includes(secondary) ? secondary : undefined),
+    availableHarnesses: config.available_harnesses, codeWorker, resolve });
   // Overrides from the file or persona were given by hand too.
   if (codeWorker === 'opencode' && available.includes('opencode')) checkOpenCodeModel(resolve('opencode', 'mid').model);
 
-  const instructionChanges = instructions ? planGlobalInstructions(instructions, config.available_harnesses, repoRoot, options.home) : [];
+  const instructionChanges = instructions ? planGlobalInstructions(instructions, config.available_harnesses, repoRoot, options.home, options.env) : [];
   const cwd = process.cwd();
   if (laneAutoClean !== undefined && !inLaneRepository(cwd)) throw new Error('Set lane auto-clean from inside the product Git checkout.');
   const backup = isOldFormat(saved) || unreadable ? backupPath(out) : undefined;
@@ -409,6 +424,9 @@ export async function setup(options: {
   applyGlobalInstructions(instructionChanges, options.dryRun ?? false);
   configureCodebaseSearch(searchMode, options.dryRun ?? false, message => console.error(message));
 
+  const migrated = isOldFormat(saved) ? migrationReport(choices, config) : { kept: [], replaced: [] };
+  const kept = migrated.kept;
+  dropped.push(...migrated.replaced);
   const models = Object.fromEntries(config.available_harnesses.map(tool =>
     [tool, Object.fromEntries(MODEL_TIERS.map(tier => [tier, resolve(tool, tier).model]))]));
   if (options.json) {

@@ -2,18 +2,18 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { egoHome, expandHome, loadPersona, repoRoot } from './persona';
+import { egoHome, expandHome, loadPersona, repoRoot, scopedEnv } from './persona';
 import { CODEBASE_SEARCH_TOOLS } from './codebase-search';
 import { MODEL_TIERS, TOOL_DEFAULT, type Lister, type ModelCatalog } from './models';
 import { loadSettings } from './setup';
 
 export const projectRoot = repoRoot;
 
-export function getContextPolicy(home = homedir(), root = projectRoot): Record<string, number> {
+export function getContextPolicy(home = homedir(), root = projectRoot, env: NodeJS.ProcessEnv = process.env): Record<string, number> {
   const scopes = Bun.TOML.parse(readFileSync(join(root, 'registry', 'scopes.toml'), 'utf8')) as {
     context_policy?: Record<string, number>;
   };
-  const persona = loadPersona(home, root);
+  const persona = loadPersona(home, root, { env });
   return {
     ...(scopes.context_policy ?? {}),
     ...(persona.context_policy ?? {}),
@@ -69,7 +69,7 @@ export function checkHookExecutables(settingsPath: string, home = homedir()): st
 }
 
 /** One line per tool in use with its cheap and mid models, then what needs attention. Lists the models again. */
-export function modelStatus(home: string, options: { env?: NodeJS.ProcessEnv; lister?: Lister } = {}): string[] {
+export function modelStatus(home: string | undefined, options: { env?: NodeJS.ProcessEnv; lister?: Lister } = {}): string[] {
   let settings: ReturnType<typeof loadSettings>;
   try {
     settings = loadSettings({ home, ...options, force: true });
@@ -111,13 +111,15 @@ export function modelStatus(home: string, options: { env?: NodeJS.ProcessEnv; li
   return [...lines, ...warnings];
 }
 
-export function doctor(home = homedir(), cwd = process.cwd(), options: { env?: NodeJS.ProcessEnv; lister?: Lister } = {}): string[] {
+export function doctor(given?: string, cwd = process.cwd(), options: { env?: NodeJS.ProcessEnv; lister?: Lister } = {}): string[] {
+  const home = given ?? homedir();
+  const env = scopedEnv(given, options.env);
   const names = ['claude', 'codex', 'agy', 'grok', 'kiro-cli', 'opencode', 'bun', ...CODEBASE_SEARCH_TOOLS, 'docker'];
   const cmd = process.platform === 'win32' ? 'where' : 'which';
   const lines = names.map(name => `${name}: ${spawnSync(cmd, [name], { encoding: 'utf8' }).status === 0 ? 'available' : 'missing'}`);
-  lines.push(`ego home: ${egoHome(home)}`);
-  lines.push(...modelStatus(home, options));
-  const policy = getContextPolicy(home);
+  lines.push(`ego home: ${egoHome(home, env)}`);
+  lines.push(...modelStatus(given, options));
+  const policy = getContextPolicy(home, projectRoot, env);
   const limit = policy.max_context_window;
   lines.push('context policy: warn ' + policy.warn_tokens + ', compact ' + policy.auto_compact_tokens + ', max ' + limit);
   lines.push(`registry max context: ${limit} ${typeof limit === 'number' && limit <= 450000 ? 'OK' : 'OVER LIMIT / INVALID'}`);
@@ -148,7 +150,7 @@ export function doctor(home = homedir(), cwd = process.cwd(), options: { env?: N
   lines.push(agyContextWarnStatus(home));
   lines.push(agyAutoCompactEnvStatus(home, policy));
   lines.push(claudeGlobalInstructionsStatus(home));
-  lines.push(personaStatus(home));
+  lines.push(personaStatus(home, env));
   return lines;
 }
 
@@ -163,8 +165,8 @@ function claudeGlobalInstructionsStatus(home: string): string {
     : 'claude global instructions: missing marker (run ego setup --global-instructions on)';
 }
 
-function personaStatus(home: string): string {
-  const path = join(egoHome(home), 'persona.toml');
+function personaStatus(home: string, env: NodeJS.ProcessEnv): string {
+  const path = join(egoHome(home, env), 'persona.toml');
   return existsSync(path)
     ? 'persona.toml: OK'
     : 'persona.toml: missing (defaults active; create persona.toml for locale/delivery/policy)';

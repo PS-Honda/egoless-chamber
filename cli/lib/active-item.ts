@@ -21,7 +21,7 @@ function bindingPath(gitDir: string, env: NodeJS.ProcessEnv = process.env): stri
   return join(gitDir, 'egoless-chamber', 'active-items', key + '.json');
 }
 
-function writeJsonAtomic(path: string, data: unknown): void {
+export function writeJsonAtomic(path: string, data: unknown): void {
   const temporary = path + '.' + randomUUID() + '.tmp';
   mkdirSync(dirname(path), { recursive: true });
   try {

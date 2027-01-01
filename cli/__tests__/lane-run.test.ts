@@ -170,8 +170,8 @@ test('a failing check on code_cheap gives exactly one code_standard run with the
   expect(models(calls)).toEqual(['small-model', 'middle-model']);
   const prompt = calls[2]!.args.at(-1)!;
   expect(prompt.startsWith(checkBrief)).toBe(true);
-  expect(prompt).toContain('already holds the changes of the first worker');
-  expect(prompt).toContain('Command: run-tests');
+  expect(prompt).toContain('already holds the changes of a first worker, and this check still fails: run-tests');
+  expect(prompt).toMatch(/\n(output-[0-9a-f-]{36})\nx[^]*FAIL total\n\n\1$/);
   expect(prompt).toContain('expected 3, got 2\nFAIL total');
   expect(prompt).toContain('x'.repeat(3900));
   expect(prompt).not.toContain('x'.repeat(4000));
@@ -197,23 +197,31 @@ test('a check that still fails gives a non-zero exit, and other scopes get no se
   expect(once.calls.length).toBe(2);
 });
 
-test('the check decides when the worker exits non-zero or runs out of time', () => {
-  const crashed = fake([0], 2);
+test('a failed worker is not saved by a check that an untouched tree passes', () => {
+  const crashed = fake([0, 0], 2);
   const result = runLane('code_cheap', { ...checkLane('crash').options, check: 'run-tests', ...crashed });
   if (result.dryRun) throw new Error('not a dry run');
-  expect(result.exitCode).toBe(0);
-  expect(result.notes).toEqual(['Worker code_cheap exited 2; the check decides the result.']);
+  expect(crashed.calls.map(c => c.check)).toEqual([false, false]);
+  expect(crashed.calls[1]!.args.at(-1)).toContain('A first worker ended with exit 2');
+  expect(result.exitCode).toBe(2);
+  expect(result.check?.passed).toBe(false);
+});
 
-  const expired = Object.assign(new Error('spawn ETIMEDOUT'), { code: 'ETIMEDOUT' });
-  const slow = runLane('code_standard', {
-    ...checkLane('slow').options,
-    check: 'run-tests',
-    spawner: () => ({ status: null, stdout: '', stderr: '', error: expired }),
-    checker: () => ({ status: 0, stdout: '', stderr: '' }),
-  });
-  if (slow.dryRun) throw new Error('not a dry run');
-  expect(slow.exitCode).toBe(0);
-  expect(slow.notes?.[0]).toContain('time limit');
+test('a time limit ends the lane as failed, without a second run', () => {
+  const expired = { status: null, stdout: '', stderr: '', error: Object.assign(new Error('spawn ETIMEDOUT'), { code: 'ETIMEDOUT' }) };
+  for (const late of ['worker', 'check']) {
+    let workers = 0;
+    const result = runLane('code_cheap', {
+      ...checkLane(`late-${late}`).options,
+      check: 'run-tests',
+      spawner: () => (workers++, late === 'worker' ? expired : { status: 0, stdout: '', stderr: '' }),
+      checker: () => (late === 'check' ? expired : { status: 0, stdout: '', stderr: '' }),
+    });
+    if (result.dryRun) throw new Error('not a dry run');
+    expect(workers, late).toBe(1);
+    expect(result.exitCode, late).not.toBe(0);
+    expect(result.notes?.[0], late).toContain('no second run');
+  }
 });
 
 test('without a check the result has no steps, and a dry run shows the check and runs nothing', () => {
@@ -243,6 +251,9 @@ test('the real check runs through the shell in the lane directory, with its outp
     if (result.dryRun) throw new Error('not a dry run');
     return result;
   };
+
+  // The mark that frees the worker from the route gate must not reach the check.
+  expect(run('bun -e "process.exit(process.env.EGO_LANE_DISPATCH ? 1 : 0)"').exitCode).toBe(0);
 
   const passed = run('bun -e "require(\'node:fs\').readFileSync(\'marker.txt\')" && echo found');
   expect(passed.exitCode).toBe(0);

@@ -24,9 +24,9 @@ function read(path: string) {
   }
 }
 
-function targets(harnesses: string[], mode: Mode, homeOverride?: string) {
+function targets(harnesses: string[], mode: Mode, homeOverride?: string, injected?: NodeJS.ProcessEnv) {
   const home = homeOverride ?? homedir();
-  const env = homeOverride === undefined ? process.env : {};
+  const env: NodeJS.ProcessEnv = injected ?? (homeOverride === undefined ? process.env : {});
   const claudeFallback = join(home, '.claude', 'CLAUDE.md');
   const claude = resolve(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'CLAUDE.md');
   return harnesses.flatMap(harness => {
@@ -89,13 +89,13 @@ function update(content: string, lines: string[], enabled: boolean, path: string
   return { next, remove: next === '' && header[2] === 'created' };
 }
 
-export function planGlobalInstructions(mode: Mode, harnesses: string[], root: string, home?: string) {
+export function planGlobalInstructions(mode: Mode, harnesses: string[], root: string, home?: string, env?: NodeJS.ProcessEnv) {
   const kernel = join(root, 'kernel', 'AGENTS.md');
   const lines = [
     'For EGOLESS//CHAMBER work, read ' + JSON.stringify(kernel.replaceAll('\\', '/')) + ' when applying the workflow.',
     'Load only the EGO skill and referenced rules needed for the task. Back delivery claims with evidence.',
   ];
-  return targets(harnesses, mode, home).flatMap(({ path, active }) => {
+  return targets(harnesses, mode, home, env).flatMap(({ path, active }) => {
     const existing = read(path);
     const content = existing?.content ?? '';
     const { next, remove } = update(content, lines, mode === 'on' && active, path, existing !== undefined);

@@ -364,7 +364,9 @@ function detectLanePattern(text: string): { matched: boolean; harness?: string }
 
 function detectSingleSegmentLaneLaunch(segment: string): { matched: boolean; harness?: string } {
   if (/^\s*(?:bun\s+run\s+[^\s]*ego(?:\.ts)?|ego(?:\.exe)?)\s+(?:lane\s+run|route)\b/i.test(segment)) {
-    return { matched: false };
+    // The command given to --check runs in a shell of its own and gets no exemption.
+    const check = /\s--check\b/.exec(segment);
+    return check ? detectLanePattern(segment.slice(check.index)) : { matched: false };
   }
   return detectLanePattern(segment);
 }

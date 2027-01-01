@@ -1,10 +1,11 @@
 import { afterAll, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadFamilies, matchFamily, parseModelList, refreshModels, resolveModel, runList } from '../lib/models';
 import { repoRoot } from '../lib/persona';
 import { route, routes, tierlist } from '../lib/route';
+import { doctor } from '../lib/doctor';
 import { fakeTools, isolatedEnv } from './helpers/fake-tools';
 
 const root = mkdtempSync(join(tmpdir(), 'ego-models-'));
@@ -152,9 +153,9 @@ test('without a file the host is the first tool on PATH, alone; no tool is a cle
 test('the default lister starts the executable found on PATH and reports failure as null', () => {
   const path = fakeTools(join(root, 'with space', 'bin'), { agy: agyList('gemini-helium-high'), codex: null });
   const env = isolatedEnv(path);
-  expect(parseModelList(runList(['agy', 'models'], env)!)).toEqual(['gemini-helium-high']);
-  expect(runList(['codex', 'debug', 'models'], env)).toBeNull();
-  expect(runList(['kiro-cli'], env)).toBeNull();
+  expect(parseModelList(runList(['agy', 'models'], env, root)!)).toEqual(['gemini-helium-high']);
+  expect(runList(['codex', 'debug', 'models'], env, root)).toBeNull();
+  expect(runList(['kiro-cli'], env, root)).toBeNull();
 });
 
 test('a listing leaves its cache under the given home', () => {
@@ -162,4 +163,61 @@ test('a listing leaves its cache under the given home', () => {
   refreshModels({ tools: ['agy'], overrides: [], families, home, env: {}, now: day(1), lister: () => agyList('gemini-helium-high') });
   const cache = JSON.parse(readFileSync(join(home, '.egoless-chamber', 'models.cache.json'), 'utf8'));
   expect(cache.agy).toMatchObject({ at: day(1).toISOString(), ids: ['gemini-helium-high'], resolved: { mid: 'gemini-helium-high' } });
+});
+
+test('a listing that only printed a message counts as failed and keeps the ids; a renamed family stays visible', () => {
+  const home = fixture('message', ['host = "agy"', 'available_harnesses = ["agy"]']);
+  const env = { PATH: '' };
+  const refresh = (output: string) =>
+    refreshModels({ tools: ['agy'], overrides: [], families, home, env, force: true, lister: () => output });
+  for (const message of ['Fetching available models...\nUnauthorized', 'Unauthorized', 'https://example.invalid/login']) {
+    expect(parseModelList(message)).toEqual([]);
+  }
+  refresh(agyList('gemini-helium-high'));
+  const cache = refresh('Fetching available models...\r\nUnauthorized\r\n');
+  expect(cache.agy).toMatchObject({ failed: true, ids: ['gemini-helium-high'], resolved: { mid: 'gemini-helium-high' } });
+  const lines = doctor(home, root, { env, lister: () => agyList('gemini-5-argon-high') });
+  expect(lines).toContain('warning: agy mid: no listed model matches the family gemini-{version}-helium-high');
+});
+
+test('the cache is replaced as a whole, never written in place', () => {
+  const home = join(root, 'atomic');
+  const ego = join(home, '.egoless-chamber');
+  const refresh = (id: string) =>
+    refreshModels({ tools: ['agy'], overrides: [], families, home, env: {}, force: true, report: () => {}, lister: () => agyList(id) });
+  refresh('gemini-helium-high');
+  const before = readFileSync(join(ego, 'models.cache.json'), 'utf8');
+  // A second name for the same file: writing in place would change it too.
+  linkSync(join(ego, 'models.cache.json'), join(root, 'atomic-old.json'));
+  refresh('gemini-5-helium-high');
+  expect(readFileSync(join(root, 'atomic-old.json'), 'utf8')).toBe(before);
+  expect(readFileSync(join(ego, 'models.cache.json'), 'utf8')).toContain('gemini-5-helium-high');
+  expect(readdirSync(ego)).toEqual(['models.cache.json']);
+});
+
+test('a listing runs in the ego directory, or in the temporary directory when there can be none', () => {
+  const dirs: string[] = [];
+  const run = (name: string, write?: boolean) => refreshModels({
+    tools: ['agy'], overrides: [], families, home: join(root, name), env: {}, write,
+    lister: (_command, _env, cwd) => (dirs.push(cwd), null),
+  });
+  run('cwd');
+  run('cwd-dry', false);
+  writeFileSync(join(root, 'cwd-file'), 'a file where the home should be');
+  run('cwd-file');
+  expect(dirs).toEqual([join(root, 'cwd', '.egoless-chamber'), tmpdir(), tmpdir()]);
+  expect(existsSync(join(root, 'cwd-dry'))).toBe(false);
+
+  // The real lister starts the tool there, so a project's own settings are not loaded.
+  const bin = join(root, 'where-bin');
+  mkdirSync(bin, { recursive: true });
+  const windows = process.platform === 'win32';
+  const tool = join(bin, windows ? 'where-am-i.cmd' : 'where-am-i');
+  writeFileSync(tool, windows ? '@echo off\r\necho here> ran-here.txt\r\n' : '#!/bin/sh\necho here > ran-here.txt\n');
+  chmodSync(tool, 0o755);
+  const cwd = join(root, 'where-cwd');
+  mkdirSync(cwd);
+  runList(['where-am-i'], isolatedEnv(bin), cwd);
+  expect(existsSync(join(cwd, 'ran-here.txt'))).toBe(true);
+  expect(existsSync(join(process.cwd(), 'ran-here.txt'))).toBe(false);
 });

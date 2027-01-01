@@ -1,5 +1,7 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { writeJsonAtomic } from './active-item';
 import { egoHome } from './persona';
 
 /** Model string for "whatever the tool itself runs by default". Hints and commands leave the model flag out. */
@@ -18,30 +20,33 @@ export type CacheEntry = {
 };
 export type ModelCache = Record<string, CacheEntry>;
 /** Returns the output of a tool's list command, or null when it could not be run. */
-export type Lister = (command: string[], env: NodeJS.ProcessEnv) => string | null;
+export type Lister = (command: string[], env: NodeJS.ProcessEnv, cwd: string) => string | null;
 export type Resolved = { model: string; source: string; reason?: 'no family known' | 'model list not available' | 'no match' };
 
 const DAY = 24 * 60 * 60 * 1000;
 
-export const findTool = (name: string, env: NodeJS.ProcessEnv): string | null =>
-  Bun.which(name, { PATH: env.PATH ?? env.Path ?? '' });
+export const findTool = (name: string, env: NodeJS.ProcessEnv, cwd?: string): string | null =>
+  Bun.which(name, { PATH: env.PATH ?? env.Path ?? '', ...(cwd ? { cwd } : {}) });
 
 export function loadFamilies(root: string): Families {
   return Bun.TOML.parse(readFileSync(join(root, 'registry', 'model-families.toml'), 'utf8')) as Families;
 }
 
-export const runList: Lister = (command, env) => {
-  const executable = findTool(command[0], env);
+export const runList: Lister = (command, env, cwd) => {
+  const executable = findTool(command[0], env, cwd);
   if (!executable) return null;
   try {
-    const result = Bun.spawnSync([executable, ...command.slice(1)], { env, stdin: 'ignore', stdout: 'pipe', stderr: 'ignore', timeout: 15_000 });
+    const result = Bun.spawnSync([executable, ...command.slice(1)], { env, cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'ignore', timeout: 15_000 });
     return result.success ? result.stdout.toString() : null;
   } catch {
     return null;
   }
 };
 
-/** Model ids from JSON `{models: [...]}`, from `<id>\t<label>` lines, or from one id per line. */
+/**
+ * Model ids from JSON `{models: [...]}`, from `<id>\t<label>` lines, or from one `provider/model` per line.
+ * Any other text gives none: a tool can exit 0 after printing only a message.
+ */
 export function parseModelList(text: string): string[] {
   const trimmed = text.replace(/^\uFEFF/, '').trim();
   let ids: unknown[];
@@ -57,7 +62,9 @@ export function parseModelList(text: string): string[] {
   } else {
     const lines = trimmed.split(/\r?\n/);
     const tabbed = lines.filter(line => line.includes('\t'));
-    ids = tabbed.length ? tabbed.map(line => line.split('\t')[0].trim()) : lines.map(line => line.trim());
+    ids = tabbed.length
+      ? tabbed.map(line => line.split('\t')[0].trim())
+      : lines.map(line => line.trim()).filter(line => line.includes('/') && !line.includes('://'));
   }
   return [...new Set(ids.filter((id): id is string => typeof id === 'string' && /^\S+$/.test(id)))];
 }
@@ -85,6 +92,16 @@ export function matchFamily(pattern: string, ids: string[]): string | undefined 
 }
 
 const cachePath = (home: string, env: NodeJS.ProcessEnv) => join(egoHome(home, env), 'models.cache.json');
+
+/** A listing runs in the ego directory, never in a project whose own settings or plugins a tool would load. */
+function listingDir(dir: string, create: boolean): string {
+  try {
+    if (create) mkdirSync(dir, { recursive: true });
+    return existsSync(dir) ? dir : tmpdir();
+  } catch {
+    return tmpdir();
+  }
+}
 
 function readCache(path: string): ModelCache {
   try {
@@ -120,7 +137,8 @@ export function refreshModels(options: {
     if (!family?.list || !(family.cheap || family.mid || options.overrides.some(catalog => catalog?.[tool]))) continue;
     const old = cache[tool];
     if (!options.force && old && now.getTime() - Date.parse(old.at) <= DAY) continue;
-    const output = (options.lister ?? runList)(family.list, options.env);
+    const cwd = listingDir(egoHome(options.home, options.env), options.write !== false);
+    const output = (options.lister ?? runList)(family.list, options.env, cwd);
     const listed = output === null ? [] : parseModelList(output);
     const entry: CacheEntry = { ...old, at: now.toISOString(), failed: !listed.length };
     changed = true;
@@ -141,8 +159,7 @@ export function refreshModels(options: {
   }
   if (changed && options.write !== false) {
     try {
-      mkdirSync(egoHome(options.home, options.env), { recursive: true });
-      writeFileSync(path, JSON.stringify(cache, null, 2) + '\n');
+      writeJsonAtomic(path, cache);
     } catch {
       // A read-only home must not stop routing; the next call lists again.
     }

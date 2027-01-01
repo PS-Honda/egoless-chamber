@@ -1,5 +1,5 @@
 import { test, expect, afterAll } from 'bun:test';
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { adaptTierlist, loadScopesRegistry, renderLocalModelsToml, setup, SUPPORTED_HARNESSES } from '../lib/setup';
@@ -452,4 +452,97 @@ test('the local file round trips and a model that is not a safe word gets no com
 test('invalid host and empty availability are rejected', () => {
   expect(() => adapt('agy', ['claude'])).toThrow('host must be');
   expect(() => adapt('claude', [])).toThrow('Provide available harnesses');
+});
+
+/** Runs `body` as if the shell had EGO_HOME pointing at a directory that holds the user's own files. */
+async function withShellEgoHome(name: string, body: () => Promise<void> | void) {
+  const shell = join(root, name);
+  const marker = 'host = "codex"\navailable_harnesses = ["codex"]\n';
+  mkdirSync(shell, { recursive: true });
+  writeFileSync(join(shell, 'models.local.toml'), marker);
+  writeFileSync(join(shell, 'persona.toml'), '[model_catalog.claude]\nmid = "from-shell-persona"\n');
+  const previous = process.env.EGO_HOME;
+  process.env.EGO_HOME = shell;
+  try {
+    await body();
+    expect(readdirSync(shell).sort()).toEqual(['models.local.toml', 'persona.toml']);
+    expect(readFileSync(join(shell, 'models.local.toml'), 'utf8')).toBe(marker);
+  } finally {
+    if (previous === undefined) delete process.env.EGO_HOME;
+    else process.env.EGO_HOME = previous;
+  }
+}
+
+test('a home named by the caller and an injected environment win over EGO_HOME of the shell', async () => {
+  await withShellEgoHome('shell-ego', async () => {
+    for (const [name, env] of [['named-home', undefined], ['injected-env', { PATH: '' }]] as const) {
+      const home = join(root, name);
+      const ego = join(home, '.egoless-chamber');
+      await setup({ host: 'claude', home, env, lister: () => null });
+      expect(existsSync(join(ego, 'models.local.toml'))).toBe(true);
+      const table = routes({ home, env, lister: () => null });
+      expect(table.code_standard.primary).toMatchObject({ harness: 'claude', model: 'sonnet' });
+      const lines = doctor(home, root, { env, lister: () => null });
+      expect(lines).toContain(`ego home: ${ego}`);
+      expect(lines).toContain('models claude: cheap haiku (family alias), mid sonnet (family alias)');
+    }
+    // The CLI: --home wins; without it EGO_HOME is used.
+    const home = join(root, 'cli-home');
+    const env = isolatedEnv(path, { EGO_HOME: process.env.EGO_HOME! });
+    expect(spawnEgo(['tierlist', '--home', home], { ...env, CLAUDECODE: '1' }).stdout.toString()).toContain('claude sonnet');
+    expect(spawnEgo(['tierlist'], env).stdout.toString()).toContain('codex default');
+    rmSync(join(process.env.EGO_HOME!, 'models.cache.json'), { force: true });
+  });
+});
+
+const oldCatalog = (catalog: string) => [
+  'host = "agy"', 'secondary_host = "claude"', 'available_harnesses = ["agy", "claude"]', '[model_catalog]', catalog, '',
+].join('\n');
+
+function withOldFile(name: string, content: string) {
+  const home = join(root, name);
+  const out = join(home, '.egoless-chamber', 'models.local.toml');
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, content);
+  return { home, out, env: { PATH: '' } };
+}
+
+test('a versioned name of a listing tool is dropped also when no list can be read', async () => {
+  const { home, out, env } = withOldFile('no-list', oldCatalog('agy = { mid = "gemini-3-helium-high", cheap = "my-own-model" }'));
+  const text = await setup({ home, env, lister: () => null });
+  expect(text.split('\n')).toContain('Dropped: agy mid gemini-3-helium-high (older version of the family; now follows the newest)');
+  expect(text.split('\n')).toContain('Kept: agy cheap my-own-model as an override');
+  expect(Bun.TOML.parse(readFileSync(out, 'utf8')).model_overrides).toEqual({ agy: { cheap: 'my-own-model' } });
+});
+
+test('a catalog without task_routing is the old format too', async () => {
+  const { home, out, env } = withOldFile('catalog-only', oldCatalog('agy = { mid = "kept-model", apex = "x" }'));
+  expect(doctor(home, root, { env, lister: () => null })).toContain('warning: settings file has the old format; run ego setup to rewrite it');
+  const text = await setup({ home, env, lister: () => null });
+  expect(text).toContain(`Backup: ${out}.bak`);
+  expect(Bun.TOML.parse(readFileSync(out, 'utf8')).model_overrides).toEqual({ agy: { mid: 'kept-model' } });
+});
+
+test('persona wins over an entry of the old file', async () => {
+  const { home, out, env } = withOldFile('persona-wins', oldCatalog('agy = { mid = "old-model" }'));
+  writeFileSync(join(home, '.egoless-chamber', 'persona.toml'), '[model_catalog.agy]\nmid = "persona-model"\n');
+  expect(routes({ home, env, lister: () => null }).code_standard.fallbacks.concat(routes({ home, env, lister: () => null }).code_standard.primary))
+    .toContainEqual({ harness: 'agy', model: 'persona-model', effort: 'medium' });
+  const text = await setup({ home, env, lister: () => null });
+  expect(text.split('\n')).toContain('Dropped: agy mid old-model (persona defines it)');
+  expect(Bun.TOML.parse(readFileSync(out, 'utf8')).model_overrides).toBeUndefined();
+});
+
+test('a saved secondary host that is not in use stays in the file, and Kept lines show the final choices', async () => {
+  const { home, out, env } = withOldFile('secondary', oldCatalog('agy = { mid = "kept-model" }'));
+  const text = await setup({ home, env, available: 'agy', models: '{"agy":{"mid":"new-model"}}', lister: () => null });
+  const lines = text.split('\n');
+  expect(lines).toContain('Kept: secondary_host claude');
+  expect(lines).toContain('Dropped: available_harnesses agy,claude (replaced by a flag)');
+  expect(lines).toContain('Dropped: agy mid kept-model (replaced by a flag)');
+  expect(lines.filter(line => line.startsWith('Kept: ') && line.includes('kept-model'))).toEqual([]);
+  expect(Bun.TOML.parse(readFileSync(out, 'utf8')).secondary_host).toBe('claude');
+  await setup({ home, env, available: 'agy', lister: () => null });
+  expect(Bun.TOML.parse(readFileSync(out, 'utf8')).secondary_host).toBe('claude');
+  expect(routes({ home, env, lister: () => null }).code_standard.primary.harness).toBe('agy');
 });
