@@ -362,28 +362,6 @@ function detectLanePattern(text: string): { matched: boolean; harness?: string }
   return { matched: false };
 }
 
-function detectSingleSegmentLaneLaunch(segment: string): { matched: boolean; harness?: string } {
-  if (/^\s*(?:bun\s+run\s+[^\s]*ego(?:\.ts)?|ego(?:\.exe)?)\s+(?:lane\s+run|route)\b/i.test(segment)) {
-    // The command given to --check runs in a shell of its own and gets no exemption.
-    const check = /\s--check\b/.exec(segment);
-    return check ? detectLanePattern(segment.slice(check.index)) : { matched: false };
-  }
-  return detectLanePattern(segment);
-}
-
-function detectExternalLaneLaunch(command: string): { matched: boolean; harness?: string } {
-  const segments = splitShellSegments(command);
-  if (!segments) {
-    // Unparseable shell syntax (e.g. command substitution $(...) or redirection) must not get an ego prefix exemption.
-    return detectLanePattern(command);
-  }
-  for (const segment of segments) {
-    const res = detectSingleSegmentLaneLaunch(segment);
-    if (res.matched) return res;
-  }
-  return { matched: false };
-}
-
 export function evaluateRouteGate(input: Record<string, unknown>, env: NodeJS.ProcessEnv): WardDecision | null {
   if (env.EGO_LANE_DISPATCH === '1') return null;
 
@@ -392,7 +370,7 @@ export function evaluateRouteGate(input: Record<string, unknown>, env: NodeJS.Pr
   const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
   const command = typeof data.command === 'string' ? data.command : '';
   const isShellCall = /bash|shell|cmd|terminal|exec|run_command/i.test(tool) || command.length > 0;
-  const launch = isShellCall && command ? detectExternalLaneLaunch(command) : { matched: false };
+  const launch = isShellCall && command ? detectLanePattern(command) : { matched: false };
 
   if (tool !== 'Agent' && !launch.matched) return null;
 

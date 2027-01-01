@@ -1,5 +1,4 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { writeJsonAtomic } from './active-item';
 import { egoHome } from './persona';
@@ -36,7 +35,7 @@ export const runList: Lister = (command, env, cwd) => {
   const executable = findTool(command[0], env, cwd);
   if (!executable) return null;
   try {
-    const result = Bun.spawnSync([executable, ...command.slice(1)], { env, cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'ignore', timeout: 15_000 });
+    const result = Bun.spawnSync([executable, ...command.slice(1)], { env: cwd ? { ...env, PWD: cwd } : env, cwd, stdin: 'ignore', stdout: 'pipe', stderr: 'ignore', timeout: 15_000 });
     return result.success ? result.stdout.toString() : null;
   } catch {
     return null;
@@ -93,13 +92,13 @@ export function matchFamily(pattern: string, ids: string[]): string | undefined 
 
 const cachePath = (home: string, env: NodeJS.ProcessEnv) => join(egoHome(home, env), 'models.cache.json');
 
-/** A listing runs in the ego directory, never in a project whose own settings or plugins a tool would load. */
-function listingDir(dir: string, create: boolean): string {
+/** A listing runs in the ego directory or else the home, never in a project whose own settings or plugins a tool would load. */
+function listingDir(dir: string, home: string, create: boolean): string {
   try {
     if (create) mkdirSync(dir, { recursive: true });
-    return existsSync(dir) ? dir : tmpdir();
+    return existsSync(dir) ? dir : home;
   } catch {
-    return tmpdir();
+    return home;
   }
 }
 
@@ -137,7 +136,7 @@ export function refreshModels(options: {
     if (!family?.list || !(family.cheap || family.mid || options.overrides.some(catalog => catalog?.[tool]))) continue;
     const old = cache[tool];
     if (!options.force && old && now.getTime() - Date.parse(old.at) <= DAY) continue;
-    const cwd = listingDir(egoHome(options.home, options.env), options.write !== false);
+    const cwd = listingDir(egoHome(options.home, options.env), options.home, options.write !== false);
     const output = (options.lister ?? runList)(family.list, options.env, cwd);
     const listed = output === null ? [] : parseModelList(output);
     const entry: CacheEntry = { ...old, at: now.toISOString(), failed: !listed.length };

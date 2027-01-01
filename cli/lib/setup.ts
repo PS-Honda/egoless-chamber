@@ -77,7 +77,7 @@ const text = (value: unknown) => (typeof value === 'string' && value.trim() ? va
 function readChoices(saved: Saved, families: Families, cache: ModelCache, persona: ModelCatalog = {}) {
   const dropped: string[] = [];
   const old = isOldFormat(saved);
-  const overrides: ModelCatalog = old ? {} : savedCatalog(saved);
+  const overrides = { ...(saved.model_overrides as ModelCatalog | undefined) };
   const available = Array.isArray(saved.available_harnesses)
     ? saved.available_harnesses.filter((name): name is string => (SUPPORTED_HARNESSES as readonly unknown[]).includes(name))
     : [];
@@ -97,6 +97,10 @@ function readChoices(saved: Saved, families: Families, cache: ModelCache, person
         const label = `${tool} ${tier} ${model}`;
         if (tier !== 'cheap' && tier !== 'mid') {
           dropped.push(`${label} (${tier === 'lead' ? "lead is now the tool's own default" : 'this tier no longer exists'})`);
+          continue;
+        }
+        if (overrides[tool]?.[tier]) {
+          dropped.push(`${label} (model_overrides defines it)`);
           continue;
         }
         const family = families[tool];
@@ -125,12 +129,12 @@ function migrationReport(choices: ReturnType<typeof readChoices>['choices'], con
     const before = choices[key];
     if (!before) continue;
     if (show(config[key]) === show(before)) kept.push(`${key} ${show(before)}`);
-    else replaced.push(`${key} ${show(before)} (replaced by a flag)`);
+    else replaced.push(`${key} ${show(before)} (replaced)`);
   }
   for (const [tool, entry] of Object.entries(choices.model_overrides)) {
     for (const [tier, model] of Object.entries(entry) as Array<[Tier, string]>) {
       if (config.model_overrides[tool]?.[tier] === model) kept.push(`${tool} ${tier} ${model} as an override`);
-      else replaced.push(`${tool} ${tier} ${model} (replaced by a flag)`);
+      else replaced.push(`${tool} ${tier} ${model} (replaced)`);
     }
   }
   return { kept, replaced };

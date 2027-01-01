@@ -410,7 +410,7 @@ test('proof_env validates and is kept in the local file', async () => {
   await expect(run('invalid-env')).rejects.toThrow('Invalid proof environment');
   await run('local-device');
   await run();
-  expect(Bun.TOML.parse(readFileSync(join(home, '.egoless-chamber', 'models.local.toml'), 'utf8')).proof_env).toBe('local-device');
+  expect((Bun.TOML.parse(readFileSync(join(home, '.egoless-chamber', 'models.local.toml'), 'utf8')) as Record<string, unknown>).proof_env).toBe('local-device');
 });
 
 test('Claude and OpenCode can separate review and never fall back to the implementer', () => {
@@ -512,7 +512,7 @@ test('a versioned name of a listing tool is dropped also when no list can be rea
   const text = await setup({ home, env, lister: () => null });
   expect(text.split('\n')).toContain('Dropped: agy mid gemini-3-helium-high (older version of the family; now follows the newest)');
   expect(text.split('\n')).toContain('Kept: agy cheap my-own-model as an override');
-  expect(Bun.TOML.parse(readFileSync(out, 'utf8')).model_overrides).toEqual({ agy: { cheap: 'my-own-model' } });
+  expect((Bun.TOML.parse(readFileSync(out, 'utf8')) as Record<string, unknown>).model_overrides).toEqual({ agy: { cheap: 'my-own-model' } });
 });
 
 test('a catalog without task_routing is the old format too', async () => {
@@ -520,7 +520,14 @@ test('a catalog without task_routing is the old format too', async () => {
   expect(doctor(home, root, { env, lister: () => null })).toContain('warning: settings file has the old format; run ego setup to rewrite it');
   const text = await setup({ home, env, lister: () => null });
   expect(text).toContain(`Backup: ${out}.bak`);
-  expect(Bun.TOML.parse(readFileSync(out, 'utf8')).model_overrides).toEqual({ agy: { mid: 'kept-model' } });
+  expect((Bun.TOML.parse(readFileSync(out, 'utf8')) as Record<string, unknown>).model_overrides).toEqual({ agy: { mid: 'kept-model' } });
+});
+
+test('overrides beside an old catalog are kept and win over it', async () => {
+  const { home, out, env } = withOldFile('both', oldCatalog('claude = { mid = "old-mid", cheap = "old-cheap" }') + '\n[model_overrides.claude]\nmid = "opus"\n');
+  const text = await setup({ home, env, lister: () => null });
+  expect(text).toContain('Dropped: claude mid old-mid (model_overrides defines it)');
+  expect((Bun.TOML.parse(readFileSync(out, 'utf8')) as Record<string, unknown>).model_overrides).toEqual({ claude: { mid: 'opus', cheap: 'old-cheap' } });
 });
 
 test('persona wins over an entry of the old file', async () => {
@@ -530,7 +537,7 @@ test('persona wins over an entry of the old file', async () => {
     .toContainEqual({ harness: 'agy', model: 'persona-model', effort: 'medium' });
   const text = await setup({ home, env, lister: () => null });
   expect(text.split('\n')).toContain('Dropped: agy mid old-model (persona defines it)');
-  expect(Bun.TOML.parse(readFileSync(out, 'utf8')).model_overrides).toBeUndefined();
+  expect((Bun.TOML.parse(readFileSync(out, 'utf8')) as Record<string, unknown>).model_overrides).toBeUndefined();
 });
 
 test('a saved secondary host that is not in use stays in the file, and Kept lines show the final choices', async () => {
@@ -538,11 +545,11 @@ test('a saved secondary host that is not in use stays in the file, and Kept line
   const text = await setup({ home, env, available: 'agy', models: '{"agy":{"mid":"new-model"}}', lister: () => null });
   const lines = text.split('\n');
   expect(lines).toContain('Kept: secondary_host claude');
-  expect(lines).toContain('Dropped: available_harnesses agy,claude (replaced by a flag)');
-  expect(lines).toContain('Dropped: agy mid kept-model (replaced by a flag)');
+  expect(lines).toContain('Dropped: available_harnesses agy,claude (replaced)');
+  expect(lines).toContain('Dropped: agy mid kept-model (replaced)');
   expect(lines.filter(line => line.startsWith('Kept: ') && line.includes('kept-model'))).toEqual([]);
-  expect(Bun.TOML.parse(readFileSync(out, 'utf8')).secondary_host).toBe('claude');
+  expect((Bun.TOML.parse(readFileSync(out, 'utf8')) as Record<string, unknown>).secondary_host).toBe('claude');
   await setup({ home, env, available: 'agy', lister: () => null });
-  expect(Bun.TOML.parse(readFileSync(out, 'utf8')).secondary_host).toBe('claude');
+  expect((Bun.TOML.parse(readFileSync(out, 'utf8')) as Record<string, unknown>).secondary_host).toBe('claude');
   expect(routes({ home, env, lister: () => null }).code_standard.primary.harness).toBe('agy');
 });

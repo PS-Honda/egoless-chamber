@@ -382,8 +382,10 @@ test('ward route_gate intercepts unrouted lane launches and Agent calls until ro
   expect(evaluateWard({ tool_name: 'Agent', tool_input: { model: 'sonnet' }, cwd: repoDir }, env).decision).toBe('ask');
   expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'bun run cli/ego.ts lane run raw_research --brief b.md' }, cwd: repoDir }, env).decision).toBe('allow');
   for (const [check, decision] of [['bun test', 'allow'], ['codex exec review', 'ask'], ['git push origin main', 'ask']] as const) {
-    const command = `ego lane run code_cheap --brief b.md --check "${check}"`;
-    expect(evaluateWard({ tool_name: 'Bash', tool_input: { command }, cwd: repoDir }, env).decision, check).toBe(decision);
+    for (const flag of ['--check', '"--check"', '--ch""eck']) {
+      const command = `ego lane run code_cheap --brief b.md ${flag} "${check}"`;
+      expect(evaluateWard({ tool_name: 'Bash', tool_input: { command }, cwd: repoDir }, env).decision, command).toBe(decision);
+    }
   }
   expect(evaluateWard({ tool_name: 'Bash', tool_input: { command: 'codex exec "review"' }, cwd: repoDir }, { ...env, EGO_LANE_DISPATCH: '1' }).decision).toBe('allow');
 

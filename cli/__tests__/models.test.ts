@@ -195,7 +195,7 @@ test('the cache is replaced as a whole, never written in place', () => {
   expect(readdirSync(ego)).toEqual(['models.cache.json']);
 });
 
-test('a listing runs in the ego directory, or in the temporary directory when there can be none', () => {
+test('a listing runs in the ego directory, or in the home when there is none', () => {
   const dirs: string[] = [];
   const run = (name: string, write?: boolean) => refreshModels({
     tools: ['agy'], overrides: [], families, home: join(root, name), env: {}, write,
@@ -205,7 +205,7 @@ test('a listing runs in the ego directory, or in the temporary directory when th
   run('cwd-dry', false);
   writeFileSync(join(root, 'cwd-file'), 'a file where the home should be');
   run('cwd-file');
-  expect(dirs).toEqual([join(root, 'cwd', '.egoless-chamber'), tmpdir(), tmpdir()]);
+  expect(dirs).toEqual([join(root, 'cwd', '.egoless-chamber'), join(root, 'cwd-dry'), join(root, 'cwd-file')]);
   expect(existsSync(join(root, 'cwd-dry'))).toBe(false);
 
   // The real lister starts the tool there, so a project's own settings are not loaded.
